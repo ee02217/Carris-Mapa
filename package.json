@@ -1,0 +1,22 @@
+{
+  "name": "carris-mapa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live 3D map of Carris city buses and trams in Lisbon",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "inspect": "node scripts/inspect-feeds.js",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.23.1",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "gtfs-realtime-bindings": "^2.2.0"
+  }
+}

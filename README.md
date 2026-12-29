@@ -76,8 +76,9 @@ Measurements behind these numbers are in `docs/feed-findings.md`.
 
 ## When something fails
 
-- **Carris is down:** vehicles fade as their data ages, the page says so and offers the demo. The server asks less and less often until Carris answers.
+- **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
 - **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
+- **The browser has no WebGL 2:** the page says what to turn on.
 - **The base map is down:** vehicles, routes and stops are shown on a plain background.
 
 ## Layout

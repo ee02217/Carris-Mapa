@@ -160,6 +160,36 @@ test('polling is shared, and stops when nobody is watching', async () => {
   assert.equal(polls, stopped);
 });
 
+test('departures follow the clock on the day the clocks change', () => {
+  const tt = world();
+  // 28 March 2027: 01:00 becomes 02:00, so 10:02 in Lisbon is 09:02 UTC.
+  const at = (time) => Date.parse(`2027-03-28T${time}Z`) / 1000;
+  assert.deepEqual(departures(tt, 'B', at('00:10:00'), 36000).map((d) => d.t).filter((x) => x > at('08:00:00')), [at('09:02:00')]);
+  assert.deepEqual(departures(tt, 'B', at('08:50:00')).map((d) => d.t), [at('09:02:00')]);
+});
+
+test('status: starting, one failure, a real outage, and a feed that stands still', async () => {
+  const store = { current: null, error: null };
+  const state = new LiveState();
+  let feed = { vehicles: [vehicle(100, Date.now() / 1000 - 30)] };
+  const p = new LivePoller({ store, state, log: { error() {} }, source: async () => { if (!feed) throw new Error('down'); return feed; } });
+  await p.poll();
+  assert.deepEqual([p.status, p.failures], ['starting', 0]);
+  store.current = world();
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  feed = null;
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  p.lastOk -= 31_000;
+  assert.equal(p.status, 'down');
+  feed = { vehicles: [] };
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  state.newest -= 200;
+  assert.equal(p.status, 'frozen');
+});
+
 test('a failing feed is asked less often, and recovers', async () => {
   let fail = true;
   const p = new LivePoller({

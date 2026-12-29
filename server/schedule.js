@@ -22,12 +22,14 @@ export function runsOn(service, date) {
 export function departures(timetable, stopId, now, within = 3600) {
   const stop = timetable.stops.get(stopId);
   if (!stop) return [];
-  const midnight = Math.round(now) - lisbonSeconds(now);
-  // Yesterday's service day still runs after midnight, written as 24:xx and later.
-  const days = [0, 86400].map((back) => ({
-    start: midnight - back,
-    date: day.format((midnight - back + 43200) * 1000).replaceAll('-', ''),
-  }));
+  // GTFS counts from twelve hours before noon, which differs from midnight on the
+  // two days a year when the clocks change. Yesterday's service day still runs
+  // after midnight, written as 24:xx and later.
+  const days = [0, 86400].map((back) => {
+    const about = Math.round(now) - lisbonSeconds(now) - back + 43200;
+    const noon = about + 43200 - lisbonSeconds(about);
+    return { start: noon - 43200, date: day.format(noon * 1000).replaceAll('-', '') };
+  });
   const running = days.map(({ date }) => new Set([...timetable.services].filter(([, s]) => runsOn(s, date)).map(([id]) => id)));
   const out = [];
   for (const line of stop.lines.keys()) {

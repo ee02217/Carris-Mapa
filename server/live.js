@@ -8,6 +8,8 @@ import { patternFor } from './timetable.js';
 const FEED = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions';
 const HISTORY = 300; // seconds of positions kept, so a new visitor sees movement at once
 const MAX_AHEAD = 30; // seconds a vehicle clock may run ahead of ours
+const GRACE = 30_000; // one failed download is no outage: the page still has two minutes to play
+const FROZEN = 180; // seconds without a single new position in all of Lisbon (normally under 60)
 
 export class LiveState {
   /** @param {Set<string>|null} only line numbers to follow, or null for all */
@@ -15,6 +17,7 @@ export class LiveState {
     this.only = only;
     this.vehicles = new Map();
     this.version = null;
+    this.newest = 0; // time of the newest position from any vehicle
     this.seq = 0; // grows with every feed that brought something new
     this.epoch = Date.now().toString(36); // tells pages apart from an earlier run of the server
   }
@@ -27,6 +30,7 @@ export class LiveState {
     }
     const seq = this.seq + 1;
     for (const v of feed.vehicles) {
+      if (v.timestamp && v.timestamp - now <= MAX_AHEAD) this.newest = Math.max(this.newest, v.timestamp);
       const line = timetable.routes.get(v.trip?.routeId);
       if (!line || (this.only && !this.only.has(line))) continue;
       const { latitude: lat, longitude: lon } = v.position ?? {};
@@ -160,6 +164,13 @@ export class LivePoller {
     this.failures = 0;
   }
 
+  /** 'starting' before the first answer, 'ok', 'down' when Carris cannot be read, or 'frozen' when it answers with old positions only. */
+  get status() {
+    if (!this.lastOk && !this.error) return 'starting';
+    if (!this.lastOk || (this.error && Date.now() - this.lastOk > GRACE)) return 'down';
+    return Date.now() / 1000 - this.state.newest > FROZEN ? 'frozen' : 'ok';
+  }
+
   /** Call on every request for live data. Resolves once there is a first answer. */
   watch() {
     this.lastWatched = Date.now();
@@ -183,7 +194,10 @@ export class LivePoller {
 
   async poll() {
     try {
-      if (!this.store.current) throw new Error(this.store.error ?? 'Timetable is still loading');
+      if (!this.store.current) {
+        if (!this.store.error) return; // still loading, which is no failure
+        throw new Error(this.store.error);
+      }
       const feed = await this.source(this.store.current);
       this.state.ingest(feed, this.store.current, Date.now() / 1000);
       this.lastOk = Date.now();

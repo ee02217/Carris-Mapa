@@ -47,7 +47,7 @@ void main() { colour = texture(u_atlas, v_uv) * v_opacity; }`;
 const CELL_W = 128;
 const CELL_H = 64;
 const COLS = 8;
-const ROWS = 48; // room for every line in two styles
+const ROWS = 48; // room for every line in every style
 
 /** Badges and dots, drawn on demand into one texture. */
 class Atlas {
@@ -65,9 +65,9 @@ class Atlas {
     const x = (n % COLS) * CELL_W;
     const y = Math.floor(n / COLS) * CELL_H;
     const c = this.ctx;
-    const [fill, ink] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], picked: ['#1558c0', '#fff'] }[style];
+    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], picked: ['#1558c0', '#fff'] }[style];
     c.fillStyle = fill;
-    c.strokeStyle = '#fff';
+    c.strokeStyle = edge;
     c.lineWidth = 5;
     c.beginPath();
     if (text) c.roundRect(x + 10, y + 8, CELL_W - 20, CELL_H - 16, 14);

@@ -29,6 +29,10 @@ export function applyLook(map, dark) {
     else if (type === 'symbol') {
       paint(id, 'text-color', /water/.test(id) ? c.waterText : c.text);
       paint(id, 'text-halo-color', c.halo);
+      if (/shield/.test(id)) { // white road signs: dark figures, and dimmed at night
+        paint(id, 'text-color', DAY.text);
+        paint(id, 'icon-opacity', dark ? 0.55 : 1);
+      }
     } else if (type === 'fill') {
       paint(id, 'fill-color', c[id] ?? (/pier/.test(id) ? c.pier : /aeroway/.test(id) ? c.runway : c.background));
       if (id === 'building') paint(id, 'fill-outline-color', c.casing);

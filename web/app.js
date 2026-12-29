@@ -24,7 +24,7 @@ const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
 let stops = new Map(); // stop id -> { id, name, lat, lon, lines }
 let skew = null; // server clock minus ours, seconds
-let feed = null; // null until the first answer, then { ok }
+let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
@@ -36,8 +36,14 @@ const stored = (key) => { try { return localStorage.getItem(key); } catch { retu
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } };
 let dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-let favourites = new Set(JSON.parse(stored('stops') ?? '[]'));
+let favourites = new Set();
+try { favourites = new Set(JSON.parse(stored('stops') ?? '[]')); } catch { /* damaged: start again */ }
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+if (!document.createElement('canvas').getContext('webgl2')) {
+  for (const row of document.querySelectorAll('.row')) row.hidden = true;
+  $('status-text').textContent = t().noGraphics;
+  throw new Error('No WebGL 2, so no map');
+}
 const map = new maplibregl.Map({
   container: 'map',
   style: STYLE,
@@ -123,8 +129,13 @@ setTimeout(plainMap, 15_000);
 // --- Data ---
 
 async function update(data) {
-  if (!data) { feed = { ok: false }; showStatus(); return; }
-  feed = { ok: data.feedOk };
+  if (!data) {
+    // One lost request is no outage: there are still two minutes of movement to show.
+    if (Date.now() - lastUpdate > 25_000) feed = 'down';
+    showStatus();
+    return;
+  }
+  feed = data.feed;
   // Network delay can only make the server clock look slow, so keep the highest reading.
   const reading = data.now - Date.now() / 1000;
   if (skew == null || reading > skew || skew - reading > 10) skew = reading;
@@ -140,11 +151,11 @@ async function update(data) {
         properties: { id: s.id, name: s.name, tram: s.lines.some(isTram), bus: !s.lines.every(isTram) },
       })),
     });
+    if (line) openLine(lines.has(line) ? line : null, false); // a new timetable while the page was open
     openFromAddress();
   }
-  try {
-    await api.needShapes(data.vehicles.flatMap((v) => v.legs.map((l) => l.shape)));
-  } catch (e) { console.warn(e.message); } // those vehicles are drawn at their GPS positions
+  // If this fails the whole update is asked for again, so no vehicle is left without its path.
+  await api.needShapes(data.vehicles.flatMap((v) => v.legs.map((l) => l.shape)));
 
   // Positions missed while the page was hidden are history, not late arrivals.
   const resumed = Date.now() - lastUpdate > 25_000;
@@ -218,7 +229,7 @@ function frame(zoom, metresPerPixel) {
     if (x < west - margin || x > east + margin || y < south - margin || y > north + margin) continue;
 
     const kind = kindOf(p.info.line);
-    const style = chosen ? 'picked' : kind === 'bus' ? 'bus' : 'tram';
+    const style = chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus';
     const { length, height, parts } = PARTS[kind];
     if (!detail || v.heading == null) signs.push({ x, y, z: 0, text: '', style, width: chosen ? 34 : 22, lift: 0, opacity });
     if (!detail && !chosen) continue;
@@ -567,7 +578,7 @@ function stopPanel(id) {
       { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.dest,
       `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}`,
       c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)),
-    ))) : muted(s.nobody),
+    ))) : muted(feed === 'down' ? s.down : feed === 'frozen' ? s.frozen : s.nobody),
     coming.length ? muted(demo ? s.demoNote : s.comingNote) : null,
     ...(scheduled.length ? [
       el('h2', { textContent: s.scheduled }),
@@ -581,12 +592,13 @@ const link = (textContent, href) => el('a', { textContent, href });
 function showStatus() {
   const s = t();
   const out = $('status-text');
-  if (!feed) { out.textContent = s.loading; return; }
-  $('light').className = demo ? '' : feed.ok ? 'ok' : 'bad';
+  if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
+  $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
   let n = 0;
   let newest = 0;
   for (const v of vehicles.values()) if (visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
-  if (!feed.ok) out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, '/?demo=1'));
+  if (feed === 'frozen') out.textContent = s.frozen;
+  else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, '/?demo=1'));
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
   else out.textContent = n ? s.live(n, DELAY, Math.max(0, Math.round(now() - newest))) : s.none;

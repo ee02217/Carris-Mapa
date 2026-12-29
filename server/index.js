@@ -1,9 +1,10 @@
 // The whole backend: static files, route shapes on demand, and live positions.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzip, gzipSync } from 'node:zlib';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
 import { upcoming } from './schedule.js';
@@ -28,7 +29,7 @@ const demo = {
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
 };
 // Only these folders are served, and nothing outside them.
 const MOUNTS = [
@@ -37,13 +38,25 @@ const MOUNTS = [
   ['/', join(ROOT, 'web')],
 ];
 
-function send(req, res, status, type, body, cache) {
+// Files change only when the app is updated, so each is read and compressed once per change.
+const files = new Map();
+async function load(file) {
+  const { mtimeMs } = await stat(file);
+  let known = files.get(file);
+  if (known?.mtimeMs !== mtimeMs) {
+    const body = await readFile(file);
+    files.set(file, (known = { mtimeMs, body, zipped: await promisify(gzip)(body, { level: 9 }) }));
+  }
+  return known;
+}
+
+function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
     'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff', vary: 'accept-encoding',
   };
   let out = Buffer.from(body);
   if (out.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
-    out = gzipSync(out);
+    out = zipped ?? gzipSync(out, { level: 4 }); // live data is new each time: be quick
     headers['content-encoding'] = 'gzip';
   }
   headers['content-length'] = out.length;
@@ -59,7 +72,7 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
-      liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size,
+      live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size,
     });
   }
   if (what === 'live') {
@@ -67,9 +80,13 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
     // The page sends back what it last had, and gets only what is new since then.
     const [epoch, seq] = (url.searchParams.get('after') ?? '').split('.');
     const after = epoch === state.epoch ? Number(seq) || 0 : 0;
+    // Stops and timetables come from the timetable alone, so they work without live data.
+    // After a new timetable, positions placed on the old one are no use.
+    const version = store.current?.version ?? null;
+    const usable = version === state.version;
     return json(req, res, 200, {
-      now: Date.now() / 1000, feedOk: !poller.error, feedLastOk: poller.lastOk && poller.lastOk / 1000,
-      version: state.version, cursor: `${state.epoch}.${state.seq}`, full: after === 0, vehicles: state.snapshot(after),
+      now: Date.now() / 1000, feed: poller.status,
+      version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
     });
   }
   const tt = store.current;
@@ -119,15 +136,15 @@ async function handle(req, res) {
   const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p));
   const file = normalize(join(dir, path === '/' ? 'index.html' : path.slice(prefix.length)));
   if (!file.startsWith(dir + sep)) return json(req, res, 404, { error: 'not found' });
-  const body = await readFile(file).catch(() => null);
-  if (!body) return json(req, res, 404, { error: 'not found' });
-  return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', body,
-    prefix.startsWith('/vendor') ? 'public, max-age=86400' : 'no-cache');
+  const found = await load(file).catch(() => null);
+  if (!found) return json(req, res, 404, { error: 'not found' });
+  return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', found.body,
+    prefix.startsWith('/vendor') ? FOREVER : 'no-cache', found.zipped);
 }
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
-    const bad = e instanceof URIError;
+    const bad = e instanceof URIError || e.code === 'ERR_INVALID_URL';
     if (!bad) console.error(e);
     if (!res.headersSent) json(req, res, bad ? 400 : 500, { error: bad ? 'bad request' : 'internal error' });
     else res.destroy();

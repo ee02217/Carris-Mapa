@@ -7,20 +7,26 @@ import { MODELS } from './models.js';
 const MODEL_VS = `#version 300 es
 in vec3 a_pos; in vec3 a_normal; in vec3 a_colour;
 in vec2 i_offset; in vec2 i_dir; in vec2 i_look; // look: metres to world units, opacity
-uniform mat4 u_matrix;
-out vec4 v_colour;
+uniform mat4 u_matrix; uniform float u_night;
+out vec4 v_colour; // already multiplied by its opacity
 void main() {
   // i_dir = (sin, cos) of the heading, clockwise from north. World y points south.
   vec2 east_north = a_pos.x * vec2(i_dir.y, -i_dir.x) + a_pos.y * i_dir;
   vec2 n = a_normal.x * vec2(i_dir.y, -i_dir.x) + a_normal.y * i_dir;
   float light = 0.62 + 0.38 * max(0.0, dot(vec3(n, a_normal.z), normalize(vec3(-0.45, -0.5, 0.9))));
-  v_colour = a_colour.r < 0.0 ? vec4(0.0, 0.0, 0.0, -a_colour.r * 0.32 * i_look.y) : vec4(a_colour * light, i_look.y);
+  light *= mix(1.0, 0.72, u_night);
+  float r = a_colour.r; // see models.js for what the unusual values mean
+  if (r < -9.0) v_colour = vec4(1.0, 0.88, 0.6, 0.0) * (-10.0 - r) * 0.5 * u_night * i_look.y;
+  else if (r < 0.0) v_colour = vec4(0.0, 0.0, 0.0, -r * 0.32 * i_look.y);
+  else if (r >= 4.0) v_colour = vec4(vec3(r - 4.0, a_colour.gb), 1.0) * i_look.y;
+  else if (r >= 2.0) v_colour = vec4(mix(vec3(r - 2.0, a_colour.gb) * (light + 0.25 * max(0.0, n.x)), vec3(1.0, 0.83, 0.5) * 0.85, u_night), 1.0) * i_look.y;
+  else v_colour = vec4(a_colour * light, 1.0) * i_look.y;
   gl_Position = u_matrix * vec4(i_offset + vec2(east_north.x, -east_north.y) * i_look.x, a_pos.z * i_look.x, 1.0);
 }`;
 const MODEL_FS = `#version 300 es
 precision mediump float;
 in vec4 v_colour; out vec4 colour;
-void main() { colour = vec4(v_colour.rgb * v_colour.a, v_colour.a); }`;
+void main() { colour = v_colour; }`;
 
 const SIGN_VS = `#version 300 es
 in vec2 a_corner;
@@ -127,7 +133,8 @@ function vertexArray(gl, prog, vertices, vertexAttrs, instanceAttrs) {
 
 export class VehicleLayer {
   /** @param frame called every frame with (zoom, metresPerPixel); returns {models, signs} */
-  constructor(frame) {
+  constructor(frame, night) {
+    this.night = night; // a function, because the look can change
     this.id = 'vehicles';
     this.type = 'custom';
     this.renderingMode = '3d';
@@ -148,6 +155,7 @@ export class VehicleLayer {
     this.texture = gl.createTexture();
     this.u = {
       model: gl.getUniformLocation(this.modelProgram, 'u_matrix'),
+      night: gl.getUniformLocation(this.modelProgram, 'u_night'),
       sign: gl.getUniformLocation(this.signProgram, 'u_matrix'),
       viewport: gl.getUniformLocation(this.signProgram, 'u_viewport'),
     };
@@ -180,6 +188,7 @@ export class VehicleLayer {
     gl.depthMask(true);
     gl.useProgram(this.modelProgram);
     gl.uniformMatrix4fv(this.u.model, false, matrix);
+    gl.uniform1f(this.u.night, this.night() ? 1 : 0);
     const batch = (name, mesh, front) => {
       const data = [];
       for (const v of models) {

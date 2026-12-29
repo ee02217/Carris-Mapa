@@ -125,7 +125,7 @@ async function handle(req, res) {
     prefix.startsWith('/vendor') ? 'public, max-age=86400' : 'no-cache');
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
     const bad = e instanceof URIError;
     if (!bad) console.error(e);
@@ -137,3 +137,5 @@ createServer((req, res) => {
 const refresh = () => store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
 refresh();
 setInterval(refresh, 3600 * 1000);
+// Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { server.close(); process.exit(0); });

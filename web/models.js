@@ -1,100 +1,179 @@
 // Original low-poly models, in metres. +y is forward, +x right, +z up.
-const YELLOW = [0.97, 0.74, 0.05];
-const WHITE = [0.95, 0.94, 0.9];
-const GLASS = [0.16, 0.2, 0.24];
-const DARK = [0.2, 0.21, 0.23];
-const WOOD = [0.5, 0.31, 0.17];
-const LAMP = [1, 0.96, 0.75];
+//
+// Each vertex is position, normal, colour. A few colours are signals to the shader:
+//   red below 0     soft shadow on the ground, strength 0 to 1
+//   red -10 to -11  headlight beam on the ground, only on the dark map
+//   red 2 to 3      window glass, lit from inside on the dark map
+//   red 4 to 5      a lamp, which glows
+const YELLOW = [0.98, 0.75, 0.06];
+const DEEP = [0.84, 0.6, 0.03];
+const WHITE = [0.96, 0.95, 0.91];
+const GREY = [0.62, 0.65, 0.68];
+const DARK = [0.17, 0.18, 0.2];
+const WOOD = [0.47, 0.28, 0.15];
+const GLASS = [2.15, 0.2, 0.25];
+const LAMP = [5, 0.96, 0.78];
+const REAR = [4.85, 0.12, 0.1];
+const SIGN = [5, 0.62, 0.15];
+
+function face(points, colour) {
+  const [p, q, , s] = points;
+  const a = q.map((v, k) => v - p[k]);
+  const c = s.map((v, k) => v - p[k]);
+  const n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
+  const len = Math.hypot(...n) || 1;
+  const v = (at) => [...at, ...n.map((k) => k / len), ...colour];
+  return [0, 1, 2, 0, 2, 3].flatMap((i) => v(points[i]));
+}
 
 /** A box from (x0,y0,z0) to (x1,y1,z1). `top` insets the upper face on x, front, back. */
-function box([x0, y0, z0], [x1, y1, z1], colour, top = [0, 0, 0]) {
-  const [ix, front, back] = top;
+function box([x0, y0, z0], [x1, y1, z1], colour, [ix, front, back] = [0, 0, 0]) {
   const b = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]];
   const u = [[x0 + ix, y0 + back, z1], [x1 - ix, y0 + back, z1], [x1 - ix, y1 - front, z1], [x0 + ix, y1 - front, z1]];
-  const quads = [[u[0], u[1], u[2], u[3]]];
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quads.push([b[i], b[j], u[j], u[i]]); }
+  const out = face(u, colour);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; out.push(...face([b[i], b[j], u[j], u[i]], colour)); }
+  return out;
+}
+const mirror = (make) => [...make(-1), ...make(1)];
+
+/** Pairs of round wheels at the given places along the vehicle. */
+function wheels(ys, x, r = 0.48) {
   const out = [];
-  for (const [p, q, r, s] of quads) {
-    const a = q.map((v, k) => v - p[k]);
-    const c = s.map((v, k) => v - p[k]);
-    const n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
-    const len = Math.hypot(...n) || 1;
-    for (const v of [p, q, r, p, r, s]) out.push(...v, ...n.map((k) => k / len), ...colour);
+  const ring = (n) => { const a = (n / 10) * 2 * Math.PI; return [Math.cos(a) * r, r + Math.sin(a) * r]; };
+  for (const y of ys) {
+    for (const side of [-1, 1]) {
+      const rim = side * x;
+      for (let i = 0; i < 10; i++) {
+        const [y0, z0] = ring(i);
+        const [y1, z1] = ring(i + 1);
+        const at = side * (x - 0.25);
+        out.push(...face([[at, y + y0, z0], [rim, y + y0, z0], [rim, y + y1, z1], [at, y + y1, z1]], DARK));
+        for (const [scale, proud, colour] of [[1, 0, DARK], [0.5, 0.015, GREY]]) {
+          const p = [rim + side * proud, y, r];
+          const n = [side, 0, 0];
+          for (const v of [p, [p[0], y + y0 * scale, r + (z0 - r) * scale], [p[0], y + y1 * scale, r + (z1 - r) * scale]]) out.push(...v, ...n, ...colour);
+        }
+      }
+    }
   }
   return out;
 }
-/** A soft shadow on the ground. The shader reads a negative colour as shadow strength. */
-function shadow(w, l) {
-  const edge = 0.9;
-  const inner = [[-w, -l], [w, -l], [w, l], [-w, l]];
-  const outer = [[-w - edge, -l - edge], [w + edge, -l - edge], [w + edge, l + edge], [-w - edge, l + edge]];
-  const v = ([x, y], strength) => [x, y, 0.04, 0, 0, 1, -strength, 0, 0];
-  const out = [0, 1, 2, 0, 2, 3].flatMap((i) => v(inner[i], 1));
+
+function ground(inner, outer, strength, edge) {
+  const v = ([x, y], s) => [x, y, 0.04, 0, 0, 1, s, 0, 0];
+  const out = [0, 1, 2, 0, 2, 3].flatMap((i) => v(inner[i], strength));
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
-    out.push(...v(outer[i], 0.001), ...v(outer[j], 0.001), ...v(inner[j], 1), ...v(outer[i], 0.001), ...v(inner[j], 1), ...v(inner[i], 1));
+    out.push(...v(outer[i], edge), ...v(outer[j], edge), ...v(inner[j], strength), ...v(outer[i], edge), ...v(inner[j], strength), ...v(inner[i], strength));
   }
   return out;
 }
-const wheels = (ys, w = 1.28) => ys.flatMap((y) => box([-w, y - 0.5, 0], [w, y + 0.5, 0.95], DARK));
+const shadow = (w, l, e = 0.9) => ground(
+  [[-w, -l], [w, -l], [w, l], [-w, l]], [[-w - e, -l - e], [w + e, -l - e], [w + e, l + e], [-w - e, l + e]], -1, -0.001,
+);
+/** Light on the road ahead, strongest at the vehicle. */
+function beam(y, reach = 11) {
+  const v = (x, yy, s) => [x, yy, 0.06, 0, 0, 1, -10 - s, 0, 0];
+  const out = [];
+  for (const [x0, x1, w0, w1] of [[-1, 0, -3.2, 0], [0, 1, 0, 3.2]]) {
+    const near = (x) => (x ? 0.35 : 1);
+    out.push(...v(x0, y, near(x0)), ...v(x1, y, near(x1)), ...v(w1, y + reach, 0), ...v(x0, y, near(x0)), ...v(w1, y + reach, 0), ...v(w0, y + reach, 0));
+  }
+  return out;
+}
 
 const bus = [
-  ...shadow(1.2, 5.9),
-  ...wheels([-3.4, 3.2]),
-  ...box([-1.27, -6, 0.35], [1.27, 6, 1.45], YELLOW),
-  ...box([-1.25, -5.95, 1.45], [1.25, 5.95, 2.55], GLASS, [0.05, 0.15, 0.05]),
-  ...box([-1.22, -5.9, 2.55], [1.22, 5.8, 2.95], YELLOW, [0.12, 0.15, 0.1]),
-  ...box([-0.75, -4.2, 2.95], [0.75, -1.4, 3.2], WHITE),
-  ...box([-1.05, 5.95, 0.65], [-0.65, 6.05, 0.95], LAMP), ...box([0.65, 5.95, 0.65], [1.05, 6.05, 0.95], LAMP),
+  ...shadow(1.2, 5.9), ...beam(6.1),
+  ...wheels([-3.1, 3.3], 1.29),
+  ...box([-1.27, -6, 0.32], [1.27, 6, 1.35], YELLOW, [0, 0.04, 0.02]),
+  ...box([-1.28, -5.7, 0.3], [1.28, 5.6, 0.5], DEEP),
+  ...box([-1.255, -5.98, 1.35], [1.255, 5.96, 2.6], GLASS, [0.05, 0.22, 0.06]),
+  ...mirror((s) => [-4.4, -2.9, -1.4, 0.1, 1.6].flatMap((y) => box([Math.min(s * 1.2, s * 1.265), y, 1.33], [Math.max(s * 1.2, s * 1.265), y + 0.16, 2.6], YELLOW))),
+  ...[-0.6, 3.9].flatMap((y) => [...box([1.24, y, 0.42], [1.3, y + 1.25, 2.4], GLASS), ...box([1.24, y + 0.58, 0.42], [1.315, y + 0.67, 2.4], DARK)]), // doors, on the kerb side
+  ...box([-1.23, -5.94, 2.6], [1.23, 5.76, 3], YELLOW, [0.16, 0.1, 0.12]),
+  ...box([-0.85, 5.62, 2.5], [0.85, 5.86, 2.8], SIGN, [0, 0.08, 0]),
+  ...box([-0.8, -4.6, 3], [0.8, -2.2, 3.28], WHITE, [0.12, 0.12, 0.12]), ...box([-0.55, 1.2, 3], [0.55, 2.3, 3.14], GREY, [0.06, 0.06, 0.06]),
+  ...mirror((s) => [
+    ...box([s * 0.92 - 0.2, 5.95, 0.62], [s * 0.92 + 0.2, 6.03, 0.86], LAMP), ...box([s * 1 - 0.12, -6.04, 0.8], [s * 1 + 0.12, -5.97, 1.25], REAR),
+    ...box([s * 1.42 - 0.1, 5.8, 1.75], [s * 1.42 + 0.1, 5.98, 2.3], DARK),
+  ]),
 ];
 
-const posts = [-4, -2.7, -1.35, 0, 1.35, 2.7, 4].flatMap((y) => box([-1.19, y - 0.12, 1.5], [1.19, y + 0.12, 2.6], WHITE));
 const historic = [
-  ...shadow(1, 4),
-  ...box([-0.9, -2, 0.1], [0.9, 2, 0.6], DARK),
-  ...box([-1.18, -3.2, 0.5], [1.18, 3.2, 1.5], YELLOW),
-  ...box([-0.95, 3.2, 0.5], [0.95, 4.2, 1.5], YELLOW), ...box([-0.95, -4.2, 0.5], [0.95, -3.2, 1.5], YELLOW),
-  ...box([-1.12, -4.1, 1.5], [1.12, 4.1, 2.6], GLASS),
-  ...posts,
-  ...box([-1.22, -4.25, 2.6], [1.22, 4.25, 2.8], WOOD),
-  ...box([-0.95, -3.6, 2.8], [0.95, 3.6, 3.15], WHITE, [0.25, 0.4, 0.4]),
-  ...box([-0.2, 4.2, 1], [0.2, 4.32, 1.35], LAMP),
-  ...box([-0.05, -3.4, 3.15], [0.05, -0.2, 3.9], DARK, [0, 2.9, 0]),
+  ...shadow(1, 4), ...beam(4.4, 9),
+  ...wheels([-1.45, 1.45], 0.86, 0.4),
+  ...box([-0.8, -2.1, 0.25], [0.8, 2.1, 0.6], DARK),
+  ...box([-1.19, -3.1, 0.55], [1.19, 3.1, 1.5], YELLOW), ...box([-1.205, -3.1, 1.36], [1.205, 3.1, 1.5], WHITE),
+  ...box([-1.2, -3.1, 0.55], [1.2, 3.1, 0.68], DEEP),
+  // Rounded platforms at both ends.
+  ...[1, -1].flatMap((d) => {
+    const y = [3.1, 3.85, 4.25].map((v) => v * d);
+    const x = [1.19, 0.98, 0.5];
+    const wall = (z0, z1, colour, k = 1) => {
+      const at = [[x[0], y[0]], [x[1], y[1]], [x[2], y[2]], [-x[2], y[2]], [-x[1], y[1]], [-x[0], y[0]]].map(([a, b]) => [a * k, b * k]);
+      return at.slice(1).flatMap((p, i) => face(d > 0
+        ? [[...at[i], z0], [...p, z0], [...p, z1], [...at[i], z1]] : [[...p, z0], [...at[i], z0], [...at[i], z1], [...p, z1]], colour));
+    };
+    return [...wall(0.55, 1.36, YELLOW), ...wall(1.36, 1.5, WHITE, 1.004), ...wall(1.5, 2.62, GLASS, 0.985)];
+  }),
+  ...box([-1.15, -3.1, 1.5], [1.15, 3.1, 2.62], GLASS),
+  ...mirror((s) => [-3.1, -2.1, -1.08, -0.06, 0.96, 1.98, 2.98].flatMap((y) => box([Math.min(s * 1.1, s * 1.19), y, 1.5], [Math.max(s * 1.1, s * 1.19), y + 0.13, 2.62], WHITE))),
+  ...mirror((s) => box([Math.min(s * 1.1, s * 1.18), -3.1, 2.4], [Math.max(s * 1.1, s * 1.18), 3.1, 2.62], WHITE)),
+  ...mirror((d) => [...mirror((s) => box([s * 0.52 - 0.05, d * 4.18 - 0.05, 1.5], [s * 0.52 + 0.05, d * 4.18 + 0.05, 2.62], WHITE)), ...box([-0.45, d * 4.2 - 0.05, 2.3], [0.45, d * 4.2 + 0.05, 2.56], SIGN)]),
+  ...box([-1.26, -3.4, 2.62], [1.26, 3.4, 2.8], WOOD), ...box([-1, -4.35, 2.62], [1, -3.4, 2.8], WOOD), ...box([-1, 3.4, 2.62], [1, 4.35, 2.8], WOOD),
+  ...box([-0.98, -3.9, 2.8], [0.98, 3.9, 3.12], WHITE, [0.3, 0.55, 0.55]), ...box([-0.45, -2.7, 3.12], [0.45, 2.7, 3.32], WHITE, [0.12, 0.25, 0.25]),
+  ...box([-0.19, 4.24, 0.95], [0.19, 4.34, 1.32], LAMP), ...box([-0.12, -4.32, 1], [0.12, -4.24, 1.24], REAR),
+  // Trolley pole, trailing towards the back.
+  ...mirror((s) => face([[s * 0.04, 0.4, 3.32], [s * 0.04, -3.7, 4.75], [s * 0.04, -3.7, 4.84], [s * 0.04, 0.55, 3.42]], DARK)),
+  ...face([[-0.05, 0.5, 3.42], [0.05, 0.5, 3.42], [0.05, -3.7, 4.84], [-0.05, -3.7, 4.84]], DARK), ...box([-0.25, 0.1, 3.3], [0.25, 0.8, 3.46], DARK),
 ];
 
 const shell = (y0, y1, nose) => [
-  ...box([-1.2, y0, 0.25], [1.2, y1, 1.25], YELLOW),
-  ...box([-1.19, y0, 1.25], [1.19, y1 - 0.05, 2.7], GLASS, [0.04, nose, 0]),
-  ...box([-1.15, y0, 2.7], [1.15, y1 - nose - 0.05, 3.3], WHITE, [0.15, nose ? 0.5 : 0, 0]),
+  ...wheels([(y0 + y1) / 2 - 0.9, (y0 + y1) / 2 + 0.9], 1.16, 0.34),
+  ...box([-1.2, y0, 0.22], [1.2, y1, 1.2], YELLOW, [0, nose * 0.12, 0]), ...box([-1.21, y0, 0.2], [1.21, y1 - nose * 0.3, 0.4], DARK),
+  ...box([-1.19, y0, 1.2], [1.19, y1 - nose * 0.12, 2.65], GLASS, [0.05, nose * 1.05, 0]),
+  ...mirror((s) => box([Math.min(s * 1.1, s * 1.215), -1.5, 0.42], [Math.max(s * 1.1, s * 1.215), -0.1, 2.45], WHITE)), // door frame
+  ...mirror((s) => box([Math.min(s * 1.1, s * 1.225), -1.4, 0.5], [Math.max(s * 1.1, s * 1.225), -0.2, 2.35], GLASS)),
+  ...mirror((s) => [y0 + 0.1, 1.4].flatMap((y) => box([Math.min(s * 1.05, s * 1.2), y, 1.2], [Math.max(s * 1.05, s * 1.2), y + 0.14, 2.65], WHITE))),
+  ...box([-1.16, y0, 2.65], [1.16, y1 - nose * 1.15, 3.1], WHITE, [0.2, nose * 0.4, 0]), ...box([-0.7, y0 + 1, 3.1], [0.7, y1 - 1.4 - nose, 3.34], GREY, [0.1, 0.15, 0.15]),
 ];
+const bellows = (y0, y1) => [0, 1, 2].flatMap((i) => {
+  const step = (y1 - y0) / 3;
+  const inset = i === 1 ? 0.12 : 0;
+  return box([-1.02 + inset, y0 + i * step, 0.4], [1.02 - inset, y0 + (i + 1) * step, 2.9 - inset], DARK);
+});
 const articEnd = [
-  ...shadow(1.1, 3.8),
-  ...shell(-3.7, 4, 1),
-  ...box([-0.95, 3.95, 0.6], [-0.5, 4.06, 0.9], LAMP), ...box([0.5, 3.95, 0.6], [0.95, 4.06, 0.9], LAMP),
-  ...box([-0.95, -4.05, 0.4], [0.95, -3.7, 3], DARK), // half of the bellows
+  ...shadow(1.1, 3.8), ...beam(4.1, 10), ...shell(-3.7, 4, 1), ...bellows(-4.05, -3.7),
+  ...mirror((s) => box([s * 0.75 - 0.24, 3.9, 0.66], [s * 0.75 + 0.24, 4.01, 0.88], LAMP)), ...box([-0.6, 2.86, 2.5], [0.6, 3.02, 2.74], SIGN, [0, 0.08, 0]),
+];
+// The rear car is the front one turned round, so it must not light the road behind.
+const articRear = [
+  ...shadow(1.1, 3.8), ...shell(-3.7, 4, 1), ...bellows(-4.05, -3.7),
+  ...mirror((s) => box([s * 0.75 - 0.24, 3.9, 0.7], [s * 0.75 + 0.24, 4.01, 0.95], REAR)),
 ];
 const articMid = [
-  ...shadow(1.1, 3.8),
-  ...shell(-3.7, 3.7, 0),
-  ...box([-0.95, -4.05, 0.4], [0.95, -3.7, 3], DARK), ...box([-0.95, 3.7, 0.4], [0.95, 4.05, 3], DARK),
-  ...box([-0.6, -0.8, 3.3], [0.6, 0.8, 3.5], DARK), ...box([-0.75, -0.08, 3.5], [0.75, 0.08, 4.1], DARK, [0.05, 0, 0]),
+  ...shadow(1.1, 3.8), ...shell(-3.7, 3.7, 0), ...bellows(-4.05, -3.7), ...bellows(3.7, 4.05),
+  ...box([-0.6, -2.4, 3.3], [0.6, -1.4, 3.46], DARK),
+  ...mirror((s) => face([[s * 0.5, -1.9, 3.46], [s * 0.5, -0.7, 4.05], [s * 0.5, -0.62, 4.05], [s * 0.5, -1.8, 3.46]], DARK)),
+  ...mirror((s) => face([[s * 0.5, -0.7, 4.05], [s * 0.5, -1.7, 4.7], [s * 0.5, -1.62, 4.7], [s * 0.5, -0.62, 4.05]], DARK)),
+  ...box([-0.85, -1.75, 4.68], [0.85, -1.57, 4.76], DARK),
 ];
 
-export const MODELS = { bus, historic, articEnd, articMid };
+export const MODELS = { bus, historic, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
 export const kindOf = (line) => (line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
-  bus: { length: 12, height: 3.2, parts: [{ model: 'bus', at: 0, base: 6.6 }] },
-  historic: { length: 8.5, height: 3.9, parts: [{ model: 'historic', at: 0, base: 3 }] },
+  bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
+  historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
   artic: {
-    length: 24, height: 4.1,
+    length: 24, height: 4.7,
     parts: [
       { model: 'articEnd', at: 8, base: 7.6 },
       { model: 'articMid', at: 0, base: 7.6 },
-      { model: 'articEnd', at: -8, base: 7.6, reversed: true },
+      { model: 'articRear', at: -8, base: 7.6, reversed: true },
     ],
   },
 };

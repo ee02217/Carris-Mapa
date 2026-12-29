@@ -159,3 +159,21 @@ test('polling is shared, and stops when nobody is watching', async () => {
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(polls, stopped);
 });
+
+test('a failing feed is asked less often, and recovers', async () => {
+  let fail = true;
+  const p = new LivePoller({
+    store: { current: world() }, state: new LiveState(), every: 5, idleAfter: 150, log: { error() {} },
+    source: async () => { if (fail) throw new Error('down'); return { vehicles: [] }; },
+  });
+  let calls = 0;
+  const { source } = p;
+  p.source = () => { calls++; return source(); };
+  await p.watch();
+  assert.equal(p.error, 'down');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(calls <= 5, `${calls} calls`);
+  fail = false;
+  await p.poll();
+  assert.deepEqual([p.error, p.failures], [null, 0]);
+});

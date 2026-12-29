@@ -2,6 +2,7 @@ import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { VehicleTrack } from '../core/playback.js';
 import { duration, htmlLang, switchLang, t } from './i18n.js';
+import { applyLook } from './look.js';
 import { PARTS, kindOf } from './models.js';
 import { Api } from './sources.js';
 import { VehicleLayer } from './vehicle-layer.js';
@@ -33,12 +34,13 @@ let camera = null; // null, 'follow' or 'ride'
 const phone = () => innerWidth < 760;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } };
-const dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+let dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 let favourites = new Set(JSON.parse(stored('stops') ?? '[]'));
+const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const map = new maplibregl.Map({
   container: 'map',
-  style: `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`,
+  style: STYLE,
   center: phone() ? [-9.1375, 38.7165] : [-9.1385, 38.714],
   zoom: 14.3,
   pitch: 50,
@@ -58,53 +60,65 @@ map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bott
 map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'bottom-right');
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
-map.on('load', () => {
+let started = false;
+let baseMap = true;
+map.on('style.load', () => {
+  if (started) return;
+  started = true;
   // The style prefers English names ("Lisbon"). Show Portuguese ones.
-  for (const l of map.getStyle().layers) {
+  const { layers } = map.getStyle();
+  for (const l of layers) {
     if (l.type === 'symbol' && JSON.stringify(l.layout?.['text-field'] ?? '').includes('name')) {
       map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:pt'], ['get', 'name']]);
     }
   }
-  if (dark) map.setPaintProperty('water', 'fill-color', '#16242f'); // the river is lost in the dark style
-  const labels = map.getStyle().layers.find((l) => l.type === 'symbol');
-  const font = map.getStyle().layers.find((l) => l.layout?.['text-font'])?.layout['text-font'];
-  map.addLayer({
-    id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
-    filter: ['!=', ['get', 'hide_3d'], true],
-    paint: {
-      'fill-extrusion-color': dark ? '#3b424a' : '#dfe0dc',
-      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
-      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-      'fill-extrusion-opacity': 0.75,
-    },
-  }, labels?.id);
   map.addSource('paths', { type: 'geojson', data: EMPTY });
+  map.addSource('stops', { type: 'geojson', data: EMPTY });
+  const labels = layers.find((l) => l.type === 'symbol')?.id;
   map.addLayer({
     id: 'paths', type: 'line', source: 'paths', layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: {
-      'line-color': ['case', ['get', 'tram'], dark ? '#f5b800' : '#c98a00', dark ? '#6fb1d6' : '#3b6f8f'],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6], 'line-opacity': 0.7,
-    },
-  }, 'buildings-3d');
-  map.addSource('stops', { type: 'geojson', data: EMPTY });
+    paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6], 'line-opacity': 0.75 },
+  }, labels);
+  if (baseMap) {
+    map.addLayer({
+      id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
+      filter: ['!=', ['get', 'hide_3d'], true],
+      paint: {
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      },
+    }, labels);
+  }
   const circle = {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14.5, 3.5, 17, 7],
-    'circle-color': ['case', ['==', ['get', 'id'], ['global-state', 'stop']], '#1558c0', '#fff'],
-    'circle-stroke-color': ['case', ['==', ['get', 'id'], ['global-state', 'stop']], '#fff', '#1d2329'],
     'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 2.5],
   };
   map.setGlobalStateProperty('stop', '');
   map.addLayer({ id: 'stops', type: 'circle', source: 'stops', minzoom: 14.5, paint: circle });
   map.addLayer({ id: 'line-stops', type: 'circle', source: 'stops', minzoom: 11.5, paint: circle, layout: { visibility: 'none' } });
-  map.addLayer({
-    id: 'stop-names', type: 'symbol', source: 'stops', minzoom: 16.2,
-    layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
-    paint: { 'text-color': dark ? '#eef1f3' : '#1d2329', 'text-halo-color': dark ? '#14171a' : '#fff', 'text-halo-width': 1.5 },
-  });
-  map.addLayer(new VehicleLayer(frame));
+  const font = layers.find((l) => l.layout?.['text-font'])?.layout['text-font'];
+  if (font) {
+    map.addLayer({
+      id: 'stop-names', type: 'symbol', source: 'stops', minzoom: 16.2, paint: { 'text-halo-width': 1.5 },
+      layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
+    });
+  }
+  map.addLayer(vehicleLayer);
+  applyLook(map, dark);
   api.run(update);
   requestAnimationFrame(tick);
 });
+const vehicleLayer = new VehicleLayer(frame, () => dark);
+
+// Without the base map, vehicles, routes and stops still work on a plain background.
+const plainMap = () => {
+  if (started) return;
+  baseMap = false;
+  map.setStyle({ version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] });
+  showStatus();
+};
+map.once('error', (e) => { console.warn(`Base map: ${e.error?.message}`); plainMap(); });
+setTimeout(plainMap, 15_000);
 
 // --- Data ---
 
@@ -164,6 +178,12 @@ function tick(time) {
   const every = camera ? 30 : map.getZoom() < detailFrom() ? 250 : 45;
   if (time - lastPaint < every) return;
   lastPaint = time;
+  // Phones may take the graphics away from a page in the background. The map
+  // restores its own layers afterwards, but not ours.
+  if (!map.getLayer('vehicles')) {
+    if (map.isStyleLoaded()) map.addLayer(vehicleLayer);
+    return;
+  }
   if (camera) moveCamera(); else map.triggerRepaint();
 }
 
@@ -253,7 +273,7 @@ function filterStops() {
   const filter = own ? ['in', ['get', 'id'], ['literal', own]] : group === 'all' ? null : ['==', ['get', group], true];
   map.setLayoutProperty('stops', 'visibility', own ? 'none' : 'visible');
   map.setLayoutProperty('line-stops', 'visibility', own ? 'visible' : 'none');
-  for (const id of ['stops', 'line-stops', 'stop-names']) map.setFilter(id, filter);
+  for (const id of ['stops', 'line-stops', 'stop-names']) if (map.getLayer(id)) map.setFilter(id, filter);
 }
 
 // --- Camera ---
@@ -262,7 +282,7 @@ const room = () => (phone() ? { top: 150, bottom: $('panel').offsetHeight, left:
 let settled = 0; // when the first flight to the vehicle ends
 function setCamera(mode) {
   camera = mode;
-  map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', mode === 'ride' ? 0.45 : 0.75);
+  if (baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', mode === 'ride' ? 0.5 : 0.88);
   const p = mode && vehicles.get(picked?.id)?.drawn;
   if (p) {
     const [lat, lng] = toLatLon(p.x, p.y);
@@ -270,7 +290,7 @@ function setCamera(mode) {
     settled = performance.now() + 1200;
     map.easeTo({
       center: [lng, lat], duration: 1200, padding: room(),
-      ...(mode === 'ride' ? { zoom: 18.6, pitch: 72, bearing: heading } : { zoom: Math.max(map.getZoom(), 16.5), pitch: 55 }),
+      ...(mode === 'ride' ? { zoom: phone() ? 18.8 : 19.4, pitch: 70, bearing: heading } : { zoom: Math.max(map.getZoom(), 16.5), pitch: 55 }),
     });
   } else if (!mode) map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300, ...(map.getPitch() > 65 && { pitch: 55 }) });
   showPanel();
@@ -397,10 +417,10 @@ function showGroups() {
 function search() {
   const q = fold($('search').value.trim());
   const list = $('results');
-  list.hidden = !q && !favourites.size;
-  if (list.hidden) return;
+  list.hidden = false;
   const compare = new Intl.Collator('pt', { numeric: true }).compare;
   const pick = (action) => () => { list.hidden = true; $('search').value = ''; $('search').blur(); action(); };
+  const near = q ? null : nearButton();
   const foundLines = !q ? [] : [...lines].filter(([n, name]) => fold(n).startsWith(q) || (q.length > 2 && fold(name).includes(q)))
     .sort((a, b) => (fold(b[0]) === q) - (fold(a[0]) === q) || compare(a[0], b[0])).slice(0, 8);
   const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => s.id === q || fold(s.name).includes(q))
@@ -408,10 +428,33 @@ function search() {
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
     icon, el('span', { class: 'text' }, title, el('small', { textContent: detail }))));
   list.replaceChildren(
+    ...(near ? [near] : []),
     ...foundLines.map(([n, name]) => row(badge(n), name, '', () => openLine(n))),
     ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, s.lines.join(', '), () => openStop(s.id))),
   );
   if (!list.children.length) list.append(el('li', { class: 'none', textContent: t().noResults }));
+}
+/** Asks the browser where we are, only when pressed. The position never leaves this page. */
+function nearButton() {
+  const s = t();
+  const text = el('span', { class: 'text', textContent: s.near });
+  const button = el('button', { type: 'button', class: 'item', onclick: () => {
+    text.textContent = s.locating;
+    if (!navigator.geolocation) { text.textContent = s.noLocation; return; }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const [x, y] = toMetres(coords.latitude, coords.longitude);
+      const found = [...stops.values()].map((stop) => {
+        const [a, b] = toMetres(stop.lat, stop.lon);
+        return { stop, d: Math.hypot(a - x, b - y) };
+      }).sort((a, b) => a.d - b.d).slice(0, 10).filter(({ d }) => d < 3000);
+      if (!found.length) { text.textContent = s.tooFar; return; }
+      $('results').replaceChildren(...found.map(({ stop, d }) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: () => {
+        $('results').hidden = true;
+        openStop(stop.id);
+      } }, el('span', { class: 'pin' }), el('span', { class: 'text' }, stop.name, el('small', { textContent: stop.lines.join(', ') })), el('span', { class: 'when', textContent: `${Math.round(d / 10) * 10} m` })))));
+    }, () => { text.textContent = s.noLocation; }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
+  } }, el('span', { class: 'star', textContent: '◎' }), text);
+  return el('li', {}, button);
 }
 $('search').oninput = search;
 $('search').onfocus = search;
@@ -470,9 +513,34 @@ function vehiclePanel(id) {
   ];
 }
 
+/** Away from the planned path in its last two positions, so not just one bad reading. */
+function offRoute(v) {
+  const leg = v.track.legs[v.track.legs.length - 1];
+  const f = leg?.track.fixes ?? [];
+  return Boolean(leg?.track.shape) && f.length > 1 && f.slice(-2).every((x) => x.mode === 'raw');
+}
+
 function linePanel(name) {
-  const n = [...vehicles.values()].filter((v) => v.drawn && v.line === name).length;
-  return [heading(badge(name), el('h1', { textContent: lines.get(name) ?? '' })), el('p', { textContent: t().running(n) })];
+  const s = t();
+  const own = [...vehicles].filter(([, v]) => v.line === name && v.drawn);
+  const away = own.filter(([, v]) => offRoute(v)).length;
+  const ways = new Map();
+  for (const [id, v] of own) {
+    const { dest } = v.drawn.info;
+    if (!ways.has(dest)) ways.set(dest, []);
+    ways.get(dest).push([id, v]);
+  }
+  return [
+    heading(badge(name), el('h1', { textContent: lines.get(name) ?? '' })),
+    el('p', { textContent: s.running(own.length) }),
+    away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
+    ...[...ways].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).flatMap(([dest, list]) => [
+      el('h2', { textContent: dest ? s.towards(dest) : s.unknownWay }),
+      el('ul', {}, ...list.sort(([, a], [, b]) => (b.drawn.s ?? 0) - (a.drawn.s ?? 0)).map(([id, v]) => el('li', {}, el('button', {
+        type: 'button', class: 'item', onclick: () => openVehicle(id, 'follow'),
+      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })))))),
+    ]),
+  ];
 }
 
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
@@ -519,6 +587,7 @@ function showStatus() {
   let newest = 0;
   for (const v of vehicles.values()) if (visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
   if (!feed.ok) out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, '/?demo=1'));
+  else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
   else out.textContent = n ? s.live(n, DELAY, Math.max(0, Math.round(now() - newest))) : s.none;
 }
@@ -537,7 +606,13 @@ function showLang() {
   showStatus();
   showPanel();
 }
-$('theme').onclick = () => { store('theme', dark ? 'light' : 'dark'); location.reload(); };
+$('theme').onclick = () => {
+  dark = !dark;
+  store('theme', dark ? 'dark' : 'light');
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (started) applyLook(map, dark);
+  showLang();
+};
 $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
 setInterval(() => { showStatus(); if (picked) showPanel(); }, 1000);

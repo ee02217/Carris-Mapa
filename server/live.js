@@ -157,6 +157,7 @@ export class LivePoller {
     this.lastOk = null;
     this.error = null;
     this.ready = null;
+    this.failures = 0;
   }
 
   /** Call on every request for live data. Resolves once there is a first answer. */
@@ -172,8 +173,9 @@ export class LivePoller {
 
   async loop() {
     await this.ready;
-    while (Date.now() - this.lastWatched < this.idleAfter) {
-      await new Promise((r) => setTimeout(r, this.every));
+    while (Date.now() - this.lastWatched < Math.max(this.idleAfter, this.every)) {
+      // While Carris is failing, ask less and less often, up to once a minute.
+      await new Promise((r) => setTimeout(r, Math.min(60_000, this.every * 2 ** Math.min(this.failures, 6))));
       await this.poll();
     }
     this.running = false;
@@ -186,7 +188,9 @@ export class LivePoller {
       this.state.ingest(feed, this.store.current, Date.now() / 1000);
       this.lastOk = Date.now();
       this.error = null;
+      this.failures = 0;
     } catch (e) {
+      this.failures++;
       this.error = e.cause?.message ?? e.message;
       this.log.error(`Live feed: ${this.error}`);
     }

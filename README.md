@@ -6,7 +6,9 @@ All Carris lines move live, except the funiculars and the Santa Justa lift.
 - Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Tap a vehicle for its destination, last stop and data age. Follow it, or ride along.
-- Save stops with the star. Light and dark maps, Portuguese and English.
+- Find the stops nearest to you, and save stops with the star. Your location never leaves the browser.
+- A line lists its vehicles by direction, and says when several are off the planned route.
+- Day and night maps, Portuguese and English.
 - `/?line=28E` and `/?stop=2110` open a line or a stop directly.
 
 | Phone | Desktop |
@@ -71,6 +73,12 @@ From the last GPS position, the vehicle is assumed to need the time its own time
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.
+
+## When something fails
+
+- **Carris is down:** vehicles fade as their data ages, the page says so and offers the demo. The server asks less and less often until Carris answers.
+- **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
+- **The base map is down:** vehicles, routes and stops are shown on a plain background.
 
 ## Layout
 

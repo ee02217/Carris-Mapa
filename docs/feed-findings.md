@@ -57,18 +57,19 @@ No detour or doubled-back stretch came up on these lines during the recording. T
 
 ## All lines
 
-Two recordings of nine minutes, about 110 vehicles each, played at 120 seconds' delay: no sudden jumps on any line.
+Recordings of 9 and 16 minutes, about 110 vehicles each, played at 120 seconds' delay: no sudden jumps on any line.
 Buses were shown at raw GPS positions 8% of the time, on lines without a path or away from their route.
 
 ## Arrival estimates
 
-From the same two recordings, comparing about 9,400 estimates with when the vehicle really passed:
+From 25 minutes of recordings, comparing about 21,000 estimates with when the vehicle really passed:
 
 | Time to arrival | Usual error | 9 in 10 within |
 |---|---|---|
-| Under 2 minutes | 22 s | 60 s |
-| 2 to 5 minutes | 42 s | 1 min 44 s |
-| 5 to 10 minutes | 58 s | 2 min 33 s |
+| Under 2 minutes | 20 s | 58 s |
+| 2 to 5 minutes | 39 s | 1 min 42 s |
+| 5 to 10 minutes | 58 s | 2 min 34 s |
+| 10 to 20 minutes | 1 min 25 s | 4 min 6 s |
 
 Late evening traffic is light, so expect larger errors in the rush hour.
 

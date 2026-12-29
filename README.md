@@ -1,7 +1,13 @@
 # Carris Mapa
 
 A live 3D map of Carris city buses and trams in Lisbon.
-**Stage 1:** lines 28E, 15E and 736, to prove that movement is smooth and honest.
+All Carris lines move live, except the funiculars and the Santa Justa lift.
+
+- Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
+- Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
+- Tap a vehicle for its destination, last stop and data age. Follow it, or ride along.
+- Save stops with the star. Light and dark maps, Portuguese and English.
+- `/?line=28E` and `/?stop=2110` open a line or a stop directly.
 
 | Phone | Desktop |
 |---|---|
@@ -27,7 +33,8 @@ On a new visit, vehicles stand still for up to a minute or so until each has sen
 | Setting | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | Web port |
-| `LINES_SHOWN` | `28E,15E,736` | Lines the server follows. `all` works in the server, but the page is only tested with these three |
+| `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
+| `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetable is kept |
 
 ## Run it all the time at home
@@ -46,7 +53,8 @@ The same two commands work on a paid server later. See `docs/hosting.md`.
 ```sh
 npm test                                    # decoding, snapping, loops, playback, server
 npm run inspect -- --minutes 10 --every 3   # measures the real feeds
-node scripts/replay.js data/inspect/gtfs.zip data/inspect/live-<number>   # measures movement on that recording
+node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
+node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
 ```
 
 ## How movement works
@@ -57,17 +65,22 @@ node scripts/replay.js data/inspect/gtfs.zip data/inspect/live-<number>   # meas
 4. More than 75 m from its path, a vehicle is shown at its raw GPS position.
 5. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
 
+## How arrival estimates work
+
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop.
+The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
+
 Measurements behind these numbers are in `docs/feed-findings.md`.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page |
+| `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
-| `demo/shapes.json` | Real paths of the three lines, used by demo mode |
-| `scripts/` | Feed measurement, movement replay, demo path extraction |
+| `demo/timetable.json` | Three real lines, so the demo works even when Carris cannot be reached |
+| `scripts/` | Feed measurement, movement replay, estimate check, demo data |
 
 ## Credits
 

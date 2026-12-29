@@ -8,38 +8,63 @@ const yauzl = createRequire(import.meta.url)('yauzl');
 export async function* parseCsv(chunks) {
   const dec = new TextDecoder();
   let head = null;
-  let row = [];
-  let cell = '';
-  let quoted = false;
-  let quoteSeen = false; // a quote inside a quoted cell: end of cell, or half of ""
-  const done = () => {
-    row.push(cell);
-    cell = '';
-    const cells = row;
-    row = [];
+  let rest = '';
+  const row = (line) => {
+    const cells = line.includes('"') ? quotedCells(line) : line.split(',');
     if (cells.length === 1 && cells[0] === '') return null;
     if (!head) { head = cells.map((h) => h.trim()); return null; }
-    return Object.fromEntries(head.map((h, i) => [h, cells[i] ?? '']));
+    const out = {};
+    for (let i = 0; i < head.length; i++) out[head[i]] = cells[i] ?? '';
+    return out;
   };
+  const strip = (line) => (line.endsWith('\r') ? line.slice(0, -1) : line);
   for await (const chunk of chunks) {
-    for (const c of dec.decode(chunk, { stream: true })) {
-      if (quoted) {
-        if (quoteSeen) {
-          quoteSeen = false;
-          if (c === '"') { cell += '"'; continue; }
-          quoted = false; // fall through: c is outside the quotes
-        } else {
-          if (c === '"') quoteSeen = true; else cell += c;
-          continue;
-        }
-      }
-      if (c === '"' && cell === '') quoted = true;
-      else if (c === ',') { row.push(cell); cell = ''; }
-      else if (c === '\n') { const r = done(); if (r) yield r; }
-      else if (c !== '\r') cell += c;
+    rest += dec.decode(chunk, { stream: true });
+    let from = 0;
+    let search = 0;
+    for (;;) {
+      const end = rest.indexOf('\n', search);
+      if (end < 0) break;
+      const line = rest.slice(from, end);
+      search = end + 1;
+      if (line.includes('"') && line.split('"').length % 2 === 0) continue; // the newline is inside quotes
+      from = search;
+      const r = row(strip(line));
+      if (r) yield r;
     }
+    rest = rest.slice(from);
   }
-  if (cell !== '' || row.length) { const r = done(); if (r) yield r; }
+  const r = row(strip(rest));
+  if (r) yield r;
+}
+
+function quotedCells(line) {
+  const cells = [];
+  let i = 0;
+  for (;;) {
+    if (line[i] === '"') {
+      let cell = '';
+      i++;
+      for (;;) {
+        const q = line.indexOf('"', i);
+        if (q < 0) { cell += line.slice(i); i = line.length; break; }
+        cell += line.slice(i, q);
+        i = q + 1;
+        if (line[i] !== '"') break;
+        cell += '"';
+        i++;
+      }
+      cells.push(cell);
+    } else {
+      const c = line.indexOf(',', i);
+      const end = c < 0 ? line.length : c;
+      cells.push(line.slice(i, end));
+      i = end;
+    }
+    if (i >= line.length) return cells;
+    i++; // the comma
+    if (i === line.length) { cells.push(''); return cells; }
+  }
 }
 
 export async function openGtfs(path) {

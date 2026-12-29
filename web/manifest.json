@@ -1,0 +1,15 @@
+{
+  "name": "Carris Mapa",
+  "short_name": "Carris Mapa",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1d2329",
+  "theme_color": "#1d2329",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

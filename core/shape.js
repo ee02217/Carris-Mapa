@@ -80,3 +80,96 @@ export function offsetFrom(shape, x, y) {
   for (const c of candidates(shape, x, y, Infinity)) best = Math.min(best, c.offset);
   return best;
 }
+
+/** Drops points that move the line by less than `tolerance` metres (Douglas-Peucker). */
+export function simplify(points, tolerance) {
+  const p = points.map(([lat, lon]) => toMetres(lat, lon));
+  const keep = new Uint8Array(p.length);
+  keep[0] = keep[p.length - 1] = 1;
+  const work = [[0, p.length - 1]];
+  while (work.length) {
+    const [a, b] = work.pop();
+    let worst = tolerance;
+    let at = -1;
+    const dx = p[b][0] - p[a][0];
+    const dy = p[b][1] - p[a][1];
+    const len2 = dx * dx + dy * dy;
+    for (let i = a + 1; i < b; i++) {
+      const ex = p[i][0] - p[a][0];
+      const ey = p[i][1] - p[a][1];
+      const f = len2 ? Math.min(1, Math.max(0, (ex * dx + ey * dy) / len2)) : 0;
+      const d = Math.hypot(ex - dx * f, ey - dy * f);
+      if (d > worst) { worst = d; at = i; }
+    }
+    if (at > 0) { keep[at] = 1; work.push([a, at], [at, b]); }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+/** Points as whole numbers of 0.000001 degrees, each relative to the one before. */
+export function packPoints(points) {
+  const out = [];
+  let a = 0;
+  let b = 0;
+  for (const [lat, lon] of points) {
+    const x = Math.round(lat * 1e6);
+    const y = Math.round(lon * 1e6);
+    out.push(x - a, y - b);
+    a = x;
+    b = y;
+  }
+  return out;
+}
+export function unpackPoints(packed) {
+  const out = [];
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < packed.length; i += 2) {
+    a += packed[i];
+    b += packed[i + 1];
+    out.push([a / 1e6, b / 1e6]);
+  }
+  return out;
+}
+
+/**
+ * Where each stop lies along the path, in order and never going backwards.
+ * Chooses the set of places with the smallest total distance, so a loop or a
+ * street used twice does not send a stop to the wrong pass.
+ * @returns {number[]|null} metres along the shape, null if a stop is too far away
+ */
+export function stopPositions(shape, stops, maxOffset = 150) {
+  let previous = null;
+  const back = [];
+  const options = [];
+  for (const { lat, lon } of stops) {
+    const [x, y] = toMetres(lat, lon);
+    const found = candidates(shape, x, y, maxOffset);
+    if (!found.length) return null;
+    const cost = [];
+    const from = [];
+    for (const c of found) {
+      let best = previous ? Infinity : 0;
+      let via = -1;
+      if (previous) {
+        previous.found.forEach((q, j) => {
+          if (q.s <= c.s + 1 && previous.cost[j] < best) { best = previous.cost[j]; via = j; }
+        });
+      }
+      cost.push(best + c.offset);
+      from.push(via);
+    }
+    back.push(from);
+    options.push(found);
+    previous = { found, cost };
+  }
+  if (!previous) return [];
+  let at = previous.cost.indexOf(Math.min(...previous.cost));
+  if (previous.cost[at] === Infinity) return null;
+  const out = [];
+  for (let i = options.length - 1; i >= 0; i--) {
+    out.unshift(options[i][at].s);
+    at = back[i][at];
+  }
+  return out;
+}

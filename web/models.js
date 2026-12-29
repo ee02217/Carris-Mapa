@@ -23,9 +23,23 @@ function box([x0, y0, z0], [x1, y1, z1], colour, top = [0, 0, 0]) {
   }
   return out;
 }
+/** A soft shadow on the ground. The shader reads a negative colour as shadow strength. */
+function shadow(w, l) {
+  const edge = 0.9;
+  const inner = [[-w, -l], [w, -l], [w, l], [-w, l]];
+  const outer = [[-w - edge, -l - edge], [w + edge, -l - edge], [w + edge, l + edge], [-w - edge, l + edge]];
+  const v = ([x, y], strength) => [x, y, 0.04, 0, 0, 1, -strength, 0, 0];
+  const out = [0, 1, 2, 0, 2, 3].flatMap((i) => v(inner[i], 1));
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    out.push(...v(outer[i], 0.001), ...v(outer[j], 0.001), ...v(inner[j], 1), ...v(outer[i], 0.001), ...v(inner[j], 1), ...v(inner[i], 1));
+  }
+  return out;
+}
 const wheels = (ys, w = 1.28) => ys.flatMap((y) => box([-w, y - 0.5, 0], [w, y + 0.5, 0.95], DARK));
 
 const bus = [
+  ...shadow(1.2, 5.9),
   ...wheels([-3.4, 3.2]),
   ...box([-1.27, -6, 0.35], [1.27, 6, 1.45], YELLOW),
   ...box([-1.25, -5.95, 1.45], [1.25, 5.95, 2.55], GLASS, [0.05, 0.15, 0.05]),
@@ -36,6 +50,7 @@ const bus = [
 
 const posts = [-4, -2.7, -1.35, 0, 1.35, 2.7, 4].flatMap((y) => box([-1.19, y - 0.12, 1.5], [1.19, y + 0.12, 2.6], WHITE));
 const historic = [
+  ...shadow(1, 4),
   ...box([-0.9, -2, 0.1], [0.9, 2, 0.6], DARK),
   ...box([-1.18, -3.2, 0.5], [1.18, 3.2, 1.5], YELLOW),
   ...box([-0.95, 3.2, 0.5], [0.95, 4.2, 1.5], YELLOW), ...box([-0.95, -4.2, 0.5], [0.95, -3.2, 1.5], YELLOW),
@@ -53,11 +68,13 @@ const shell = (y0, y1, nose) => [
   ...box([-1.15, y0, 2.7], [1.15, y1 - nose - 0.05, 3.3], WHITE, [0.15, nose ? 0.5 : 0, 0]),
 ];
 const articEnd = [
+  ...shadow(1.1, 3.8),
   ...shell(-3.7, 4, 1),
   ...box([-0.95, 3.95, 0.6], [-0.5, 4.06, 0.9], LAMP), ...box([0.5, 3.95, 0.6], [0.95, 4.06, 0.9], LAMP),
   ...box([-0.95, -4.05, 0.4], [0.95, -3.7, 3], DARK), // half of the bellows
 ];
 const articMid = [
+  ...shadow(1.1, 3.8),
   ...shell(-3.7, 3.7, 0),
   ...box([-0.95, -4.05, 0.4], [0.95, -3.7, 3], DARK), ...box([-0.95, 3.7, 0.4], [0.95, 4.05, 3], DARK),
   ...box([-0.6, -0.8, 3.3], [0.6, 0.8, 3.5], DARK), ...box([-0.75, -0.08, 3.5], [0.75, 0.08, 4.1], DARK, [0.05, 0, 0]),

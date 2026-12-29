@@ -32,7 +32,10 @@ Measured on 29 December 2026 from 22:43 to 22:52, Lisbon time: 180 live download
 - **Answers go back in time.** Consecutive downloads sometimes return older data, probably from servers slightly out of step. We ignore any position older than the one we have.
 - **Missing trip IDs are recoverable.** Each route and direction in this timetable has exactly one path, so we use that instead.
 - **Some lines have no path.** Lines 71B, 746, 783 and 799, and one variant of 758, can only be shown at raw GPS positions.
-- **Destinations are blank** in the timetable, so they will have to come from the last stop of each trip.
+- **Destinations are blank** in the timetable, so the app uses the last stop of each trip.
+- **Timetable rows are in random order**, 2.6 million of them, so they are gathered and sorted after download.
+- **Line 770 has no real times.** Every stop of a trip has the same time, so it gets no estimates or departures.
+- **No service alerts.** The likely addresses beside the live feed answer 404, and we found none documented.
 
 ## Snapping and movement
 
@@ -51,6 +54,23 @@ Positions are close to the paths: 2.7 m away in the middle case, 9.2 m or less f
 On the 28E, waiting of that kind takes 15.6% of the time at 100 s, 11% at 110 s, 8.3% at 120 s and 6.7% at 130 s.
 
 No detour or doubled-back stretch came up on these lines during the recording. Those cases are covered only by synthetic tests.
+
+## All lines
+
+Two recordings of nine minutes, about 110 vehicles each, played at 120 seconds' delay: no sudden jumps on any line.
+Buses were shown at raw GPS positions 8% of the time, on lines without a path or away from their route.
+
+## Arrival estimates
+
+From the same two recordings, comparing about 9,400 estimates with when the vehicle really passed:
+
+| Time to arrival | Usual error | 9 in 10 within |
+|---|---|---|
+| Under 2 minutes | 22 s | 60 s |
+| 2 to 5 minutes | 42 s | 1 min 44 s |
+| 5 to 10 minutes | 58 s | 2 min 33 s |
+
+Late evening traffic is light, so expect larger errors in the rush hour.
 
 ## Terms of use
 

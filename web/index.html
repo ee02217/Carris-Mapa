@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Carris Mapa</title>
+  <meta name="description" content="Autocarros e elétricos da Carris em movimento, num mapa 3D de Lisboa.">
   <meta name="theme-color" content="#1d2329">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='2' y='3' width='12' height='9' rx='2' fill='%23f5b800'/><rect x='3.5' y='5' width='9' height='3' fill='%231d2329'/></svg>">
+  <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -13,18 +15,16 @@
   <div id="map"></div>
   <header>
     <p id="demo-banner" hidden></p>
-    <div class="bar">
-      <div id="status" role="status"><span id="light"></span><span id="status-text"></span></div>
+    <div class="row">
+      <input id="search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <button id="theme" type="button"></button>
       <button id="lang" type="button"></button>
     </div>
-    <nav id="lines"></nav>
+    <ul id="results" hidden></ul>
+    <div class="row" id="groups"></div>
+    <div id="status" role="status"><span id="light"></span><span id="status-text"></span></div>
   </header>
-  <section id="card" hidden>
-    <button id="close" type="button">&times;</button>
-    <h1><span id="card-line"></span> <span id="card-dest"></span></h1>
-    <p id="card-age"></p>
-    <p id="card-note"></p>
-  </section>
+  <section id="panel" hidden></section>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

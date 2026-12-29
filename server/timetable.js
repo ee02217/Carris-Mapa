@@ -3,53 +3,185 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { openGtfs } from '../core/gtfs-static.js';
-import { buildShape } from '../core/shape.js';
+import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
+import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
 
 const URL_ = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const DAY = 24 * 3600 * 1000;
 
+const NOT_IN_V1 = new Set(['51E', '52E', '53E', '54E', '55E']); // funiculars and the lift
+
+/** An array of whole numbers that grows, without the cost of a normal array. */
+class Ints {
+  constructor() { this.a = new Int32Array(1 << 20); this.n = 0; }
+  push(v) {
+    if (this.n === this.a.length) { const a = new Int32Array(this.n * 2); a.set(this.a); this.a = a; }
+    this.a[this.n++] = v;
+  }
+}
+
+/**
+ * The parts of the timetable the app needs:
+ *   lines     line number -> { name, patterns }
+ *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
+ *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
+ *   stops     stop_id -> { name, lat, lon, lines: Map(line -> Set of destinations) }
+ *   shapes    shape_id -> { packed, geometry }
+ */
 export async function readTimetable(path) {
   const gtfs = await openGtfs(path);
   try {
-    let version = '';
-    for await (const r of gtfs.rows('feed_info.txt')) version = r.feed_version;
-    const lines = new Map(); // route_id -> line number shown to the public
-    for await (const r of gtfs.rows('routes.txt')) lines.set(r.route_id, r.route_short_name);
+    const all = async (name) => { const out = []; for await (const r of gtfs.rows(name)) out.push(r); return out; };
+    const version = (await all('feed_info.txt'))[0]?.feed_version || 'unversioned';
 
-    const trips = new Map(); // trip_id -> { shape, headsign }
-    const byDirection = new Map(); // route_id|direction_id -> { shape, headsign }, null when it varies
-    for await (const t of gtfs.rows('trips.txt')) {
-      const trip = { shape: t.shape_id || null, headsign: t.trip_headsign };
-      trips.set(t.trip_id, trip);
-      const key = `${t.route_id}|${t.direction_id}`;
-      const same = byDirection.get(key);
-      if (same === undefined) byDirection.set(key, trip);
-      else if (same && same.shape !== trip.shape) byDirection.set(key, null);
+    const routes = new Map(); // route_id -> line number
+    const lines = new Map();
+    for (const r of await all('routes.txt')) {
+      if (NOT_IN_V1.has(r.route_short_name)) continue;
+      routes.set(r.route_id, r.route_short_name);
+      const known = lines.get(r.route_short_name);
+      // A line has several route variants. The first one, ending in _0, has the usual name.
+      if (!known) lines.set(r.route_short_name, { name: r.route_long_name, id: r.route_id, patterns: [] });
+      else if (r.route_id < known.id) Object.assign(known, { name: r.route_long_name, id: r.route_id });
     }
 
     const rows = new Map();
     for await (const p of gtfs.rows('shapes.txt')) {
-      if (!rows.has(p.shape_id)) rows.set(p.shape_id, []);
-      rows.get(p.shape_id).push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
+      let list = rows.get(p.shape_id);
+      if (!list) rows.set(p.shape_id, (list = []));
+      list.push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
     }
-    const shapes = new Map(); // shape_id -> { points, geometry }
+    const shapes = new Map();
     for (const [id, list] of rows) {
       const points = list.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
-      try { shapes.set(id, { points, geometry: buildShape(points) }); } catch { /* fewer than two points */ }
+      // The page rebuilds the geometry from the packed points, so measure on exactly those.
+      const packed = packPoints(simplify(points, 1));
+      try { shapes.set(id, { packed, geometry: buildShape(unpackPoints(packed)) }); } catch { /* fewer than two points */ }
     }
-    if (!trips.size || !shapes.size || !lines.size) throw new Error('Timetable is missing routes, trips or shapes');
-    return { version: version || 'unversioned', lines, trips, byDirection, shapes };
+
+    const services = new Map(); // service_id -> { days, from, to, exceptions }
+    const service = (id) => {
+      if (!services.has(id)) services.set(id, { days: [], from: '', to: '', exceptions: new Map() });
+      return services.get(id);
+    };
+    for await (const r of gtfs.rows('calendar.txt')) {
+      const days = [r.sunday, r.monday, r.tuesday, r.wednesday, r.thursday, r.friday, r.saturday].map((d) => d === '1');
+      Object.assign(service(r.service_id), { days, from: r.start_date, to: r.end_date });
+    }
+    for await (const r of gtfs.rows('calendar_dates.txt')) service(r.service_id).exceptions.set(r.date, r.exception_type === '1');
+
+    const allStops = [];
+    const stopIndex = new Map();
+    for await (const r of gtfs.rows('stops.txt')) {
+      stopIndex.set(r.stop_id, allStops.length);
+      allStops.push({ id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
+    }
+
+    const raw = [];
+    const tripIndex = new Map();
+    for await (const r of gtfs.rows('trips.txt')) {
+      if (!routes.has(r.route_id)) continue;
+      tripIndex.set(r.trip_id, raw.length);
+      raw.push({ id: r.trip_id, route: r.route_id, direction: r.direction_id, service: r.service_id, shape: shapes.has(r.shape_id) ? r.shape_id : null });
+    }
+
+    // Carris writes stop_times in no useful order, so gather and then sort.
+    const tripOf = new Ints();
+    const stopOf = new Ints();
+    const seqOf = new Ints();
+    const timeOf = new Ints();
+    const size = new Int32Array(raw.length + 1);
+    for await (const r of gtfs.rows('stop_times.txt')) {
+      const trip = tripIndex.get(r.trip_id);
+      const stop = stopIndex.get(r.stop_id);
+      if (trip === undefined || stop === undefined) continue;
+      tripOf.push(trip);
+      stopOf.push(stop);
+      seqOf.push(+r.stop_sequence);
+      timeOf.push(gtfsSeconds(r.arrival_time || r.departure_time) ?? -1);
+      size[trip]++;
+    }
+    const n = tripOf.n;
+    const first = new Int32Array(raw.length + 1);
+    for (let i = 0; i < raw.length; i++) first[i + 1] = first[i] + size[i];
+    const order = new Int32Array(n);
+    const next = first.slice();
+    for (let k = 0; k < n; k++) order[next[tripOf.a[k]]++] = k;
+
+    const times = new Int32Array(n);
+    const patterns = new Map();
+    const trips = new Map();
+    for (let i = 0; i < raw.length; i++) {
+      const own = order.subarray(first[i], first[i + 1]).sort((a, b) => seqOf.a[a] - seqOf.a[b]);
+      // A trip that starts at 00:xx to 03:xx belongs to the end of its service day.
+      const start = own.length ? timeOf.a[own[0]] : -1;
+      let shift = start >= 0 && start < 4 * 3600 ? 86400 : 0;
+      let before = -1;
+      const stops = [];
+      own.forEach((k, j) => {
+        stops.push(stopOf.a[k]);
+        let t = timeOf.a[k];
+        if (t >= 0) {
+          if (t + shift < before - 12 * 3600) shift += 86400; // written as 00:xx after midnight
+          t += shift;
+          before = t;
+        }
+        times[first[i] + j] = t;
+      });
+      const { route, direction, shape } = raw[i];
+      const key = `${route}|${direction}|${shape}|${stops.join()}`;
+      let pattern = patterns.get(key);
+      if (!pattern) {
+        const list = stops.map((s) => allStops[s]);
+        const last = list[list.length - 1];
+        pattern = {
+          line: routes.get(route), key: `${route}|${direction}`, shape,
+          stops: list.map((s) => s.id),
+          at: shape ? stopPositions(shapes.get(shape).geometry, list) : null,
+          dest: last?.name ?? null, runs: [],
+        };
+        patterns.set(key, pattern);
+        lines.get(pattern.line).patterns.push(pattern);
+        // The last stop is where people get off, so it does not "serve" that destination.
+        for (const s of list.slice(0, -1)) {
+          if (!s.lines.has(pattern.line)) s.lines.set(pattern.line, new Set());
+          s.lines.get(pattern.line).add(pattern.dest);
+        }
+        if (last && !last.lines.has(pattern.line)) last.lines.set(pattern.line, new Set());
+      }
+      const trip = { id: raw[i].id, pattern, first: first[i], service: raw[i].service };
+      pattern.runs.push(trip);
+      trips.set(trip.id, trip);
+    }
+
+    const byDirection = new Map();
+    for (const p of patterns.values()) {
+      if (!byDirection.has(p.key)) byDirection.set(p.key, []);
+      byDirection.get(p.key).push(p);
+    }
+    if (!trips.size || !shapes.size || !n) throw new Error('Timetable is missing trips, shapes or stop times');
+    return {
+      version, lines, routes, services, trips, times, shapes, byDirection,
+      stops: new Map(allStops.filter((s) => s.lines.size).map((s) => [s.id, s])),
+    };
   } finally { gtfs.close(); }
 }
 
-/** The path for a live trip. Unknown trip IDs fall back to route and direction,
- *  but only where the timetable has a single path for that pair. */
-export function pathFor(timetable, trip) {
+/**
+ * What we know about a live trip. An unknown trip ID falls back to its route and
+ * direction, but only for the facts on which every trip of that pair agrees.
+ */
+export function patternFor(timetable, trip) {
   const known = timetable.trips.get(trip.tripId);
-  if (known) return { ...known, exact: true };
+  if (known) return { pattern: known.pattern, first: known.first };
   const same = timetable.byDirection.get(`${trip.routeId}|${trip.directionId}`);
-  return same ? { ...same, exact: false } : { shape: null, headsign: null, exact: false };
+  if (!same) return null;
+  if (same.length === 1) return { pattern: same[0], first: null };
+  const agreed = (field) => (same.every((p) => p[field] === same[0][field]) ? same[0][field] : null);
+  const usual = same.reduce((a, b) => (b.runs.length > a.runs.length ? b : a));
+  const shape = agreed('shape');
+  const dest = agreed('dest');
+  return { pattern: dest && shape ? { ...usual, shape, dest } : { ...usual, shape, dest, stops: [], at: null }, first: null };
 }
 
 export class TimetableStore {
@@ -81,7 +213,7 @@ export class TimetableStore {
         await rename(part, file);
         this.current = next;
         this.error = null;
-        this.log.info(`Timetable ${next.version}: ${next.trips.size} trips, ${next.shapes.size} shapes`);
+        this.log.info(`Timetable ${next.version}: ${next.trips.size} trips, ${next.stops.size} stops`);
         return;
       } catch (e) {
         await rm(part, { force: true });

@@ -14,7 +14,7 @@ void main() {
   vec2 east_north = a_pos.x * vec2(i_dir.y, -i_dir.x) + a_pos.y * i_dir;
   vec2 n = a_normal.x * vec2(i_dir.y, -i_dir.x) + a_normal.y * i_dir;
   float light = 0.62 + 0.38 * max(0.0, dot(vec3(n, a_normal.z), normalize(vec3(-0.45, -0.5, 0.9))));
-  v_colour = vec4(a_colour * light, i_look.y);
+  v_colour = a_colour.r < 0.0 ? vec4(0.0, 0.0, 0.0, -a_colour.r * 0.32 * i_look.y) : vec4(a_colour * light, i_look.y);
   gl_Position = u_matrix * vec4(i_offset + vec2(east_north.x, -east_north.y) * i_look.x, a_pos.z * i_look.x, 1.0);
 }`;
 const MODEL_FS = `#version 300 es
@@ -41,7 +41,7 @@ void main() { colour = texture(u_atlas, v_uv) * v_opacity; }`;
 const CELL_W = 128;
 const CELL_H = 64;
 const COLS = 8;
-const ROWS = 32;
+const ROWS = 48; // room for every line in two styles
 
 /** Badges and dots, drawn on demand into one texture. */
 class Atlas {
@@ -180,14 +180,19 @@ export class VehicleLayer {
     gl.depthMask(true);
     gl.useProgram(this.modelProgram);
     gl.uniformMatrix4fv(this.u.model, false, matrix);
-    for (const [name, mesh] of Object.entries(this.models)) {
+    const batch = (name, mesh, front) => {
       const data = [];
       for (const v of models) {
-        if (v.model !== name) continue;
+        if (v.model !== name || Boolean(v.front) !== front) continue;
         const h = (v.heading * Math.PI) / 180;
         data.push(...place(v.x, v.y), Math.sin(h), Math.cos(h), unit * v.scale, v.opacity);
       }
       this.draw(gl, mesh, data, gl.TRIANGLES);
+    };
+    for (const [name, mesh] of Object.entries(this.models)) batch(name, mesh, false);
+    if (models.some((v) => v.front)) {
+      gl.clear(gl.DEPTH_BUFFER_BIT); // the chosen vehicle is never hidden by a building
+      for (const [name, mesh] of Object.entries(this.models)) batch(name, mesh, true);
     }
 
     gl.disable(gl.DEPTH_TEST); // a badge stays readable in front of buildings
@@ -196,8 +201,21 @@ export class VehicleLayer {
     const canvas = map.getCanvas();
     gl.uniform2f(this.u.viewport, canvas.clientWidth, canvas.clientHeight);
     const data = [];
+    const { clientWidth: W, clientHeight: H } = canvas;
+    const taken = [];
     for (const s of signs) {
-      data.push(...place(s.x, s.y), s.z * unit, ...this.atlas.get(s.text, s.style), s.width, s.width / 2, s.lift, s.opacity);
+      const [px, py] = place(s.x, s.y);
+      if (s.text) {
+        // Where badges would pile up, show the first and leave out those mostly behind it.
+        const z = s.z * unit;
+        const at = (row) => matrix[row] * px + matrix[4 + row] * py + matrix[8 + row] * z + matrix[12 + row];
+        const w = at(3);
+        const sx = (at(0) / w / 2) * W;
+        const sy = (at(1) / w / 2) * H;
+        if (w <= 0 || taken.some(([a, b]) => Math.abs(a - sx) < s.width * 0.55 && Math.abs(b - sy) < 12)) continue;
+        taken.push([sx, sy]);
+      }
+      data.push(px, py, s.z * unit, ...this.atlas.get(s.text, s.style), s.width, s.width / 2, s.lift, s.opacity);
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -211,7 +229,6 @@ export class VehicleLayer {
     }
     this.draw(gl, this.signs, data, gl.TRIANGLE_STRIP);
     gl.bindVertexArray(null);
-    map.triggerRepaint();
   }
 
   draw(gl, mesh, data, mode) {

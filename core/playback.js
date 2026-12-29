@@ -64,7 +64,7 @@ export class Track {
     while (i > 0 && f[i].p > time) i--;
     const a = f[i];
     const b = f[i + 1];
-    const base = { age, opacity };
+    const base = { age, opacity, stop: a.stop ?? null };
     if (!b || time <= a.p) return { ...base, ...this.still(a), waiting: !b };
 
     const span = b.p - a.p;

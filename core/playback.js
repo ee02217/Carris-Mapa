@@ -4,7 +4,8 @@
 
 import { pointAt } from './shape.js';
 
-export const AGEING = { fadeFrom: 60, fadeTo: 180, removeAt: 300 }; // seconds
+// Seconds. A healthy Carris vehicle is normally 45 to 105 s old, so fading starts after that.
+export const AGEING = { fadeFrom: 120, fadeTo: 240, removeAt: 300 };
 
 /** 1 when fresh, falling to 0.25 while old, 0 once it should be removed. */
 export function opacityForAge(age, a = AGEING) {
@@ -27,9 +28,9 @@ export class Track {
    * be played on time; then the vehicle drives on from where it is waiting and
    * catches up, instead of jumping.
    * @param {object} fix output of Matcher.push
-   * @param {number} now arrival time in seconds
+   * @param {number} [now] arrival time in seconds; leave out when loading history
    */
-  push(fix, now) {
+  push(fix, now = -Infinity) {
     const last = this.fixes[this.fixes.length - 1];
     if (last && fix.t <= last.t) return;
     let p = fix.t;
@@ -117,4 +118,52 @@ function hermite(p0, p1, m0, m1, u) {
   const u2 = u * u;
   const u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1;
+}
+
+/**
+ * A vehicle over several trips. Each trip is a leg with its own shape; the old
+ * leg finishes playing before the next one starts.
+ */
+export class VehicleTrack {
+  constructor({ delay = 30 } = {}) {
+    this.delay = delay;
+    this.legs = [];
+    this.newest = 0;
+  }
+
+  /** @param {object} leg {trip, ...}, @param shape geometry or null */
+  push(leg, shape, fix, now) {
+    if (fix.t <= this.newest) return;
+    let last = this.legs[this.legs.length - 1];
+    if (!last || last.info.trip !== leg.trip) {
+      last = { info: leg, track: new Track({ shape, delay: this.delay }) };
+      this.legs.push(last);
+      if (this.legs.length > 3) this.legs.shift();
+    }
+    last.track.push(fix, now);
+    this.newest = fix.t;
+  }
+
+  at(now) {
+    if (!this.legs.length) return null;
+    const time = now - this.delay;
+    let i = this.legs.length - 1;
+    while (i > 0 && this.legs[i].track.fixes[0].p > time) i--;
+    const { info, track } = this.legs[i];
+    const age = Math.max(0, now - this.newest);
+    const here = { ...track.at(now), info, shape: track.shape, age, opacity: opacityForAge(age) };
+    const next = this.legs[i + 1];
+    if (!next) return here;
+    // Between trips: wait, then drive the short hop to where the next one starts.
+    here.waiting = false;
+    const to = next.track.fixes[0];
+    const from = track.fixes[track.fixes.length - 1];
+    const target = next.track.still(to);
+    const hop = Math.hypot(target.x - here.x, target.y - here.y);
+    if (hop < 1 || hop > 500 || time < from.p) return here;
+    const start = Math.max(from.p, to.p - hop / 8);
+    const u = Math.min(1, Math.max(0, (time - start) / (to.p - start)));
+    if (u === 0) return here;
+    return { ...here, mode: 'raw', shape: null, x: here.x + (target.x - here.x) * u, y: here.y + (target.y - here.y) * u };
+  }
 }

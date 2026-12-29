@@ -1,5 +1,7 @@
 # Hosting recommendation
 
+**Decision, 29 December 2026: the Node server, run at home for stage 1 and kept easy to move.**
+
 **Recommendation: one small Node server, packaged as a container, on a low-cost EU virtual server.**
 Cloudflare can sit in front of it for caching and TLS. Prices and limits checked on 29 December 2026.
 

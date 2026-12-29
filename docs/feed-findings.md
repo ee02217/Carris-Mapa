@@ -1,0 +1,60 @@
+# What the Carris feeds really contain
+
+Measured on 29 December 2026 from 22:43 to 22:52, Lisbon time: 180 live downloads, 3 seconds apart, about 112 vehicles.
+**This is one late evening.** Repeat it at a weekday rush hour before relying on the figures for the whole day.
+
+## Claims from the brief
+
+| Claim | Result |
+|---|---|
+| The live feed works without a key | True |
+| About 97% of live trip IDs match the timetable | Lower here: 91.8%. Most of the misses are line 736 |
+| Every route is labelled as a bus | True, all 178 routes. The live feed has no vehicle type either |
+| Trams 12E, 15E, 18E, 24E, 25E, 28E, and 51E to 55E | All listed except 52E |
+| The live stop is the one just passed | Supported: it was never more than 20 m ahead of the vehicle, in 159 readings on two lines |
+| Trips after midnight are written 00:xx | Partly. 1,964 trips start before 04:00 and 12,068 stop times are written as 24:00 or later. Both styles exist |
+| The timetable covers about two weeks | True: 29 December to 13 January by its own header, though its calendar runs from June 2026 to July 2027 |
+
+## The unknowns
+
+| Question | Answer |
+|---|---|
+| How often does a vehicle report? | Every 38 s in the middle case. 1 in 10 gaps is 62 s or longer |
+| How old is a new position when we first see it? | 46 s in the middle case, from 25 s to 88 s |
+| Bearing and speed | Never sent |
+| Vehicle type or articulated bus | Never sent. Only a vehicle number and, for buses, a licence plate |
+| Stop status | Always the same value, so it tells us nothing |
+| Terms of use | Not settled, see below |
+
+## Things nobody warned us about
+
+- **Ghost vehicles.** Some entries are hours, months or even two years old. We drop anything older than 5 minutes.
+- **Answers go back in time.** Consecutive downloads sometimes return older data, probably from servers slightly out of step. We ignore any position older than the one we have.
+- **Missing trip IDs are recoverable.** Each route and direction in this timetable has exactly one path, so we use that instead.
+- **Some lines have no path.** Lines 71B, 746, 783 and 799, and one variant of 758, can only be shown at raw GPS positions.
+- **Destinations are blank** in the timetable, so they will have to come from the last stop of each trip.
+
+## Snapping and movement
+
+Positions are close to the paths: 2.7 m away in the middle case, 9.2 m or less for 9 in 10.
+
+`scripts/replay.js` played the recording through the app's own code at 10 frames a second:
+
+| Delay 120 s | 28E | 15E | 736 |
+|---|---|---|---|
+| Vehicles | 7 | 6 | 6 |
+| Sudden jumps | 0 | 0 | 0 |
+| Frames moving backwards | 0% | 0% | 0% |
+| Waiting while the vehicle had moved on | 8.3% | 0% | 0.2% |
+
+**Why 120 seconds.** With a shorter delay the next position has often not arrived yet, so vehicles stop and start.
+On the 28E, waiting of that kind takes 15.6% of the time at 100 s, 11% at 110 s, 8.3% at 120 s and 6.7% at 130 s.
+
+No detour or doubled-back stretch came up on these lines during the recording. Those cases are covered only by synthetic tests.
+
+## Terms of use
+
+We found no terms written for the Carris feeds. The [website terms](https://www.carris.pt/media/w4ipycyi/terms-of-use.pdf) allow
+copying with credit to Carris, but forbid commercial use and do not mention data feeds. The Mobility Database lists the older
+v2.8 feed as [CC0](https://mobilitydatabase.org/feeds/gtfs/mdb-1032) and gives no licence for v2.11.
+**Ask Carris for written confirmation before a public launch.**

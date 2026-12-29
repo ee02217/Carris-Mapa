@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShape, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { Matcher } from '../core/matcher.js';
-import { Track, opacityForAge } from '../core/playback.js';
+import { Track, VehicleTrack, opacityForAge } from '../core/playback.js';
 
 const shapeOf = (pts) => buildShape(pts.map(([x, y]) => toLatLon(x, y)));
 // Repeatable pseudo-random noise in [-1, 1].
@@ -116,9 +116,37 @@ test('playback is continuous, never reverses and never passes the last fix', () 
 
 test('old data fades, then goes; age is that of the last real fix', () => {
   assert.equal(opacityForAge(10), 1);
-  assert.ok(opacityForAge(120) < 1 && opacityForAge(120) > 0.25);
+  assert.ok(opacityForAge(180) < 1 && opacityForAge(180) > 0.25);
   assert.equal(opacityForAge(300), 0);
   const track = new Track({ shape: outAndBack });
   track.push({ mode: 'shape', t: 100, s: 10, x: 0, y: 0 }, 101);
   assert.equal(track.at(145).age, 45);
+});
+
+test('a late fix is caught up smoothly, and history loads without distortion', () => {
+  const shape = shapeOf([[0, 0], [5000, 0]]);
+  const fix = (t, s) => ({ mode: 'shape', t, s, x: s, y: 0 });
+  const track = new Track({ shape, delay: 100 });
+  for (const f of [fix(0, 0), fix(40, 200), fix(80, 400)]) track.push(f); // history
+  assert.ok(Math.abs(track.at(160).s - 300) < 1);
+  assert.equal(track.at(200).waiting, true);
+  track.push(fix(120, 600), 210); // should have been known by 180
+  let prev = 400;
+  for (let now = 210; now < 240; now += 0.1) {
+    const { s } = track.at(now);
+    assert.ok(s >= prev - 1e-6 && s - prev < 5);
+    prev = s;
+  }
+  assert.equal(prev, 600);
+});
+
+test('a new trip starts only after the old one has finished playing', () => {
+  const v = new VehicleTrack({ delay: 100 });
+  const fix = (t, s) => ({ mode: 'shape', t, s, x: s, y: 0 });
+  v.push({ trip: 'A' }, outAndBack, fix(0, 1900));
+  v.push({ trip: 'A' }, outAndBack, fix(40, 2006));
+  v.push({ trip: 'B' }, outAndBack, fix(80, 0));
+  assert.equal(v.at(120).info.trip, 'A');
+  assert.equal(v.at(185).info.trip, 'B');
+  assert.equal(v.at(185).age, 105);
 });

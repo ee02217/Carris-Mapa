@@ -73,6 +73,12 @@ From 25 minutes of recordings, comparing about 21,000 estimates with when the ve
 
 Late evening traffic is light, so expect larger errors in the rush hour.
 
+## Trips after midnight
+
+Trips that start at 00:xx to 03:xx belong to the end of their service day, although Carris writes them as 00:xx, not 24:xx.
+On Saturdays, Sundays and working days alike they continue the late evening pattern of the same kind of day: 42 line directions
+fit that reading, 8 fit the other, and the rest cannot tell.
+
 ## Terms of use
 
 We found no terms written for the Carris feeds. The [website terms](https://www.carris.pt/media/w4ipycyi/terms-of-use.pdf) allow

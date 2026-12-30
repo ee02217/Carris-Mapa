@@ -101,3 +101,8 @@ The idea comes from [metropolitano.pt](https://metropolitano.pt), a live 3D map 
 
 Transit data: Carris. Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
 Vehicle models are original. This is not an official Carris product.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it freely, and keep the copyright notice in copies.
+It does not cover the Carris data, including the copy in `demo/timetable.json`, or the map data and style, which have their own terms.

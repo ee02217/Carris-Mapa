@@ -76,6 +76,47 @@ test('vehicles heading to a stop: order, passed stops and estimates', () => {
   assert.deepEqual(s.approaching(tt, 'C', 1000 + 241), []); // too old to promise anything
 });
 
+test('the stops ahead of a vehicle get the same times as the stops themselves', () => {
+  const tt = world();
+  const s = new LiveState();
+  s.ingest({ vehicles: [vehicle(250, 1000)] }, tt, 1040);
+  const ahead = s.nextStops(tt, 'V', 1040);
+  assert.deepEqual([ahead.trip, ahead.t, ahead.stops.map(([id]) => id)], ['T1', 1000, ['B', 'C', 'D']]);
+  for (const [id, eta] of ahead.stops) assert.equal(s.approaching(tt, id, 1040)[0].eta, eta);
+  assert.deepEqual(s.nextStops(tt, 'V', 1241).stops, [['B', null], ['C', null], ['D', null]]); // too old to promise anything
+  assert.equal(s.nextStops(tt, 'nobody', 1040), null);
+});
+
+test('off its route the stops ahead are known from the last one, without times', () => {
+  const tt = world();
+  const s = new LiveState();
+  const { lat, lon } = ll(900, 800);
+  s.ingest({ vehicles: [vehicle(0, 1000, { position: { latitude: lat, longitude: lon }, stopId: 'B' })] }, tt, 1040);
+  assert.deepEqual(s.nextStops(tt, 'V', 1040).stops, [['C', null], ['D', null]]);
+});
+
+test('a vehicle waiting to leave is expected after its departure, not at once', () => {
+  const tt = world();
+  const s = new LiveState();
+  const t = winter(9, 50);
+  s.ingest({ vehicles: [vehicle(0, t)] }, tt, t + 40);
+  assert.deepEqual(s.nextStops(tt, 'V', t + 40).stops, [['B', winter(10, 2)], ['C', winter(10, 4)], ['D', winter(10, 10)]]);
+  assert.equal(s.approaching(tt, 'C', t + 40)[0].eta, winter(10, 4));
+});
+
+test('a vehicle driving against its trip is promised at no stop, until it drives on', () => {
+  const tt = world();
+  const s = new LiveState();
+  [1900, 1700, 1500, 1300].forEach((y, i) => s.ingest({ vehicles: [vehicle(y, 1000 + i * 40)] }, tt, 1040 + i * 40));
+  assert.deepEqual(s.nextStops(tt, 'V', 1160), { trip: 'T1', t: 1120, stops: [], against: true });
+  assert.deepEqual(s.approaching(tt, 'D', 1160), []);
+  [1500, 1700].forEach((y, i) => s.ingest({ vehicles: [vehicle(y, 1160 + i * 40)] }, tt, 1200 + i * 40));
+  assert.deepEqual(s.nextStops(tt, 'V', 1240).stops.map(([id]) => id), ['D']);
+  // Many only drive to where their trip begins. There they are believed again.
+  [1500, 1300, 1000, 700, 400, 200, 10].forEach((y, i) => s.ingest({ vehicles: [vehicle(y, 1240 + i * 40)] }, tt, 1280 + i * 40));
+  assert.deepEqual(s.nextStops(tt, 'V', 1520).stops.map(([id]) => id), ['B', 'C', 'D']);
+});
+
 test('a stop visited twice counts the next visit; without a path the last stop is used', () => {
   const p = { stops: ['A', 'B', 'A', 'C'], at: [0, 500, 1000, 2000] };
   assert.deepEqual(nextVisit(p, { s: 600 }, 'A'), { index: 2, stopsAway: 1 });

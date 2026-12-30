@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { toMetres, unpackPoints } from '../core/shape.js';
 import { inForce, trainsBetween } from '../server/schedule.js';
 import { alongTracks } from '../server/tracks.js';
-import { placeOf } from '../web/metro.js';
+import { placeOf, stopsLeft } from '../web/metro.js';
 
 const pattern = { at: [0, 1000, 2500], stops: ['A', 'B', 'C'], line: 'Az', dest: 'C', shape: 's' };
 
@@ -16,6 +16,12 @@ test('a train stands at stations, moves between them, and is gone outside its tr
   assert.deepEqual(placeOf(pattern, row, 10_115), { s: 1000, from: 1, to: 1, moving: false });
   assert.equal(placeOf(pattern, row, 10_310).s, 2500);
   assert.equal(placeOf(pattern, row, 10_331), null);
+});
+
+test('the stations ahead come with their timetabled arrivals', () => {
+  const row = ['x', 0, 10_000, 0, 0, 100, 130, 300, 300];
+  assert.deepEqual(stopsLeft(pattern, row, 1), [['B', 10_100], ['C', 10_300]]);
+  assert.deepEqual(stopsLeft(pattern, row, 3), []);
 });
 
 test('with one time per station the train arrives a little before it, and never goes back', () => {

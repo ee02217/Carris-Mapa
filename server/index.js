@@ -213,6 +213,12 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
       };
     });
   }
+  if (what === 'vehicle' && !timetableOnly) {
+    // Asked only for the vehicle that is open, and again only once it has sent a new position.
+    await poller.watch();
+    if (state.version !== tt.version || !state.vehicles.has(id)) return json(req, res, 404, { error: 'unknown vehicle' });
+    return share(req, res, `${place} vehicle ${version} ${id}`, STOP, () => state.nextStops(tt, id, Date.now() / 1000));
+  }
   return json(req, res, 404, { error: 'not found' });
 }
 

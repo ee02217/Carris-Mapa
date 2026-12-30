@@ -4,6 +4,7 @@ const CITIES = {
     path: '/', api: '/api', name: 'Lisboa', operator: 'Carris', about: 'lisbon', saved: 'stops', places: 'lisboa',
     centre: [-9.1385, 38.714], centrePhone: [-9.1375, 38.7165], bearing: -15,
     bounds: [[-9.6, 38.35], [-8.75, 39.1]],
+    margins: [[15, 5], [10, 4], [5, 3]],
     trams: true, ferries: true, bus: 'bus', metro: 'metro', side: {},
   },
   porto: {
@@ -11,6 +12,7 @@ const CITIES = {
     centre: [-8.614, 41.1465], centrePhone: [-8.6115, 41.1485], bearing: 10,
     bounds: [[-9.05, 40.85], [-8.2, 41.55]],
     trams: false, tramsByTimetable: true, rough: ['tram:18'], // the live data does not have them
+    margins: [[15, 7], [10, 6], [5, 4]],
     metro: 'metroPorto', side: { A: -2, B: -1, Bx: -1, C: 0, E: 1, F: 2 }, // these share a track through the centre, so draw them side by side
     bus: 'busPorto', dot: 'dotPorto', // blue, like the buses
   },

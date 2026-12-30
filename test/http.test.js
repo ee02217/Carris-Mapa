@@ -83,6 +83,16 @@ test('the same question gets one shared answer, each city and the demo have thei
   assert.equal((await get('/api/demo/network/other')).cache, 'no-store');
 });
 
+test('the stops ahead are given for a vehicle that is there, and shared like the stops', async () => {
+  const live = await (await fetch(`${base}/api/demo/live?after=`)).json();
+  const res = await fetch(`${base}/api/demo/vehicle/demo/${live.vehicles[0].id}`);
+  assert.deepEqual([res.status, res.headers.get('cache-control')], [200, 'public, max-age=5']);
+  const { trip, t, stops } = await res.json();
+  assert.ok(trip && t && Array.isArray(stops));
+  for (const wrong of ['demo/nobody', `other/${live.vehicles[0].id}`]) assert.equal((await fetch(`${base}/api/demo/vehicle/${wrong}`)).status, 404);
+  assert.equal((await fetch(`${base}/api/metro/vehicle/x/y`)).status, 404); // the page knows these from the timetable
+});
+
 test('the timetable for planning trips is shared, and only given about now', async () => {
   const hour = Math.floor(Date.now() / 3.6e6);
   const res = await fetch(`${base}/api/demo/plan/${hour}`);

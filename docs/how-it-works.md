@@ -16,9 +16,18 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
 corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
 This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
+A vehicle still waiting at its first stop is expected after its timetabled departure.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
-Measurements behind these numbers are in [feed-findings.md](feed-findings.md).
+Tap a vehicle to see the stops ahead of it, the first three at first and then all. They use the same estimates, so the vehicle and the stop always say the same.
+From 5 minutes ahead each has a margin, such as ± 4 min, which held 9 in 10 of the estimates we measured that far ahead (`margins` in `web/city.js`).
+The page asks the server only for the vehicle that is open, and again only once it has sent a new position: under half a kilobyte, about once a minute.
+
+- **Without times:** vehicles off their route, on a line without a published path or real times, or silent for 4 minutes. The stops are listed on their own.
+- **Without stops:** vehicles whose route is not known, or that drive the opposite way of the trip they report. About 1 in 100 in Lisbon does, often to get to where its trip begins. No stop expects it until it is there.
+- **Metros, ferries and Porto's trams:** the arrival times of the timetable, and labelled so.
+
+Measurements behind these numbers are in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
 
 ## On time, late or early
 

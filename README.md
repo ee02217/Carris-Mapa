@@ -83,6 +83,7 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 | [How it works](docs/how-it-works.md) | Movement, arrival estimates, delays, trip planning, and what happens when a source fails |
 | [Running it](docs/running.md) | Settings, Docker, tests and measurements |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
+| [Security](docs/security.md) | What protects the app, and a checklist for a home server and Cloudflare |
 | What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |
 
 ## Inside the code

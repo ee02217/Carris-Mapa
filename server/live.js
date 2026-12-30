@@ -103,6 +103,13 @@ export class LiveState {
     }
   }
 
+  /** The lowest number of a feed we still hold positions of. A page that is further behind gets everything. */
+  oldest() {
+    let first = this.seq;
+    for (const { legs } of this.vehicles.values()) for (const { fixes } of legs) if (fixes[0]?.seq < first) first = fixes[0].seq;
+    return first - 1;
+  }
+
   /** Positions that arrived after `after`, or everything we hold when it is 0. */
   snapshot(after = 0) {
     const out = [];

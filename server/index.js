@@ -10,6 +10,7 @@ import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
+import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
 import { tramStore } from './trams.js';
@@ -90,9 +91,10 @@ async function load(file, porto = false) {
   return known;
 }
 
+const budget = new Budget();
 function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
-    'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff', vary: 'accept-encoding',
+    'content-type': type, 'cache-control': cache, vary: 'accept-encoding', ...(/^text|svg/.test(type) ? pageHeaders() : DATA_HEADERS),
   };
   let out = Buffer.from(body);
   if (out.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
@@ -100,6 +102,7 @@ function send(req, res, status, type, body, cache, zipped = null) {
     headers['content-encoding'] = 'gzip';
   }
   headers['content-length'] = out.length;
+  if (req.method !== 'HEAD') budget.sent(visitor(req), out.length);
   res.writeHead(status, headers);
   res.end(req.method === 'HEAD' ? undefined : out);
 }
@@ -160,7 +163,9 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     await poller.watch();
     // The page sends back what it last had, and gets only what is new since then.
     const [epoch, seq] = (url.searchParams.get('after') ?? '').split('.');
-    const after = epoch === state.epoch ? Number(seq) || 0 : 0;
+    // Anything it cannot have had from us counts as nothing, or made-up numbers would each cost us a new answer.
+    const had = epoch === state.epoch && /^\d{1,15}$/.test(seq ?? '') ? Number(seq) : 0;
+    const after = had <= state.seq && had && had >= state.oldest() ? had : 0;
     // Stops and timetables come from the timetable alone, so they work without live data.
     // After a new timetable, positions placed on the old one are no use.
     const version = store.current?.version ?? null;
@@ -211,6 +216,11 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
 
 async function handle(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(req, res, 405, { error: 'method not allowed' });
+  const who = visitor(req);
+  if (who && !budget.allows(who)) {
+    res.setHeader('retry-after', '10');
+    return json(req, res, 429, { error: 'too many requests' });
+  }
   const url = new URL(req.url, 'http://x');
   let path = decodeURIComponent(url.pathname);
 
@@ -226,7 +236,8 @@ async function handle(req, res) {
 
   const code = /^\/a\/(\w+)\/(?:web(?=\/))?(\/?.+)$/.exec(path);
   if (code) path = code[2].startsWith('/') ? code[2] : `/${code[2]}`;
-  const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p));
+  const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p)) ?? [];
+  if (!dir) return json(req, res, 404, { error: 'not found' }); // an address without a path
   const file = normalize(join(dir, path === '/' ? 'index.html' : path === '/porto' ? 'index.html' : path.slice(prefix.length)));
   if (!file.startsWith(dir + sep)) return json(req, res, 404, { error: 'not found' });
   const found = await load(file, path === '/porto').catch(() => null);

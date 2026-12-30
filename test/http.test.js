@@ -90,3 +90,38 @@ test('the timetable for planning trips is shared, and only given about now', asy
   for (const wrong of [hour + 9, 'x', 0]) assert.equal((await fetch(`${base}/api/demo/plan/${wrong}`)).status, 404);
   assert.equal((await fetch(`${base}/api/plan/${hour}`)).status, 503); // no real timetable in this test
 });
+
+test('made-up cursors all get the one full answer', async () => {
+  const get = async (after) => (await fetch(`${base}/api/demo/live?after=${after}`)).json();
+  const { cursor } = await get('');
+  const [epoch] = cursor.split('.');
+  const full = await get('');
+  // Shared answers have the same time, so equal times mean no new work was done.
+  for (const seq of ['-1', '0.5', '1e3', '99999999', 'x', '']) assert.deepEqual(await get(`${epoch}.${seq}`), full, seq);
+});
+
+test('pages and code carry the protections, and data the short set', async () => {
+  const policy = async (path) => (await fetch(base + path)).headers;
+  for (const path of ['/', '/porto', '/app.js', '/vendor/maplibre/maplibre-gl-worker.mjs', '/style.css', '/icon.svg']) {
+    const h = await policy(path);
+    assert.match(h.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/, path);
+    assert.doesNotMatch(h.get('content-security-policy'), /unsafe/, path);
+    assert.equal(h.get('x-frame-options'), 'DENY', path);
+  }
+  const nonce = async () => /'nonce-([^']+)'/.exec((await policy('/')).get('content-security-policy'))[1];
+  assert.notEqual(await nonce(), await nonce());
+  const h = await policy('/api/demo/live?after=');
+  assert.deepEqual([h.get('x-content-type-options'), h.get('content-security-policy')], ['nosniff', null]);
+});
+
+test('one visitor who asks far too much is slowed down, and others are not', async () => {
+  const ask = (ip) => fetch(`${base}/api/demo/health`, { headers: ip ? { 'cf-connecting-ip': ip } : {} });
+  const statuses = [];
+  for (let i = 0; i < 16; i++) statuses.push(...await Promise.all(Array.from({ length: 50 }, async () => { const r = await ask('203.0.113.7'); await r.arrayBuffer(); return r.status; })));
+  assert.deepEqual([...new Set(statuses)].sort(), [200, 429]);
+  assert.ok(statuses.slice(0, 600).every((s) => s === 200));
+  const refused = await ask('203.0.113.7');
+  if (refused.status === 429) assert.deepEqual([refused.headers.get('cache-control'), refused.headers.get('retry-after')], ['no-store', '10']);
+  assert.equal((await ask('203.0.113.8')).status, 200);
+  assert.equal((await ask()).status, 200);
+});

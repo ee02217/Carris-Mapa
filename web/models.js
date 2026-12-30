@@ -82,25 +82,39 @@ function beam(y, reach = 11) {
   return out;
 }
 
-const makeBus = (BODY, TRIM) => [
+/** `side` is below the windows, `skirt` along the bottom, `posts` between the windows, `top` above them and on the roof. */
+const makeBus = ({ side, skirt, posts, top, skirtTop = 0.5, extra = [] }) => [
   ...shadow(1.2, 5.9), ...beam(6.1),
   ...wheels([-3.1, 3.3], 1.29),
-  ...box([-1.27, -6, 0.32], [1.27, 6, 1.35], BODY, [0, 0.04, 0.02]),
-  ...box([-1.28, -5.7, 0.3], [1.28, 5.6, 0.5], TRIM),
+  ...box([-1.27, -6, 0.32], [1.27, 6, 1.35], side, [0, 0.04, 0.02]),
+  ...box([-1.28, -5.7, 0.3], [1.28, 5.6, skirtTop], skirt),
   ...box([-1.255, -5.98, 1.35], [1.255, 5.96, 2.6], GLASS, [0.05, 0.22, 0.06]),
-  ...mirror((s) => [-4.4, -2.9, -1.4, 0.1, 1.6].flatMap((y) => box([Math.min(s * 1.2, s * 1.265), y, 1.33], [Math.max(s * 1.2, s * 1.265), y + 0.16, 2.6], BODY))),
+  ...mirror((s) => [-4.4, -2.9, -1.4, 0.1, 1.6].flatMap((y) => box([Math.min(s * 1.2, s * 1.265), y, 1.33], [Math.max(s * 1.2, s * 1.265), y + 0.16, 2.6], posts))),
   ...[-0.6, 3.9].flatMap((y) => [...box([1.24, y, 0.42], [1.3, y + 1.25, 2.4], GLASS), ...box([1.24, y + 0.58, 0.42], [1.315, y + 0.67, 2.4], DARK)]), // doors, on the kerb side
-  ...box([-1.23, -5.94, 2.6], [1.23, 5.76, 3], BODY, [0.16, 0.1, 0.12]),
+  ...box([-1.23, -5.94, 2.6], [1.23, 5.76, 3], top, [0.16, 0.1, 0.12]),
   ...box([-0.85, 5.62, 2.5], [0.85, 5.86, 2.8], SIGN, [0, 0.08, 0]),
   ...box([-0.8, -4.6, 3], [0.8, -2.2, 3.28], WHITE, [0.12, 0.12, 0.12]), ...box([-0.55, 1.2, 3], [0.55, 2.3, 3.14], GREY, [0.06, 0.06, 0.06]),
+  ...extra,
   ...mirror((s) => [
     ...box([s * 0.92 - 0.2, 5.95, 0.62], [s * 0.92 + 0.2, 6.03, 0.86], LAMP), ...box([s * 1 - 0.12, -6.04, 0.8], [s * 1 + 0.12, -5.97, 1.25], REAR),
     ...box([s * 1.42 - 0.1, 5.8, 1.75], [s * 1.42 + 0.1, 5.98, 2.3], DARK),
   ]),
 ];
-const bus = makeBus(YELLOW, DEEP);
-const busPorto = makeBus([0.93, 0.95, 0.97], [0.1, 0.36, 0.7]); // white and blue
+const bus = makeBus({ side: YELLOW, skirt: DEEP, posts: YELLOW, top: YELLOW });
 
+// STCP: blue above dark windows, white sides, an orange line and a grey skirt. The real roof
+// is mostly white, but this map is seen from above, so here the blue covers it.
+const BLUE = [0.05, 0.47, 0.88];
+const ORANGE = [0.98, 0.47, 0.1];
+const busPorto = makeBus({
+  side: WHITE, skirt: [0.4, 0.42, 0.45], posts: DARK, top: BLUE, skirtTop: 0.72,
+  extra: [
+    ...mirror((s) => box([Math.min(s * 1.2, s * 1.285), -5.7, 0.72], [Math.max(s * 1.2, s * 1.285), 5.6, 0.82], ORANGE)),
+    ...mirror((s) => box([Math.min(s * 1.2, s * 1.275), -5.9, 2.5], [Math.max(s * 1.2, s * 1.275), 5.3, 2.86], BLUE)), // the band is tall
+    ...box([-1.2, 5.4, 2.55], [1.2, 5.84, 3.02], DARK, [0.1, 0.1, 0]), // black round the front sign
+    ...box([-0.85, 5.72, 2.58], [0.85, 5.9, 2.86], SIGN, [0, 0.04, 0]),
+  ],
+});
 
 const historic = [
   ...shadow(1, 4), ...beam(4.4, 9),

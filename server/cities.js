@@ -1,4 +1,5 @@
 // What differs between the cities: where the data comes from. All the rest is shared.
+import { readFileSync } from 'node:fs';
 import { decodeEntities } from '../core/fiware.js';
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { readableName } from '../core/names.js';
@@ -6,6 +7,12 @@ import { readableName } from '../core/names.js';
 const CARRIS = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const PORTO_DATA = 'https://dadosabertos.cm-porto.pt/api/3/action/package_show?id=horarios-paragens-e-rotas-stcp';
 const PORTO_LIVE = 'https://broker.fiware.urbanplatform.portodigital.pt/v2/entities?q=vehicleType==bus&limit=1000';
+
+// The two metros publish a timetable, but no positions of trains. See docs/metro-findings.md.
+const METRO_LISBOA = 'https://www.metrolisboa.pt/google_transit/googleTransit.zip';
+const METRO_LISBOA_COPY = 'https://files.mobilitydatabase.org/tld-716/latest.zip'; // the same file, kept by the Mobility Database
+const METRO_PORTO = 'https://www.metrodoporto.pt/metrodoporto/uploads/document/file/794/google_transit.zip';
+const tracks = (city) => JSON.parse(readFileSync(new URL(`./tracks/${city}.json`, import.meta.url), 'utf8'));
 
 async function get(url, timeout = 10_000) {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
@@ -38,6 +45,7 @@ export const CITIES = {
     ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
+    metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, timeout).catch(() => get(METRO_LISBOA_COPY, timeout)) },
   },
   porto: {
     prefix: 'porto/',
@@ -51,5 +59,6 @@ export const CITIES = {
     },
     raw: () => patiently(async () => (await get(PORTO_LIVE)).text()),
     live: async () => decodeEntities(JSON.parse(await CITIES.porto.raw())),
+    metro: { tracks: tracks('porto'), timetable: (timeout) => patiently(() => get(METRO_PORTO, timeout)) },
   },
 };

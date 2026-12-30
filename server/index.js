@@ -9,7 +9,7 @@ import { gzip, gzipSync } from 'node:zlib';
 import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
-import { upcoming } from './schedule.js';
+import { inForce, trainsBetween, upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -22,7 +22,7 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, demo: file, prefix, name, ahead } = CITIES[city];
+  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro } = CITIES[city];
   const store = new TimetableStore(join(DATA, prefix), timetable, { name });
   const state = new LiveState({ only, ahead });
   // The demo uses today's network when we have it, and a small bundled one when we do not.
@@ -30,7 +30,10 @@ async function open(city) {
   const demoStore = { get current() { return store.current ?? bundled; } };
   const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
+  // The metro has a timetable only, so there is nothing to poll.
+  const metroStore = new TimetableStore(join(DATA, prefix, 'metro'), metro.timetable, { metro });
   return {
+    metro: { store: metroStore, state: new LiveState(), poller: { status: 'timetable', error: null, running: false, watch() {} }, timetableOnly: true },
     live: { store, state, poller: new LivePoller({ store, state, source, every }) },
     demo: { store: demoStore, state: demoState, poller: new LivePoller({ store: demoStore, state: demoState, source: demoSource }) },
   };
@@ -103,6 +106,8 @@ const network = new WeakMap(); // timetable -> stops and lines, worked out once
 // compressed once and then shared. Cloudflare may share them too, for as long as the
 // cache header says. See docs/hosting.md.
 const LIVE = { keep: 1000, cache: 'public, max-age=2' };
+const TRAINS = { keep: 60_000, cache: 'public, max-age=60' };
+const SLOT = 900; // seconds, as in web/metro.js
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
 const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
 const shared = new Map(); // what was asked -> { until, body, zipped }
@@ -117,7 +122,7 @@ function share(req, res, key, { keep, cache }, make) {
   return send(req, res, 200, 'application/json', known.body, cache, known.zipped);
 }
 
-async function answer(req, res, url, { store, state, poller }, [what, version, id], place) {
+async function answer(req, res, url, { store, state, poller, timetableOnly }, [what, version, id], place) {
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
@@ -125,7 +130,17 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
       process: { cpu: process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6, memory: Math.round(process.memoryUsage().rss / 2 ** 20) }, // seconds, MB
     });
   }
-  if (what === 'live') {
+  if (what === 'trains' && timetableOnly) {
+    // Trains of one quarter of an hour, by its number since 1970. Only about now, or anybody could make us work.
+    const slot = Number(version);
+    if (!Number.isInteger(slot) || Math.abs(slot - Date.now() / 1000 / SLOT) > 3) return json(req, res, 404, { error: 'only trains about now' });
+    const tt = store.current;
+    if (!tt) return json(req, res, 200, { version: null, failed: Boolean(store.error) });
+    return share(req, res, `${place} trains ${tt.version} ${slot}`, TRAINS, () => ({
+      version: tt.version, inForce: inForce(tt, Date.now() / 1000), ...trainsBetween(tt, slot * SLOT - 60, (slot + 1) * SLOT + 60),
+    }));
+  }
+  if (what === 'live' && !timetableOnly) {
     await poller.watch();
     // The page sends back what it last had, and gets only what is new since then.
     const [epoch, seq] = (url.searchParams.get('after') ?? '').split('.');
@@ -146,7 +161,7 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
       const names = [...tt.lines.keys()];
       const index = new Map(names.map((n, i) => [n, i]));
       network.set(tt, pack({
-        lines: names.map((n) => [n, tt.lines.get(n).name]),
+        lines: names.map((n) => { const { name, colour } = tt.lines.get(n); return colour === undefined ? [n, name] : [n, name, colour]; }),
         stops: [...tt.stops.values()].map((s) => [s.id, s.name, +s.lat.toFixed(6), +s.lon.toFixed(6), [...s.lines.keys()].map((l) => index.get(l))]),
       }));
     }
@@ -183,11 +198,11 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   let path = decodeURIComponent(url.pathname);
 
-  const api = /^\/api\/(porto\/)?(demo\/)?(.+)$/.exec(path);
+  const api = /^\/api\/(porto\/)?(demo\/|metro\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
-    return answer(req, res, url, api[2] ? city.demo : city.live, api[3].split('/'), `${api[1] ?? ''}${api[2] ?? ''}`);
+    return answer(req, res, url, city[api[2]?.slice(0, -1) ?? 'live'], api[3].split('/'), `${api[1] ?? ''}${api[2] ?? ''}`);
   }
   if (path === '/porto/') { res.writeHead(301, { location: `/porto${url.search}` }); return res.end(); }
 
@@ -217,7 +232,7 @@ server.keepAliveTimeout = 120_000;
 
 // One after the other: reading a timetable is the heaviest thing the server does.
 async function refresh() {
-  for (const { live: { store } } of Object.values(cities)) {
+  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro])) {
     await store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
   }
 }

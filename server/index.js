@@ -5,6 +5,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip, gzipSync } from 'node:zlib';
+import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
 import { upcoming } from './schedule.js';
@@ -14,18 +15,27 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
 const ONLY = (process.env.LINES_SHOWN ?? 'all').split(',').map((s) => s.trim()).filter(Boolean);
 
-const store = new TimetableStore(process.env.DATA_DIR ?? join(ROOT, 'data'));
-const state = new LiveState({ only: ONLY.includes('all') ? null : new Set(ONLY) });
-const live = { store, state, poller: new LivePoller({ store, state }) };
+const DATA = process.env.DATA_DIR ?? join(ROOT, 'data');
+const only = ONLY.includes('all') ? null : new Set(ONLY);
+const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.trim()).filter((c) => CITIES[c]);
 
-// The demo uses today's network when we have it, and a small bundled one when we do not.
-const bundled = await readBundled(join(ROOT, 'demo/timetable.json'));
-const demoStore = { get current() { return store.current ?? bundled; } };
-const demoState = new LiveState();
-const demo = {
-  store: demoStore, state: demoState,
-  poller: new LivePoller({ store: demoStore, state: demoState, source: new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState) }),
-};
+// Each city has its own timetable, poll and demo, all through the same code.
+async function open(city) {
+  const { timetable, live: source, every, demo: file, prefix } = CITIES[city];
+  const store = new TimetableStore(join(DATA, prefix), timetable);
+  const state = new LiveState({ only });
+  // The demo uses today's network when we have it, and a small bundled one when we do not.
+  const bundled = await readBundled(join(ROOT, file));
+  const demoStore = { get current() { return store.current ?? bundled; } };
+  const demoState = new LiveState();
+  const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
+  return {
+    live: { store, state, poller: new LivePoller({ store, state, source, every }) },
+    demo: { store: demoStore, state: demoState, poller: new LivePoller({ store: demoStore, state: demoState, source: demoSource }) },
+  };
+}
+const cities = {};
+for (const city of wanted) cities[CITIES[city].prefix] = await open(city);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -40,12 +50,18 @@ const MOUNTS = [
 
 // Files change only when the app is updated, so each is read and compressed once per change.
 const files = new Map();
-async function load(file) {
+// Both cities use one page. What search engines and shared links read is about its own city.
+const forPorto = (html) => html.replaceAll('Carris Mapa', 'STCP Mapa')
+  .replaceAll('Autocarros e elétricos da Carris em movimento, num mapa 3D de Lisboa.', 'Autocarros da STCP em movimento, num mapa 3D do Porto.')
+  .replace('/manifest.json', '/manifest-porto.json');
+async function load(file, porto = false) {
   const { mtimeMs } = await stat(file);
-  let known = files.get(file);
+  const key = porto ? `${file} porto` : file;
+  let known = files.get(key);
   if (known?.mtimeMs !== mtimeMs) {
-    const body = await readFile(file);
-    files.set(file, (known = { mtimeMs, body, zipped: await promisify(gzip)(body, { level: 9 }) }));
+    let body = await readFile(file);
+    if (porto) body = Buffer.from(forPorto(body.toString()));
+    files.set(key, (known = { mtimeMs, body, zipped: await promisify(gzip)(body, { level: 9 }) }));
   }
   return known;
 }
@@ -118,7 +134,7 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
     const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
     const order = new Intl.Collator('pt', { numeric: true }).compare;
     return json(req, res, 200, {
-      now, coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
+      now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
       lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
     });
   }
@@ -130,13 +146,18 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const path = decodeURIComponent(url.pathname);
 
-  const api = /^\/api\/(demo\/)?(.+)$/.exec(path);
-  if (api) return answer(req, res, url, api[1] ? demo : live, api[2].split('/'));
+  const api = /^\/api\/(porto\/)?(demo\/)?(.+)$/.exec(path);
+  if (api) {
+    const city = cities[api[1] ?? ''];
+    if (!city) return json(req, res, 404, { error: 'this city is turned off' });
+    return answer(req, res, url, api[2] ? city.demo : city.live, api[3].split('/'));
+  }
+  if (path === '/porto/') { res.writeHead(301, { location: `/porto${url.search}` }); return res.end(); }
 
   const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p));
-  const file = normalize(join(dir, path === '/' ? 'index.html' : path.slice(prefix.length)));
+  const file = normalize(join(dir, path === '/' ? 'index.html' : path === '/porto' ? 'index.html' : path.slice(prefix.length)));
   if (!file.startsWith(dir + sep)) return json(req, res, 404, { error: 'not found' });
-  const found = await load(file).catch(() => null);
+  const found = await load(file, path === '/porto').catch(() => null);
   if (!found) return json(req, res, 404, { error: 'not found' });
   return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', found.body,
     prefix.startsWith('/vendor') ? FOREVER : 'no-cache', found.zipped);
@@ -151,7 +172,12 @@ const server = createServer((req, res) => {
   });
 }).listen(PORT, () => console.info(`Open http://localhost:${PORT} (demo: http://localhost:${PORT}/?demo=1)`));
 
-const refresh = () => store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
+// One after the other: reading a timetable is the heaviest thing the server does.
+async function refresh() {
+  for (const { live: { store } } of Object.values(cities)) {
+    await store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
+  }
+}
 refresh();
 setInterval(refresh, 3600 * 1000);
 // Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.

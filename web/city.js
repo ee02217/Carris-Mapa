@@ -1,0 +1,20 @@
+// Which city this page shows, from its address: / is Lisbon, /porto is Porto.
+const CITIES = {
+  lisboa: {
+    path: '/', api: '/api', name: 'Lisboa', operator: 'Carris', saved: 'stops',
+    credit: '<a href="https://www.carris.pt">Carris GTFS</a>',
+    centre: [-9.1385, 38.714], centrePhone: [-9.1375, 38.7165], bearing: -15,
+    bounds: [[-9.42, 38.6], [-8.95, 38.88]],
+    trams: true, bus: 'bus',
+  },
+  porto: {
+    path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', saved: 'stops-porto',
+    credit: '<a href="https://dadosabertos.cm-porto.pt">STCP, Porto Digital</a>',
+    centre: [-8.614, 41.1465], centrePhone: [-8.6115, 41.1485], bearing: 10,
+    bounds: [[-8.86, 41.0], [-8.38, 41.36]],
+    trams: false, // neither the timetable nor the live data has them
+    bus: 'busPorto',
+  },
+};
+export const city = /^\/porto\/?$/.test(location.pathname) ? CITIES.porto : CITIES.lisboa;
+export const otherCity = city === CITIES.porto ? CITIES.lisboa : CITIES.porto;

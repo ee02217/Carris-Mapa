@@ -94,7 +94,7 @@ export class DemoFeed {
 }
 
 // A small copy of three lines, so the demo also works when Carris cannot be reached at all.
-export function packTimetable(tt, wanted) {
+export function packTimetable(tt, wanted, owner = 'Carris') {
   const shapes = {};
   const stops = {};
   const patterns = [];
@@ -110,7 +110,7 @@ export function packTimetable(tt, wanted) {
       });
     }
   }
-  return { source: `Carris GTFS, version ${tt.version}`, shapes, stops, patterns };
+  return { source: `${owner} GTFS, version ${tt.version}`, shapes, stops, patterns };
 }
 
 export async function readBundled(path) {

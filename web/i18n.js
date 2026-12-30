@@ -76,6 +76,9 @@ if (city.operator !== 'Carris') {
     for (const [key, value] of Object.entries(words)) if (typeof value === 'string') words[key] = value.replaceAll('Carris', city.operator);
   }
   TEXT.pt.search = 'Linha ou paragem';
+  // There a bus may be estimated two stops ahead, not one.
+  TEXT.pt.held = 'Aguarda numa paragem até o GPS confirmar que avançou.';
+  TEXT.en.held = 'Waiting at a stop until GPS confirms it has moved on.';
 }
 const asked = new URLSearchParams(location.search).get('lang');
 let lang = asked === 'en' || asked === 'pt' ? asked : navigator.language?.startsWith('pt') ? 'pt' : 'en';

@@ -21,13 +21,13 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, demo: file, prefix } = CITIES[city];
-  const store = new TimetableStore(join(DATA, prefix), timetable);
-  const state = new LiveState({ only });
+  const { timetable, live: source, every, demo: file, prefix, name, ahead } = CITIES[city];
+  const store = new TimetableStore(join(DATA, prefix), timetable, { name });
+  const state = new LiveState({ only, ahead });
   // The demo uses today's network when we have it, and a small bundled one when we do not.
   const bundled = await readBundled(join(ROOT, file));
   const demoStore = { get current() { return store.current ?? bundled; } };
-  const demoState = new LiveState();
+  const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
   return {
     live: { store, state, poller: new LivePoller({ store, state, source, every }) },

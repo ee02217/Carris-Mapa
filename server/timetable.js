@@ -21,13 +21,14 @@ class Ints {
 
 /**
  * The parts of the timetable the app needs:
+ * `name` may tidy the names of stops and lines.
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
  *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
  *   stops     stop_id -> { name, lat, lon, lines: Map(line -> Set of destinations) }
  *   shapes    shape_id -> { packed, geometry }
  */
-export async function readTimetable(path) {
+export async function readTimetable(path, { name = (n) => n } = {}) {
   const gtfs = await openGtfs(path);
   try {
     const all = async (name) => { const out = []; for await (const r of gtfs.rows(name)) out.push(r); return out; };
@@ -40,8 +41,8 @@ export async function readTimetable(path) {
       routes.set(r.route_id, r.route_short_name);
       const known = lines.get(r.route_short_name);
       // A line has several route variants. The first one, ending in _0, has the usual name.
-      if (!known) lines.set(r.route_short_name, { name: r.route_long_name, id: r.route_id, patterns: [] });
-      else if (r.route_id < known.id) Object.assign(known, { name: r.route_long_name, id: r.route_id });
+      if (!known) lines.set(r.route_short_name, { name: name(r.route_long_name), id: r.route_id, patterns: [] });
+      else if (r.route_id < known.id) Object.assign(known, { name: name(r.route_long_name), id: r.route_id });
     }
 
     const rows = new Map();
@@ -73,7 +74,7 @@ export async function readTimetable(path) {
     const stopIndex = new Map();
     for await (const r of gtfs.rows('stops.txt')) {
       stopIndex.set(r.stop_id, allStops.length);
-      allStops.push({ id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
+      allStops.push({ id: r.stop_id, name: name(r.stop_name), lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
     }
 
     const raw = [];
@@ -199,7 +200,8 @@ export function patternFor(timetable, trip) {
 
 export class TimetableStore {
   /** @param download gets the timetable: (timeout) => Response */
-  constructor(dir, download, log = console) {
+  constructor(dir, download, { log = console, ...reading } = {}) {
+    this.reading = reading; // see readTimetable
     this.dir = dir;
     this.download = download;
     this.log = log;
@@ -223,7 +225,7 @@ export class TimetableStore {
         await mkdir(this.dir, { recursive: true });
         const res = await this.download(180_000);
         await pipeline(res.body, createWriteStream(part));
-        const next = await readTimetable(part); // only replace a good file with a good file
+        const next = await readTimetable(part, this.reading); // only replace a good file with a good file
         await rename(part, file);
         this.current = next;
         this.error = null;
@@ -236,7 +238,7 @@ export class TimetableStore {
         if (this.current || age === Infinity) return; // keep what we have; retried hourly
       }
     }
-    this.current = await readTimetable(file);
+    this.current = await readTimetable(file, this.reading);
     this.log.info(`Timetable ${this.current.version} read from disk`);
   }
 }

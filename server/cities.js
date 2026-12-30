@@ -1,6 +1,7 @@
 // What differs between the cities: where the data comes from. All the rest is shared.
 import { decodeEntities } from '../core/fiware.js';
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
+import { readableName } from '../core/names.js';
 
 const CARRIS = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const PORTO_DATA = 'https://dadosabertos.cm-porto.pt/api/3/action/package_show?id=horarios-paragens-e-rotas-stcp';
@@ -34,6 +35,7 @@ export const CITIES = {
     prefix: '', // of its addresses
     demo: 'demo/timetable.json',
     every: 5000,
+    ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
   },
@@ -41,6 +43,8 @@ export const CITIES = {
     prefix: 'porto/',
     demo: 'demo/porto.json',
     every: 10_000, // new positions come once a minute
+    ahead: 2, // so one stop is too few: buses would stand still half the time
+    name: readableName,
     timetable: async (timeout) => {
       const url = newestTimetable(await patiently(async () => (await get(PORTO_DATA, 20_000)).json()));
       return patiently(() => get(url, timeout));

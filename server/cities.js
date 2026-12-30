@@ -12,6 +12,9 @@ const PORTO_LIVE = 'https://broker.fiware.urbanplatform.portodigital.pt/v2/entit
 const METRO_LISBOA = 'https://www.metrolisboa.pt/google_transit/googleTransit.zip';
 const METRO_LISBOA_COPY = 'https://files.mobilitydatabase.org/tld-716/latest.zip'; // the same file, kept by the Mobility Database
 const METRO_PORTO = 'https://www.metrodoporto.pt/metrodoporto/uploads/document/file/794/google_transit.zip';
+// The ferries of Transtejo Soflusa are the same case: a timetable, no positions. See docs/ferry-findings.md.
+const FERRY = 'https://api.transtejo.pt/files/GTFS.zip';
+const FERRY_COPY = 'https://files.mobilitydatabase.org/mdb-2921/latest.zip';
 const tracks = (city) => JSON.parse(readFileSync(new URL(`./tracks/${city}.json`, import.meta.url), 'utf8'));
 
 async function get(url, timeout = 10_000) {
@@ -46,6 +49,7 @@ export const CITIES = {
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
+    ferry: { tracks: {}, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) }, // its paths across the river are good as published
   },
   porto: {
     prefix: 'porto/',

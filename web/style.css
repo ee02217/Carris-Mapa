@@ -70,6 +70,7 @@ span.star { flex: none; width: 46px; text-align: center; color: #c98a00; font-si
 /* Keep the map credits and buttons above the sheet on a phone. */
 .maplibregl-ctrl-bottom-right { bottom: var(--sheet, 0px) !important; }
 @media (min-width: 760px) {
+  #groups { width: max-content; } /* one row, wider than the search box */
   #panel { left: 10px; right: auto; bottom: 10px; width: 400px; max-height: calc(100vh - 230px); border: 1px solid var(--line); border-radius: 10px; }
   .maplibregl-ctrl-bottom-right { bottom: 0 !important; }
 }

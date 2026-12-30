@@ -1,0 +1,28 @@
+# What the Tagus ferries publish
+
+Checked on 30 December 2026, on the Mobility Database copy of Transtejo Soflusa's timetable, downloaded there on 17 August 2026.
+
+| Question | Transtejo Soflusa |
+|---|---|
+| Timetable (GTFS) | `https://api.transtejo.pt/files/GTFS.zip`, version 20260816, information valid to 1 August 2027 |
+| Licence | None stated in the file. The [Mobility Database page](https://mobilitydatabase.org/feeds/gtfs/mdb-2921) links to a page of Carris Metropolitana, so it does not settle it |
+| Boat positions | No public source found |
+| Lines | Cacilhas (CA), Barreiro (BR), Seixal (SX), Montijo (MT), Trafaria, Porto Brandão, Belém and Algés (TF) |
+| Path across the river | Yes, with a few points per crossing |
+| Which boat | Not given: `vehicles.txt` is there but empty |
+
+## Consequences
+
+- **Boats are drawn by timetable and always labelled so**, like the metro trains. The GPS switch does not apply to them.
+- The server asks the operator first. If that fails, it takes the Mobility Database copy, which may be older.
+- **Special days may be wrong.** The file lists public holidays, but not extra or changed crossings announced in the news,
+  such as those of [31 December 2026](https://away.iol.pt/transtejo-soflusa/passagem-de-ano/atencao-para-quem-vai-passar-o-reveillon-em-lisboa-ha-novidades-sobre-os-barcos-que-fazem-a-travessia-do-tejo-que-deve-ter-em-conta/20261229/6b3390440cf2c49bb0c8f5e8).
+  Our copy has a normal weekday on that date, while the operator announced Saturday service with extra crossings.
+- Some trips of the Seixal and Trafaria lines are round trips that end where they began. They keep the destination the operator writes.
+
+## What is assumed
+
+- A boat sets off and slows down gently. Its real speed is not known.
+- It appears a minute before leaving and stays a minute after arriving. At a terminal on the way with one time only, it stands up to a minute.
+- Boats keep to the right of the line, only so that two can pass.
+- The model is our own, in the style of the river's catamarans, 44 m long and without the operator's logo. Its roof stripe shows the line.

@@ -23,8 +23,8 @@ class Ints {
 
 /**
  * The parts of the timetable the app needs:
- * `name` may tidy the names of stops and lines. `metro` is for the two metros, with their
- * tracks: platforms become one station, and times of departure are kept as well (`leaves`).
+ * `name` may tidy the names of stops and lines. `metro` is for the metros and ferries, with
+ * the tracks of the metros: platforms become one station, and times of departure are kept as well (`leaves`).
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
  *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
@@ -146,11 +146,12 @@ export async function readTimetable(path, { name = (n) => n, metro = null } = {}
       if (!pattern) {
         const list = stops.map((s) => allStops[s]);
         const last = list[list.length - 1];
+        // The metros name the last station, except on a round trip, which may end where it began.
         pattern = {
           line: routes.get(route), key: `${route}|${direction}`, shape,
           stops: list.map((s) => s.id),
           at: shape ? stopPositions(shapes.get(shape).geometry, list) : null,
-          dest: (!metro && sign) || (last?.name ?? null), runs: [],
+          dest: ((!metro || new Set(list).size < list.length) && sign) || (last?.name ?? null), runs: [],
         };
         patterns.set(key, pattern);
         lines.get(pattern.line).patterns.push(pattern);

@@ -1,7 +1,7 @@
 // Original low-poly models, in metres. +y is forward, +x right, +z up.
 //
 // Each vertex is position, normal, colour. A few colours are signals to the shader:
-//   red 1.5         the colour of the metro line
+//   red 1.5         the colour of the metro or ferry line
 //   red below 0     soft shadow on the ground, strength 0 to 1
 //   red -10 to -11  headlight beam on the ground, only on the dark map
 //   red 2 to 3      window glass, lit from inside on the dark map
@@ -245,10 +245,58 @@ const portoFront = [...portoCar(1, LAMP), ...beam(4.2, 10), ...joint(-4.35)];
 const portoMid = [...portoCar(0), ...joint(-4.35)];
 const portoRear = [...portoCar(1, REAR), ...joint(-4.35)];
 
-export const MODELS = { portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
+// A Tagus ferry, after the catamarans that cross the river: two pointed navy hulls, white above
+// with two rows of dark windows, a raised bridge, a wing at the stern with an orange line, and
+// orange stacks of life rafts. The roof is ours: its stripe shows the line. The bows are at +y.
+const NAVY = [0.07, 0.1, 0.24];
+const RAFT = [0.93, 0.33, 0.12];
+/** A shape seen from the side, as [y, z] points against the clock, from x0 to x1. */
+const slab = (profile, x0, x1, colour) => {
+  const [p0, ...rest] = profile;
+  const at = (x, [y, z]) => [x, y, z];
+  return [
+    ...profile.flatMap((p, i) => { const q = profile[(i + 1) % profile.length]; return face([at(x0, p), at(x0, q), at(x1, q), at(x1, p)], colour); }),
+    ...rest.slice(1).flatMap((q, i) => [...face([at(x1, p0), at(x1, rest[i]), at(x1, q), at(x1, q)], colour), ...face([at(x0, p0), at(x0, q), at(x0, rest[i]), at(x0, rest[i])], colour)]),
+  ];
+};
+const sides = (from, to, make) => mirror((s) => make(Math.min(s * from, s * to), Math.max(s * from, s * to)));
+/** One bow, from its full width at y 12 to a point further ahead at the top than at the bottom. */
+const bow = (cx, z0, tip0, z1, tip1, colour) => {
+  const [a, b] = [cx - 1.6, cx + 1.6];
+  return [
+    ...face([[b, 12, z0], [cx, tip0, z0], [cx, tip1, z1], [b, 12, z1]], colour), ...face([[cx, tip0, z0], [a, 12, z0], [a, 12, z1], [cx, tip1, z1]], colour),
+    ...face([[a, 12, z1], [b, 12, z1], [cx, tip1, z1], [cx, tip1, z1]], colour),
+  ];
+};
+const boat = [
+  ...shadow(5.4, 21, 1.6),
+  ...mirror((s) => [
+    ...box([s * 4.05 - 1.6, -22, 0], [s * 4.05 + 1.6, 12, 2], NAVY), ...bow(s * 4.05, 0, 18.5, 2, 21.4, NAVY),
+    ...bow(s * 4.05, 2, 21.4, 3.4, 22.6, WHITE),
+    ...box([s * 4.05 - 1, 9.2, 4.2], [s * 4.05 + 1, 12.2, 5.1], RAFT, [0.1, 0.1, 0.1]), ...box([s * 4.6 - 0.8, -21, 4.2], [s * 4.6 + 0.8, -18, 5.4], RAFT, [0.1, 0.1, 0.1]),
+  ]),
+  ...slab([[-22, 1.6], [14.5, 1.6], [14.5, 3.4], [11, 4.2], [-22, 4.2]], -5.66, 5.66, WHITE),
+  ...[[-19.5, -14], [-10.5, -3.5], [0, 6.5]].flatMap(([y0, y1]) => sides(5.5, 5.72, (a, b) => box([a, y0, 2.55], [b, y1, 3.65], GLASS))), // lower windows
+  ...[-13.3, -2.8].flatMap((y) => sides(5.5, 5.74, (a, b) => box([a, y, 2.1], [b, y + 2, 3.9], DARK))), // doors
+  // Upper deck, sloping down to the bows.
+  ...slab([[-17, 4.2], [14, 4.2], [13, 4.7], [4, 7], [-17, 7]], -4.7, 4.7, WHITE),
+  ...sides(4.6, 4.76, (a, b) => slab([[-16.6, 5.1], [7.5, 5.1], [5, 6], [-16.6, 6.2]], a, b, GLASS)),
+  ...box([-0.75, -15.5, 7], [0.75, -3.2, 7.12], LINE), ...sides(1.6, 3.6, (a, b) => box([a, -10, 7], [b, -5, 7.3], GREY, [0.2, 0.2, 0.2])),
+  // Bridge.
+  ...box([-3.2, -2.6, 7], [3.2, 5, 7.5], WHITE), ...box([-3.1, -2.2, 7.5], [3.1, 4.8, 8.7], GLASS, [0.5, 1.9, 0.2]), ...box([-2.8, -2.4, 8.7], [2.8, 3.1, 9], WHITE, [0.3, 0.4, 0.2]),
+  // The wing at the stern, on both sides and across.
+  ...sides(4.1, 4.8, (a, b) => slab([[-17, 7], [-4, 7], [-13, 8.6], [-20.5, 9.3], [-21.5, 8.9]], a, b, WHITE)),
+  ...sides(4.7, 4.88, (a, b) => slab([[-13, 7.9], [-4.4, 6.95], [-4.4, 7.2], [-13, 8.25], [-20.4, 8.95], [-20.8, 8.65]], a, b, RAFT)),
+  ...box([-4.8, -21.2, 8.8], [4.8, -18, 9.3], WHITE, [0, 0.3, 0.2]), ...box([-4.8, -18.1, 9.05], [4.8, -17.7, 9.33], RAFT),
+  // Mast.
+  ...box([-0.14, -4.2, 7], [0.14, -3.9, 13], GREY), ...box([-1.3, -4.15, 11.4], [1.3, -3.95, 11.6], GREY), ...box([-0.8, -4.6, 9.4], [0.8, -3.6, 9.6], WHITE),
+  ...box([-0.18, -4.25, 13], [0.18, -3.85, 13.4], LAMP), ...mirror((s) => box([s * 4.05 - 0.2, 14.6, 3.4], [s * 4.05 + 0.2, 15, 3.8], LAMP)),
+];
+
+export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
@@ -260,6 +308,7 @@ metroPorto: { length: 34.3, height: 3.5, parts: [
     { model: 'portoFront', at: 13.05, base: 5 }, { model: 'portoMid', at: 4.35, base: 5 },
     { model: 'portoMid', at: -4.35, base: 5 }, { model: 'portoRear', at: -13.05, base: 5, reversed: true },
   ] },
+  ferry: { length: 44, height: 13, parts: [{ model: 'boat', at: 0, base: 26 }] }, // our size too
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
   artic: {

@@ -541,13 +541,13 @@ function openPlace(place, fly = true) {
 const places = new Places(city.places);
 const trips = new Trips({
   map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
-  fits: () => fits, picked: () => picked, metro: nets.get('metro'), metroBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => $('panel').offsetHeight,
+  fits: () => fits, picked: () => picked, nets, netOf, netBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => $('panel').offsetHeight,
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
-function metroBadge(key) {
-  const colour = nets.get('metro').colours.get(key) ?? '#777777';
-  const e = el('span', { class: 'badge', textContent: nameOf(key) });
+function netBadge(key) {
+  const colour = netOf(key).colours.get(key) ?? '#777777';
+  const e = el('span', { class: 'badge', textContent: timetabled(key) === 'ferry' ? t().boat : nameOf(key) });
   Object.assign(e.style, { background: colour, color: inkOn(colour) });
   return e;
 }

@@ -16,7 +16,18 @@ const HOP = 350; // and between two vehicles
 const LONG_WALK = 30 * 60; // seconds: up to here, walking all the way is offered too
 
 export const walkSeconds = (metres) => Math.round((metres * DETOUR) / SPEED);
-export const walkMetres = (seconds) => seconds * SPEED;
+
+// The middle of the Tagus, west to east. Nobody walks across: the bridges are closed to walkers.
+const TAGUS = [[-9.32, 38.67], [-9.23, 38.684], [-9.2, 38.686], [-9.17, 38.692], [-9.145, 38.697], [-9.12, 38.7], [-9.08, 38.72], [-9.06, 38.78], [-9, 38.85]];
+/** True south of the Tagus. In Porto never: its bridges can be walked. */
+export function southBank({ lat, lon }) {
+  let i = 1;
+  while (i < TAGUS.length - 1 && TAGUS[i][0] < lon) i++;
+  const [[a, from], [b, to]] = [TAGUS[i - 1], TAGUS[i]];
+  return lat < from + ((to - from) * Math.min(1, Math.max(0, (lon - a) / (b - a))));
+}
+/** Metres in a straight line, or Infinity with the river between. */
+const distance = (a, b) => (a.south === b.south ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity);
 
 /**
  * Prepares what the server sent for searching.
@@ -30,7 +41,7 @@ export function network(parts) {
     for (const id of data.stops) {
       const s = stopOf(prefix + id);
       const [x, y] = s ? toMetres(s.lat, s.lon) : [NaN, NaN]; // unknown: near nothing, so never used
-      stops.push({ id: prefix + id, name: s?.name ?? '', lat: s?.lat, lon: s?.lon, x, y, visits: [], near: [] });
+      stops.push({ id: prefix + id, name: s?.name ?? '', lat: s?.lat, lon: s?.lon, x, y, south: s ? southBank(s) : false, visits: [], near: [] });
     }
     for (const [line, dest, shape, own, paces, trips] of data.patterns) {
       const pattern = {
@@ -50,7 +61,7 @@ export function network(parts) {
   for (const s of stops) {
     for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
       for (const o of cells.get(cell(s.x + dx * HOP, s.y + dy * HOP)) ?? []) {
-        const d = Math.hypot(o.x - s.x, o.y - s.y);
+        const d = distance(o, s);
         if (o !== s && d <= HOP) s.near.push([o, d]);
       }
     }
@@ -59,8 +70,8 @@ export function network(parts) {
 }
 
 /** Stops around a place, with the seconds to walk there. */
-function around(net, { x, y }, reach) {
-  const all = net.stops.map((stop) => [stop, Math.hypot(stop.x - x, stop.y - y)]);
+function around(net, place, reach) {
+  const all = net.stops.map((stop) => [stop, distance(stop, place)]);
   let own = all.filter(([, d]) => d <= reach);
   if (!own.length) own = all.filter(([, d]) => d <= FAR);
   return new Map(own.map(([stop, d]) => [stop, walkSeconds(d)]));
@@ -138,8 +149,6 @@ export function search(net, from, to, depart, { reach = REACH, hop = HOP, withou
   return found;
 }
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
 /** Turns rides into a journey with less waiting and less walking, arriving no later. */
 function journey(rides, from, to, depart) {
   rides = rides.map((r) => ({ ...r }));
@@ -184,7 +193,7 @@ const same = (a, b) => a.legs.map((l) => l.line).join() === b.legs.map((l) => l.
  * @param {number} depart unix seconds
  */
 export function plan(net, from, to, depart) {
-  const place = ({ lat, lon }) => { const [x, y] = toMetres(lat, lon); return { lat, lon, x, y }; };
+  const place = ({ lat, lon }) => { const [x, y] = toMetres(lat, lon); return { lat, lon, x, y, south: southBank({ lat, lon }) }; };
   from = place(from);
   to = place(to);
   const seconds = walkSeconds(distance(from, to));

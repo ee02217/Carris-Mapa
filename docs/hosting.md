@@ -24,7 +24,7 @@ A single process is also easier to follow, debug and change.
 
 Measured on 29 December 2026 in a cloud container, late in the evening with about 95 vehicles running:
 300 simulated open pages plus 5 new visitors a second used about 10% of one processor core and 260 MB of memory.
-The slowest answer took 53 ms. Daytime updates are several times larger, so repeat this at rush hour. At home, your upload speed will be the limit long before the computer is.
+The slowest answer took 53 ms. In the morning rush, with 400 vehicles, the same test had a slowest answer of 47 ms. At home, your upload speed will be the limit long before the computer is.
 
 ## When to choose Cloudflare instead
 

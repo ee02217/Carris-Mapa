@@ -1,3 +1,5 @@
+import { city } from './city.js';
+
 const TEXT = {
   pt: {
     other: 'EN', otherLabel: 'Switch to English', close: 'Fechar',
@@ -24,7 +26,7 @@ const TEXT = {
     demoNote: 'Veículos e estimativas simulados.',
     ends: 'Termina aqui',
     nobody: 'Nenhum veículo visível a caminho.',
-    scheduled: 'Horário previsto', scheduledNote: 'Só horário. Estes veículos ainda não foram localizados.',
+    scheduled: 'Horário previsto', wrongTimetable: 'Os veículos em circulação não seguem o horário publicado. Estas horas podem não ser as de hoje.', scheduledNote: 'Só horário. Estes veículos ainda não foram localizados.',
     stopsAway: (n) => (n === 1 ? 'próxima paragem' : `a ${n} paragens`),
     minutes: (m) => (m < 1 ? 'a chegar' : `~${m} min`),
     running: (n) => (n === 1 ? '1 veículo a circular' : `${n} veículos a circular`),
@@ -58,7 +60,7 @@ const TEXT = {
     demoNote: 'Simulated vehicles and estimates.',
     ends: 'Ends here',
     nobody: 'No visible vehicle on the way.',
-    scheduled: 'Timetable', scheduledNote: 'Timetable only. These vehicles have not been located yet.',
+    scheduled: 'Timetable', wrongTimetable: 'The vehicles running do not follow the published timetable. These times may not be the ones for today.', scheduledNote: 'Timetable only. These vehicles have not been located yet.',
     stopsAway: (n) => (n === 1 ? 'next stop' : `${n} stops away`),
     minutes: (m) => (m < 1 ? 'arriving' : `~${m} min`),
     running: (n) => (n === 1 ? '1 vehicle running' : `${n} vehicles running`),
@@ -68,6 +70,13 @@ const TEXT = {
     ago: (s) => `GPS ${s} ago`, failed: 'Could not load. Trying again.', stop: 'Stop',
   },
 };
+// Written for Carris. In Porto the same sentences are about STCP, where a line is a "linha".
+if (city.operator !== 'Carris') {
+  for (const words of Object.values(TEXT)) {
+    for (const [key, value] of Object.entries(words)) if (typeof value === 'string') words[key] = value.replaceAll('Carris', city.operator);
+  }
+  TEXT.pt.search = 'Linha ou paragem';
+}
 const asked = new URLSearchParams(location.search).get('lang');
 let lang = asked === 'en' || asked === 'pt' ? asked : navigator.language?.startsWith('pt') ? 'pt' : 'en';
 export const t = () => TEXT[lang];

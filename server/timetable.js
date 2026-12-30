@@ -1,4 +1,4 @@
-// Downloads the Carris timetable once a day and keeps the small part we need.
+// Downloads a timetable once a day and keeps the small part we need.
 import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,7 +6,6 @@ import { pipeline } from 'node:stream/promises';
 import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
 import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
 
-const URL_ = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const DAY = 24 * 3600 * 1000;
 
 const NOT_IN_V1 = new Set(['51E', '52E', '53E', '54E', '55E']); // funiculars and the lift
@@ -82,7 +81,7 @@ export async function readTimetable(path) {
     for await (const r of gtfs.rows('trips.txt')) {
       if (!routes.has(r.route_id)) continue;
       tripIndex.set(r.trip_id, raw.length);
-      raw.push({ id: r.trip_id, route: r.route_id, direction: r.direction_id, service: r.service_id, shape: shapes.has(r.shape_id) ? r.shape_id : null });
+      raw.push({ id: r.trip_id, route: r.route_id, direction: r.direction_id, service: r.service_id, sign: r.trip_headsign?.trim() ?? '', shape: shapes.has(r.shape_id) ? r.shape_id : null });
     }
 
     // Carris writes stop_times in no useful order, so gather and then sort.
@@ -128,8 +127,8 @@ export async function readTimetable(path) {
         }
         times[first[i] + j] = t;
       });
-      const { route, direction, shape } = raw[i];
-      const key = `${route}|${direction}|${shape}|${stops.join()}`;
+      const { route, direction, shape, sign } = raw[i];
+      const key = `${route}|${direction}|${shape}|${sign}|${stops.join()}`;
       let pattern = patterns.get(key);
       if (!pattern) {
         const list = stops.map((s) => allStops[s]);
@@ -138,7 +137,7 @@ export async function readTimetable(path) {
           line: routes.get(route), key: `${route}|${direction}`, shape,
           stops: list.map((s) => s.id),
           at: shape ? stopPositions(shapes.get(shape).geometry, list) : null,
-          dest: last?.name ?? null, runs: [],
+          dest: sign || (last?.name ?? null), runs: [],
         };
         patterns.set(key, pattern);
         lines.get(pattern.line).patterns.push(pattern);
@@ -168,6 +167,20 @@ export async function readTimetable(path) {
 }
 
 /**
+ * The paths an unknown trip may be on, usual ones first, when its route and direction
+ * have several. The start of an STCP trip ID, such as 205_1_1, names the variant.
+ */
+export function possiblePatterns(timetable, trip) {
+  if (timetable.trips.has(trip.tripId)) return [];
+  const same = (timetable.byDirection.get(`${trip.routeId}|${trip.directionId}`) ?? []).filter((p) => p.shape);
+  const variant = /^[^|]+\|/.exec(trip.tripId ?? '')?.[0];
+  const own = variant ? same.filter((p) => p.runs.some((r) => r.id.startsWith(variant))) : [];
+  const byShape = new Map(); // of the patterns on one path, the usual one
+  for (const p of own.length ? own : same) if (!(byShape.get(p.shape)?.runs.length >= p.runs.length)) byShape.set(p.shape, p);
+  return [...byShape.values()].sort((a, b) => b.runs.length - a.runs.length);
+}
+
+/**
  * What we know about a live trip. An unknown trip ID falls back to its route and
  * direction, but only for the facts on which every trip of that pair agrees.
  */
@@ -185,8 +198,10 @@ export function patternFor(timetable, trip) {
 }
 
 export class TimetableStore {
-  constructor(dir, log = console) {
+  /** @param download gets the timetable: (timeout) => Response */
+  constructor(dir, download, log = console) {
     this.dir = dir;
+    this.download = download;
     this.log = log;
     this.current = null;
     this.error = null;
@@ -206,8 +221,7 @@ export class TimetableStore {
       const part = `${file}.part`;
       try {
         await mkdir(this.dir, { recursive: true });
-        const res = await fetch(URL_, { signal: AbortSignal.timeout(180_000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const res = await this.download(180_000);
         await pipeline(res.body, createWriteStream(part));
         const next = await readTimetable(part); // only replace a good file with a good file
         await rename(part, file);

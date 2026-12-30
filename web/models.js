@@ -82,15 +82,15 @@ function beam(y, reach = 11) {
   return out;
 }
 
-const bus = [
+const makeBus = (BODY, TRIM) => [
   ...shadow(1.2, 5.9), ...beam(6.1),
   ...wheels([-3.1, 3.3], 1.29),
-  ...box([-1.27, -6, 0.32], [1.27, 6, 1.35], YELLOW, [0, 0.04, 0.02]),
-  ...box([-1.28, -5.7, 0.3], [1.28, 5.6, 0.5], DEEP),
+  ...box([-1.27, -6, 0.32], [1.27, 6, 1.35], BODY, [0, 0.04, 0.02]),
+  ...box([-1.28, -5.7, 0.3], [1.28, 5.6, 0.5], TRIM),
   ...box([-1.255, -5.98, 1.35], [1.255, 5.96, 2.6], GLASS, [0.05, 0.22, 0.06]),
-  ...mirror((s) => [-4.4, -2.9, -1.4, 0.1, 1.6].flatMap((y) => box([Math.min(s * 1.2, s * 1.265), y, 1.33], [Math.max(s * 1.2, s * 1.265), y + 0.16, 2.6], YELLOW))),
+  ...mirror((s) => [-4.4, -2.9, -1.4, 0.1, 1.6].flatMap((y) => box([Math.min(s * 1.2, s * 1.265), y, 1.33], [Math.max(s * 1.2, s * 1.265), y + 0.16, 2.6], BODY))),
   ...[-0.6, 3.9].flatMap((y) => [...box([1.24, y, 0.42], [1.3, y + 1.25, 2.4], GLASS), ...box([1.24, y + 0.58, 0.42], [1.315, y + 0.67, 2.4], DARK)]), // doors, on the kerb side
-  ...box([-1.23, -5.94, 2.6], [1.23, 5.76, 3], YELLOW, [0.16, 0.1, 0.12]),
+  ...box([-1.23, -5.94, 2.6], [1.23, 5.76, 3], BODY, [0.16, 0.1, 0.12]),
   ...box([-0.85, 5.62, 2.5], [0.85, 5.86, 2.8], SIGN, [0, 0.08, 0]),
   ...box([-0.8, -4.6, 3], [0.8, -2.2, 3.28], WHITE, [0.12, 0.12, 0.12]), ...box([-0.55, 1.2, 3], [0.55, 2.3, 3.14], GREY, [0.06, 0.06, 0.06]),
   ...mirror((s) => [
@@ -98,6 +98,9 @@ const bus = [
     ...box([s * 1.42 - 0.1, 5.8, 1.75], [s * 1.42 + 0.1, 5.98, 2.3], DARK),
   ]),
 ];
+const bus = makeBus(YELLOW, DEEP);
+const busPorto = makeBus([0.93, 0.95, 0.97], [0.1, 0.36, 0.7]); // white and blue
+
 
 const historic = [
   ...shadow(1, 4), ...beam(4.4, 9),
@@ -159,7 +162,7 @@ const articMid = [
   ...box([-0.85, -1.75, 4.68], [0.85, -1.57, 4.76], DARK),
 ];
 
-export const MODELS = { bus, historic, articEnd, articMid, articRear };
+export const MODELS = { bus, busPorto, historic, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
 export const kindOf = (line) => (line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');

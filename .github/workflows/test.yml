@@ -26,6 +26,8 @@ jobs:
           docker run -d --name app -p 8080:8080 carris-mapa
           for i in $(seq 20); do curl -fs localhost:8080/api/demo/live -o live.json && break; sleep 1; done
           curl -fs localhost:8080/ | grep -q 'Carris Mapa'
+          curl -fs localhost:8080/porto | grep -q 'STCP Mapa'
+          curl -fs localhost:8080/api/porto/demo/live -o /dev/null
           curl -fs localhost:8080/vendor/maplibre/maplibre-gl.mjs -o /dev/null
           node -e 'const d = JSON.parse(fs.readFileSync("live.json")); if (d.feed !== "ok" || !d.vehicles.length) process.exit(1); console.log(d.vehicles.length, "demo vehicles")'
       - if: failure()

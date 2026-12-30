@@ -1,13 +1,18 @@
-// Route geometry in local metres. Lisbon is small enough for a flat
-// approximation: the error over the city is a few centimetres per kilometre.
+// Route geometry in local metres. A city is small enough for a flat
+// approximation: the error is a few centimetres per kilometre. A degree of
+// longitude is 3.5% shorter in Porto than in Lisbon, so each has its own centre.
+// Porto's metres north also count from Lisbon, so a place alone tells which is meant.
 
 const LAT0 = 38.73;
-const LON0 = -9.14;
 const M_LAT = 111_013;
-const M_LON = 111_320 * Math.cos((LAT0 * Math.PI) / 180);
+const centre = (lat, lon) => ({ lon, east: 111_320 * Math.cos((lat * Math.PI) / 180) });
+const LISBON = centre(LAT0, -9.14);
+const PORTO = centre(41.16, -8.61);
+const BORDER = 40; // degrees north, far from both
+const at = (lat) => (lat > BORDER ? PORTO : LISBON);
 
-export const toMetres = (lat, lon) => [(lon - LON0) * M_LON, (lat - LAT0) * M_LAT];
-export const toLatLon = (x, y) => [y / M_LAT + LAT0, x / M_LON + LON0];
+export const toMetres = (lat, lon) => { const c = at(lat); return [(lon - c.lon) * c.east, (lat - LAT0) * M_LAT]; };
+export const toLatLon = (x, y) => { const lat = y / M_LAT + LAT0; const c = at(lat); return [lat, x / c.east + c.lon]; };
 
 /** @param {[number, number][]} points [lat, lon] in travel order */
 export function buildShape(points) {

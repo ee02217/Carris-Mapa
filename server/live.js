@@ -1,15 +1,14 @@
 // Live vehicles: takes in the feed, snaps it, and answers what the page asks.
-import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { Matcher } from '../core/matcher.js';
+import { PathChooser } from '../core/paths.js';
 import { AGEING } from '../core/playback.js';
 import { lisbonSeconds } from './schedule.js';
-import { patternFor } from './timetable.js';
+import { patternFor, possiblePatterns } from './timetable.js';
 
-const FEED = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions';
 const HISTORY = 300; // seconds of positions kept, so a new visitor sees movement at once
 const MAX_AHEAD = 30; // seconds a vehicle clock may run ahead of ours
 const GRACE = 30_000; // one failed download is no outage: the page still has two minutes to play
-const FROZEN = 180; // seconds without a single new position in all of Lisbon (normally under 60)
+const FROZEN = 180; // seconds without a single new position in the whole city (normally under 60 to 90)
 
 export class LiveState {
   /** @param {Set<string>|null} only line numbers to follow, or null for all */
@@ -45,11 +44,29 @@ export class LiveState {
       if (t <= state.t) continue;
 
       let leg = state.legs[state.legs.length - 1];
-      if (!leg || leg.trip !== v.trip.tripId || leg.line !== line) {
+      // A vehicle standing still may report any direction.
+      const position = { lat, lon, t, bearing: v.position.speed > 1 ? v.position.bearing : undefined };
+      const possible = leg?.of === v.trip.tripId && leg.line === line ? null : possiblePatterns(timetable, v.trip);
+      let m;
+      if (possible ? possible.length > 1 : leg.paths) {
+        // Not in the timetable, and its line has several paths: find out which fits.
+        const paths = possible ? new PathChooser(possible.map((pattern) => ({ pattern, geometry: timetable.shapes.get(pattern.shape).geometry }))) : leg.paths;
+        const { pattern, result, fitting } = paths.push(position);
+        const dests = [...new Set(fitting.map((p) => p.dest))];
+        const dest = dests.length > 2 ? null : dests.sort().join(' / '); // both, while either is possible
+        if (possible || leg.pattern !== pattern) {
+          // A new trip, or it turns out to be on another path: go on as a new leg.
+          const part = possible ? 0 : leg.part + 1;
+          leg = { of: v.trip.tripId, part, trip: part ? `${v.trip.tripId}#${part}` : v.trip.tripId, line, pattern, first: null, dest, shape: pattern.shape, paths, fixes: [] };
+          state.legs.push(leg);
+        }
+        Object.assign(leg, { fitting, dest });
+        m = result;
+      } else if (possible) {
         const { pattern, first } = patternFor(timetable, v.trip) ?? { pattern: null, first: null };
         const shape = pattern && timetable.shapes.get(pattern.shape);
         leg = {
-          trip: v.trip.tripId, line, pattern, first,
+          of: v.trip.tripId, trip: v.trip.tripId, line, pattern, first,
           dest: pattern?.dest ?? null,
           shape: shape ? pattern.shape : null,
           matcher: shape ? new Matcher(shape.geometry) : null,
@@ -57,12 +74,14 @@ export class LiveState {
         };
         state.legs.push(leg);
       }
-      const m = leg.matcher?.push({ lat, lon, t, expected: expectedAt(timetable, leg, t) });
+      m ??= leg.matcher?.push({ ...position, expected: expectedAt(timetable, leg, t) });
       const fix = {
         seq, t, s: m?.mode === 'shape' ? +m.s.toFixed(1) : null, lat: +lat.toFixed(6), lon: +lon.toFixed(6),
         stop: timetable.stops.has(v.stopId) ? v.stopId : null,
       };
       this.pace.learn(timetable, leg, leg.fixes[leg.fixes.length - 1], fix);
+      // STCP does not send the last stop, so take it from the place on the route.
+      if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
       fix.next = towardsNextStop(timetable, leg, fix, this.pace.of(line));
       leg.fixes.push(fix);
       state.t = t;
@@ -91,12 +110,20 @@ export class LiveState {
     return out;
   }
 
+  /** False when most trips on the road are not in the timetable: it is then not the one being run today. */
+  timetableFits(timetable) {
+    let known = 0;
+    for (const { legs } of this.vehicles.values()) if (timetable.trips.has(legs[legs.length - 1]?.of)) known++;
+    return this.vehicles.size < 20 || known >= this.vehicles.size / 2;
+  }
+
   /** Vehicles whose trip still has to reach this stop, nearest first. */
   approaching(timetable, stopId, now) {
     const out = [];
     for (const { id, legs } of this.vehicles.values()) {
       const leg = legs[legs.length - 1];
       if (!leg?.pattern || !leg.pattern.stops.includes(stopId)) continue;
+      if (leg.fitting?.some((p) => !p.stops.includes(stopId))) continue; // it may turn off before
       const fix = leg.fixes[leg.fixes.length - 1];
       if (now - fix.t > AGEING.fadeTo) continue; // too old to promise anything
       const next = nextVisit(leg.pattern, fix, stopId);
@@ -194,7 +221,7 @@ export function nextVisit({ stops, at }, fix, stopId) {
   let passed; // index of the last stop already reached
   if (fix.s != null && at) passed = lastReached(at, fix.s);
   else {
-    passed = stops.indexOf(fix.stop); // no usable path: rely on the stop Carris says was passed
+    passed = stops.indexOf(fix.stop); // no usable path: rely on the stop the feed says was passed
     if (passed < 0) return null;
   }
   const index = stops.indexOf(stopId, passed + 1);
@@ -225,15 +252,9 @@ export function runSeconds(timetable, leg, fix, index, now) {
   return Math.max(0, times[first + index] - here);
 }
 
-export async function fetchFeed() {
-  const res = await fetch(FEED, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return decodeVehiclePositions(new Uint8Array(await res.arrayBuffer()));
-}
-
 /** Polls once for everybody, and only while somebody is watching. */
 export class LivePoller {
-  constructor({ store, state, source = fetchFeed, every = 5000, idleAfter = 30_000, log = console }) {
+  constructor({ store, state, source, every = 5000, idleAfter = 30_000, log = console }) {
     Object.assign(this, { store, state, source, every, idleAfter, log });
     this.lastWatched = 0;
     this.running = false;
@@ -243,7 +264,7 @@ export class LivePoller {
     this.failures = 0;
   }
 
-  /** 'starting' before the first answer, 'ok', 'down' when Carris cannot be read, or 'frozen' when it answers with old positions only. */
+  /** 'starting' before the first answer, 'ok', 'down' when the feed cannot be read, or 'frozen' when it answers with old positions only. */
   get status() {
     if (!this.lastOk && !this.error) return 'starting';
     if (!this.lastOk || (this.error && Date.now() - this.lastOk > GRACE)) return 'down';
@@ -264,7 +285,7 @@ export class LivePoller {
   async loop() {
     await this.ready;
     while (Date.now() - this.lastWatched < Math.max(this.idleAfter, this.every)) {
-      // While Carris is failing, ask less and less often, up to once a minute.
+      // While the feed is failing, ask less and less often, up to once a minute.
       await new Promise((r) => setTimeout(r, Math.min(60_000, this.every * 2 ** Math.min(this.failures, 6))));
       await this.poll();
     }

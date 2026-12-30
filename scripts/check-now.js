@@ -2,13 +2,11 @@
 // through the code the app uses, ten frames a second, and compares each vehicle
 // drawn with its real position at that moment, known from the positions around it.
 // Usage: node scripts/check-now.js data/gtfs.zip data/inspect/live-... [more recordings]
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { EstimatedTrack } from '../core/estimate.js';
-import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { VehicleTrack } from '../core/playback.js';
 import { LiveState } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
+import { readRecording } from './recording.js';
 
 const DELAY = 120;
 const [zip, ...dirs] = process.argv.slice(2);
@@ -17,10 +15,7 @@ const out = {};
 const row = (name) => (out[name] ??= { errors: [], frames: 0, waiting: 0, back: 0, jumps: 0, fastest: 0 });
 
 for (const dir of dirs) {
-  const snaps = [];
-  for (const f of (await readdir(dir)).filter((n) => /^\d+\.pb$/.test(n)).sort()) {
-    snaps.push({ at: parseInt(f, 10) / 1000, feed: decodeVehiclePositions(new Uint8Array(await readFile(join(dir, f)))) });
-  }
+  const snaps = await readRecording(dir);
   const state = new LiveState();
   const vehicles = new Map();
   let cursor = 0;

@@ -2,20 +2,17 @@
 // makes the estimate the app would have shown, then compares it with when the
 // vehicle really passed the stop.
 // Usage: node scripts/check-estimates.js data/gtfs.zip data/inspect/live-... [more recordings]
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { LiveState, runSeconds } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
+import { readRecording } from './recording.js';
 
 const [zip, ...dirs] = process.argv.slice(2);
 const timetable = await readTimetable(zip);
 const legs = new Map();
 for (const dir of dirs) {
   const state = new LiveState();
-  for (const file of (await readdir(dir)).filter((f) => /^\d+\.pb$/.test(f)).sort()) {
-    const now = parseInt(file, 10) / 1000;
-    state.ingest(decodeVehiclePositions(new Uint8Array(await readFile(join(dir, file)))), timetable, now);
+  for (const { at: now, feed } of await readRecording(dir)) {
+    state.ingest(feed, timetable, now);
     for (const v of state.vehicles.values()) {
       for (const leg of v.legs) {
         const key = `${dir}|${v.id}|${leg.trip}`;

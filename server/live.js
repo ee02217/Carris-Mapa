@@ -84,6 +84,7 @@ export class LiveState {
         stop: timetable.stops.has(v.stopId) ? v.stopId : null,
       };
       this.pace.learn(timetable, leg, leg.fixes[leg.fixes.length - 1], fix);
+      leg.against = against(leg, leg.fixes[leg.fixes.length - 1], fix);
       // STCP does not send the last stop, so take it from the place on the route.
       if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
       fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line) });
@@ -137,22 +138,57 @@ export class LiveState {
     const out = [];
     for (const { id, legs } of this.vehicles.values()) {
       const leg = legs[legs.length - 1];
-      if (!leg?.pattern || !leg.pattern.stops.includes(stopId)) continue;
+      if (!leg?.pattern || !leg.pattern.stops.includes(stopId) || leg.against > WRONG_WAY) continue;
       if (leg.fitting?.some((p) => !p.stops.includes(stopId))) continue; // it may turn off before
       const fix = leg.fixes[leg.fixes.length - 1];
       if (now - fix.t > AGEING.fadeTo) continue; // too old to promise anything
       const next = nextVisit(leg.pattern, fix, stopId);
       if (!next) continue;
-      const planned = runSeconds(timetable, leg, fix, next.index, now);
-      const run = planned == null ? null : planned * this.pace.of(leg.line);
       out.push({
         id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t, late: leg.late ?? null,
         ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
-        eta: run == null ? null : Math.round(fix.t + run),
+        eta: arrival(timetable, leg, fix, next.index, this.pace.of(leg.line)),
       });
     }
     return out.sort((a, b) => (a.eta ?? Infinity) - (b.eta ?? Infinity) || a.stopsAway - b.stopsAway);
   }
+
+  /**
+   * The stops a vehicle still has to reach, as [stop, estimated arrival or null], with the time
+   * of the position they are worked out from. The same estimates as in approaching(). About 1 in
+   * 100 vehicles drives the opposite way of the trip it sends: then `against` is true, and no stops.
+   */
+  nextStops(timetable, id, now) {
+    const leg = this.vehicles.get(id)?.legs.at(-1);
+    const fix = leg?.fixes.at(-1);
+    if (!fix) return null;
+    const out = { trip: leg.trip, t: fix.t, stops: [] };
+    if (leg.against > WRONG_WAY) return { ...out, against: true };
+    if (!leg.pattern) return out;
+    const { stops } = leg.pattern;
+    const old = now - fix.t > AGEING.fadeTo; // too old to promise anything
+    const reached = reachedStop(leg.pattern, fix);
+    if (reached == null) return out;
+    const pace = this.pace.of(leg.line);
+    for (let i = reached + 1; i < stops.length; i++) {
+      if (leg.fitting?.some((p) => !p.stops.includes(stops[i]))) continue; // it may turn off before
+      out.stops.push([stops[i], old ? null : arrival(timetable, leg, fix, i, pace)]);
+    }
+    return out;
+  }
+}
+
+const WRONG_WAY = 150; // metres driven back along its path before we stop believing the trip a vehicle says it is on
+/**
+ * Metres driven against the direction of its trip. Driving on takes them off again, and so does reaching
+ * the first stop: it was on its way there to begin the trip. A leap is a corrected position, not driving.
+ */
+function against({ pattern, against: before = 0 }, a, b) {
+  if (a?.s == null || b.s == null) return before;
+  if (b.s < (pattern?.at?.[0] ?? 0) + AT_START) return 0;
+  const on = b.s - a.s;
+  if (on < -(22 * (b.t - a.t) + 50)) return before;
+  return Math.min(2 * WRONG_WAY, Math.max(0, before - on)); // at most this much, so that it is soon believed again
 }
 
 const ARRIVED = 15; // a stop counts as reached from this many metres before it
@@ -247,24 +283,34 @@ export function towardsNextStop(timetable, leg, fix, { ahead = 1, pace = 1 } = {
   const index = Math.min(reached + ahead, at.length - 1);
   const seconds = runSeconds(timetable, leg, fix, index, fix.t);
   if (seconds == null) return null;
-  let wait = 0;
-  if (reached < 1 && fix.s < at[0] + AT_START && leg.first != null) {
-    // Still at the first stop: it leaves at its timetabled time, not before.
-    const early = timetable.times[leg.first] - lisbonSeconds(fix.t);
-    wait = Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);
-  }
-  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds * pace)), Math.round(wait)];
+  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds * pace)), Math.round(waitAtStart(timetable, leg, fix))];
+}
+
+/** Seconds until a vehicle still at its first stop leaves: at its timetabled time, not before. 0 for all others. */
+export function waitAtStart({ times }, { pattern: { at }, first }, fix) {
+  if (first == null || fix.s >= at[0] + AT_START || lastReached(at, fix.s) > 0) return 0;
+  const early = times[first] - lisbonSeconds(fix.t);
+  return Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);
+}
+
+/** When a vehicle should reach the stop at this place in its list, or null when that cannot be told. An estimate. */
+export function arrival(timetable, leg, fix, index, pace) {
+  const run = runSeconds(timetable, leg, fix, index, fix.t);
+  return run == null ? null : Math.round(fix.t + waitAtStart(timetable, leg, fix) + run * pace);
+}
+
+/** Place in its list of the last stop reached, -1 before the first, or null when that is not known. */
+function reachedStop({ stops, at }, fix) {
+  if (fix.s != null && at) return lastReached(at, fix.s);
+  const passed = stops.indexOf(fix.stop); // no usable path: rely on the stop the feed says was passed
+  return passed < 0 ? null : passed;
 }
 
 /** Which visit to the stop comes next, and how many stops away it is. */
-export function nextVisit({ stops, at }, fix, stopId) {
-  let passed; // index of the last stop already reached
-  if (fix.s != null && at) passed = lastReached(at, fix.s);
-  else {
-    passed = stops.indexOf(fix.stop); // no usable path: rely on the stop the feed says was passed
-    if (passed < 0) return null;
-  }
-  const index = stops.indexOf(stopId, passed + 1);
+export function nextVisit(pattern, fix, stopId) {
+  const passed = reachedStop(pattern, fix);
+  if (passed == null) return null;
+  const index = pattern.stops.indexOf(stopId, passed + 1);
   return index < 0 ? null : { index, stopsAway: index - passed };
 }
 

@@ -33,6 +33,7 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
+- **Next stops:** tap any vehicle to see the stops ahead of it, and in about how many minutes. Tap a stop to open it.
 - **Filter** by trams, buses, metro or ferries, or search for a line.
 - **Find the stops near you.**
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.

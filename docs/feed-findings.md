@@ -121,6 +121,26 @@ line over about 20 minutes. Measured on the same 55,000 estimates:
 It also helped or changed nothing in the evening recordings. Buses on circular lines waiting to leave were sometimes placed at the
 end of their route, which is the same spot. The timetable now settles which it is.
 
+## Stops further ahead
+
+Same day, 11:56 to 12:45, about 360 vehicles at a time. Grouped by the minutes the app shows, not by how long it really took, because that is all a passenger has to go by.
+Only estimates followed by at least 10 more minutes of recording than they promised count, or late vehicles would be missing.
+
+| Minutes shown | Estimates | Usual error | 9 in 10 within | Margin shown |
+|---|---|---|---|---|
+| Under 2 | 41,061 | 23 s | 1 min 16 s | |
+| 2 to 5 | 52,923 | 44 s | 2 min 11 s | |
+| 5 to 10 | 69,015 | 1 min 9 s | 3 min 12 s | ± 4 min |
+| 10 to 15 | 47,941 | 1 min 32 s | 4 min 9 s | ± 5 min |
+| 15 to 20 | 31,667 | 1 min 52 s | 4 min 57 s | ± 5 min |
+| 20 to 30 | 28,986 | 2 min 17 s | 5 min 42 s | ± 6 min |
+| 30 to 45 | 5,685 | 2 min 56 s | 6 min 38 s | ± 7 min |
+
+Over 45 minutes is not measured, and shown as ± 7+ min. The estimates of one vehicle resemble each other, so these are far fewer independent cases than the numbers suggest. A school day may be worse.
+Vehicles waiting for their departure are counted apart, and are as good (5,394 estimates). Repeat it with `scripts/check-estimates.js`.
+
+In the first few minutes of this recording, 5 of 378 trips were driven the opposite way, by 1 to 1.6 km. At least two of those vehicles were only on their way to the first stop.
+
 ## Late and early
 
 Wednesday 30 December 2026, 09:52 to 09:59, holiday week, 439 vehicles. Punctuality could be told for 364 (83%). The rest were on trips

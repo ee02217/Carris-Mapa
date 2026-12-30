@@ -1,13 +1,13 @@
 import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { EstimatedTrack } from '../core/estimate.js';
-import { VehicleTrack } from '../core/playback.js';
+import { AGEING, VehicleTrack } from '../core/playback.js';
 import { isDark, isNight, nextTurn } from '../core/sun.js';
 import { about } from './about.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
-import { Metro, bare, inkOn, timetabled, tintOf } from './metro.js';
+import { Metro, bare, inkOn, stopsLeft, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Places } from './places.js';
 import { Saved } from './saved.js';
@@ -243,6 +243,7 @@ async function update(data) {
       }
     }
   }
+  loadNext();
   showStatus();
 }
 
@@ -478,10 +479,13 @@ function open(next) {
   picked = next;
   if (camera) setCamera(null);
   stopInfo = null;
+  if (next?.id !== nextInfo?.id) nextInfo = null;
+  allNext = false;
   map.setGlobalStateProperty('stop', next?.type === 'stop' ? next.id : '');
   drawPaths();
   showPanel();
   if (next?.type === 'stop') loadStop();
+  loadNext();
   refreshSaved();
   const url = new URL(location.href);
   url.searchParams.delete('stop');
@@ -703,7 +707,25 @@ async function loadStop() {
   catch (e) { console.warn(e.message); if (picked?.id === id && !stopInfo?.data) stopInfo = { id, failed: true }; }
   showPanel();
 }
-setInterval(() => { if (!document.hidden) loadStop(); }, 7000);
+setInterval(() => { if (!document.hidden) { loadStop(); loadNext(); } }, 7000);
+
+let nextInfo = null; // stops ahead of the open vehicle: { id, data } or { id, failed }
+let allNext = false; // true: all of them are shown, not only the first few
+let asking = null; // the vehicle being asked about
+/** Asks for the stops ahead of the open vehicle, but only when it has sent a position since the last answer. */
+async function loadNext() {
+  const id = picked?.type === 'vehicle' && picked.id;
+  const v = vehicles.get(id);
+  if (!v || v.train || asking === id || (nextInfo?.data && nextInfo.data.t >= v.guess.fix.t)) return;
+  asking = id;
+  const first = !nextInfo;
+  try { const data = await api.vehicle(id); if (picked?.id === id) nextInfo = { id, data }; }
+  catch (e) { console.warn(e.message); if (picked?.id === id && !nextInfo?.data) nextInfo = { id, failed: true }; }
+  if (asking === id) asking = null;
+  if (picked?.id !== id) return;
+  showPanel();
+  if (first && camera) setCamera(camera); // the panel has grown, so the middle of the free map has moved
+}
 
 // On a phone every panel can be folded to a slim bar, to see the map: with its handle, or by swiping it.
 let folded = false;
@@ -759,7 +781,10 @@ function showPanel() {
     if (key !== panelKey) {
       const focus = panel.contains(document.activeElement) ? [...panel.querySelectorAll('button')].indexOf(document.activeElement) : -1;
       const scroll = panel.scrollTop;
-      panel.replaceChildren(...body.filter(Boolean));
+      const next = body.filter(Boolean);
+      // The age of the GPS changes every second. On a vehicle, change only the parts that differ, or a tap on a stop gets lost.
+      if (picked.type === 'vehicle' && panel.children.length === next.length) next.forEach((e, i) => { const old = panel.children[i]; if (old.outerHTML !== e.outerHTML) old.replaceWith(e); });
+      else panel.replaceChildren(...next);
       panel.scrollTop = scroll;
       if (focus >= 0) panel.querySelectorAll('button')[focus]?.focus();
     }
@@ -778,20 +803,61 @@ function placePanel() {
   return [heading(el('h1', { textContent: place.name ?? t().pin })), about && muted(about), el('div', { class: 'actions' }, goHere(place))];
 }
 
+const FEW = 3; // stops ahead shown at first, so the panel leaves room for the map
+/** @param list [stop, what to say about when][] */
+function aheadOf(title, list) {
+  const row = ([id, when, margin]) => {
+    const text = [el('span', { class: 'text', textContent: stops.get(id)?.name ?? '' }), when && el('span', { class: 'when' }, when, margin && el('small', { textContent: margin }))];
+    return el('li', {}, el('button', { type: 'button', class: 'item', value: id, onclick: () => openStop(id) }, el('span', { class: 'pin' }), ...text));
+  };
+  return [
+    el('h2', { textContent: title }),
+    el('ul', { class: 'ahead' }, ...(allNext ? list : list.slice(0, FEW)).map(row)),
+    list.length > FEW && el('button', { type: 'button', class: 'show', textContent: allNext ? t().fewStops : t().allStops(list.length), ariaExpanded: String(allNext), onclick: () => {
+      allNext = !allNext;
+      showPanel();
+      if (camera) setCamera(camera);
+    } }),
+  ];
+}
+/** The margin that held 9 in 10 of the estimates we measured this far ahead, see docs/feed-findings.md. Too small to mention for the nearest. */
+const marginOf = (minutes) => { const m = !demo && city.margins.find(([from]) => minutes >= from)?.[1]; return m ? `± ${m} min` : null; };
+function nextStops(p, lost) {
+  const s = t();
+  if (!nextInfo) return [el('h2', { textContent: s.nextPlain }), muted('…')];
+  if (nextInfo.failed) return [el('h2', { textContent: s.nextPlain }), muted(s.failed)];
+  const { trip, stops: ahead, against } = nextInfo.data;
+  if (trip !== p.info.trip) return []; // two minutes behind, it is still drawn on its earlier trip
+  if (against) return [muted(s.against)];
+  if (!ahead.length) return p.shape && p.s > p.shape.length - 100 ? [] : [muted(s.noNext)];
+  const timed = p.age < AGEING.fadeTo && ahead.some(([, eta]) => eta != null);
+  return [
+    ...aheadOf(timed ? s.next : s.nextPlain, ahead.map(([id, eta]) => {
+      if (!timed || eta == null) return [id];
+      const minutes = Math.round((eta - now()) / 60);
+      return [id, minutes < 0 ? s.passed : s.minutes(minutes), marginOf(minutes)]; // the next GPS will tell
+    })),
+    muted(timed ? (demo ? s.demoNote : s.nextNote) : lost ? s.noTimesOff : s.noTimes),
+  ];
+}
+
 function vehiclePanel(id) {
   const p = vehicles.get(id)?.drawn;
   if (!p) return null;
   const s = t();
-  const button = (mode) => el('button', { type: 'button', textContent: s[mode], pressed: camera === mode, onclick: () => setCamera(camera === mode ? null : mode) });
+  const button = (mode) => el('button', { type: 'button', value: id, textContent: s[mode], pressed: camera === mode, onclick: () => setCamera(camera === mode ? null : mode) });
   if (timetabled(p.info.line)) {
     const name = stops.get(p.stop)?.name ?? '';
     const at = hhmm.format(p.when * 1000);
+    const { pattern, row } = vehicles.get(id);
+    const ahead = stopsLeft(pattern, row, p.next);
     return [
       heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: s.towards(p.info.dest) })),
-      el('p', { textContent: p.moving ? words(p.info.line, 'Next')(name, at) : p.last ? s.lastStation(name) : s.atStation(name, at) }),
+      !p.moving && el('p', { textContent: p.last ? s.lastStation(name) : s.atStation(name, at) }),
+      el('div', { class: 'actions' }, button('follow'), button('ride')),
+      ...(ahead.length ? aheadOf(words(p.info.line, 'Next'), ahead.map(([stop, time]) => [netOf(p.info.line).keyOf(stop), hhmm.format(time * 1000)])) : []),
       muted(words(p.info.line, 'Note')),
       rough(p.info.line),
-      el('div', { class: 'actions' }, button('follow'), button('ride')),
     ];
   }
   const lost = p.mode === 'raw' && p.shape && offsetFrom(p.shape, p.x, p.y) > 50;
@@ -801,11 +867,12 @@ function vehiclePanel(id) {
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
     late && el('p', {}, latePill(late), el('span', { class: 'muted', textContent: ` ${demo ? s.lateDemo : s.lateNote}` })),
+    el('div', { class: 'actions' }, button('follow'), button('ride')),
+    ...nextStops(p, lost),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
     el('p', { textContent: (demo ? s.simAge : s.age)(duration(p.age)) }),
     live && muted(s.guess),
     note && muted(note),
-    el('div', { class: 'actions' }, button('follow'), button('ride')),
   ];
 }
 

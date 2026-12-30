@@ -50,6 +50,20 @@ The file ends on 1 January 2027. After that, live buses, routes and estimates go
 | 5 to 10 minutes | 1 min 22 s | 4 min 45 s |
 | 10 to 20 minutes (only 782 checks) | 1 min 58 s | 7 min 7 s |
 
+Grouped by the minutes the app shows, for the list of next stops (30 December 2026, 11:56 to 12:45, about 180 buses at a time):
+
+| Minutes shown | Estimates | Usual error | 9 in 10 within | Margin shown |
+|---|---|---|---|---|
+| Under 2 | 10,841 | 25 s | 1 min 33 s | |
+| 2 to 5 | 13,301 | 51 s | 2 min 34 s | |
+| 5 to 10 | 17,427 | 1 min 23 s | 3 min 47 s | ± 4 min |
+| 10 to 15 | 12,333 | 1 min 56 s | 5 min 1 s | ± 6 min |
+| 15 to 20 | 8,214 | 2 min 30 s | 6 min 22 s | ± 7 min |
+| 20 to 30 | 7,093 | 3 min 4 s | 7 min 13 s | ± 8 min |
+| 30 to 45 | 869 | 3 min | 8 min 31 s | ± 9 min |
+
+Buses tend to arrive later than estimated, by about 2 minutes from 15 minutes ahead on.
+
 "Estimated now" lets a bus go two stops past its last position in Porto, not one as in Lisbon, because positions come only once a minute:
 
 | | Usual error | 9 in 10 within | Standing still | More than 50 m too far ahead |

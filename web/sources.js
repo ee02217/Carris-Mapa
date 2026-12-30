@@ -75,5 +75,8 @@ export class Api {
   /** The timetable of the next few hours, by the number of the hour since 1970. */
   plan(hour) { return this.get(`/plan/${hour}`); }
 
+  /** The stops a vehicle still has to reach, with estimates. */
+  vehicle(id) { return this.get(`/vehicle/${encodeURIComponent(this.version)}/${encodeURIComponent(id)}`, true); }
+
   stop(id) { return this.get(`/stop/${encodeURIComponent(this.version)}/${encodeURIComponent(id)}`, true); }
 }

@@ -79,11 +79,14 @@ class Train {
     const next = place.moving ? place.to : place.from;
     return {
       mode: 'shape', s: place.s, ...pointAt(shape, place.s), shape, info: this.info, moving: place.moving,
-      opacity: Math.max(0.01, Math.min(1, into / 5, left / 5)), stop: keyOf(pattern.stops[next]),
+      opacity: Math.max(0.01, Math.min(1, into / 5, left / 5)), next: place.moving ? next : next + 1, stop: keyOf(pattern.stops[next]),
       when: row[2] + (place.moving ? row[3 + 2 * next] : row[4 + 2 * next]), last: next === pattern.stops.length - 1,
     };
   }
 }
+
+/** The stops a train has still to reach, from the place `next` in its list on, as [stop, timetabled arrival]. */
+export const stopsLeft = ({ stops }, row, next) => stops.slice(next).map((stop, i) => [stop, row[2] + row[3 + 2 * (next + i)]]);
 
 export class Metro {
   /** @param kind 'metro', 'ferry' or 'tram'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */

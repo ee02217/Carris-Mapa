@@ -14,6 +14,23 @@
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/style.css">
   <link rel="modulepreload" href="/vendor/maplibre/maplibre-gl.mjs">
+  <!-- All the code app.js needs, so that it comes at once instead of file after file. A test checks this list. -->
+  <link rel="modulepreload" href="/core/estimate.js">
+  <link rel="modulepreload" href="/core/planner.js">
+  <link rel="modulepreload" href="/core/playback.js">
+  <link rel="modulepreload" href="/core/shape.js">
+  <link rel="modulepreload" href="/core/sun.js">
+  <link rel="modulepreload" href="/about.js">
+  <link rel="modulepreload" href="/city.js">
+  <link rel="modulepreload" href="/i18n.js">
+  <link rel="modulepreload" href="/look.js">
+  <link rel="modulepreload" href="/maplibre.js">
+  <link rel="modulepreload" href="/metro.js">
+  <link rel="modulepreload" href="/models.js">
+  <link rel="modulepreload" href="/places.js">
+  <link rel="modulepreload" href="/sources.js">
+  <link rel="modulepreload" href="/trip.js">
+  <link rel="modulepreload" href="/vehicle-layer.js">
 </head>
 <body>
   <div id="map"></div>

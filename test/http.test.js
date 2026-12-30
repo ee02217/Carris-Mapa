@@ -27,7 +27,7 @@ test('code has a versioned address that may be kept, and the page itself does no
     assert.equal(res.headers.get('cache-control'), 'no-cache');
     const html = await res.text();
     const files = [...html.matchAll(/(?:href|src)="(\/a\/[^"]+)"/g)].map((m) => m[1]);
-    assert.equal(files.length, 4, files.join());
+    assert.ok(files.length >= 4, files.join());
     for (const f of files) {
       const r = await fetch(base + f);
       assert.equal(r.status, 200, f);
@@ -47,6 +47,8 @@ test('code has a versioned address that may be kept, and the page itself does no
     };
     await follow(base + files.find((f) => f.endsWith('app.js')));
     assert.ok(seen.size > 10);
+    // The page names all of it, so a phone need not find out file by file.
+    assert.deepEqual([...seen].map((u) => u.slice(base.length)).filter((u) => !files.includes(u)), []);
   }
   const old = await fetch(`${base}/a/123456789abc/web/app.js`); // from before an update
   assert.deepEqual([old.status, old.headers.get('cache-control')], [200, 'no-cache']);

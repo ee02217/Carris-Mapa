@@ -69,8 +69,8 @@ async function fingerprint() {
   return hash.digest('hex').slice(0, 12);
 }
 const BUILD = await fingerprint();
-const versioned = (html) => html.replace(/(href|src)="\/(vendor\/[^"]+|[\w-]+\.(?:js|css))"/g,
-  (_, attribute, file) => `${attribute}="/a/${BUILD}/${file.startsWith('vendor/') ? '' : 'web/'}${file}"`);
+const versioned = (html) => html.replace(/(href|src)="\/(vendor\/[^"]+|core\/[^"]+|[\w-]+\.(?:js|css))"/g,
+  (_, attribute, file) => `${attribute}="/a/${BUILD}/${/^(vendor|core)\//.test(file) ? '' : 'web/'}${file}"`);
 
 // Files change only when the app is updated, so each is read and compressed once per change.
 const files = new Map();

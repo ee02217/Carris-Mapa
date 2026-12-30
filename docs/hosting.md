@@ -24,20 +24,45 @@ A single process is also easier to follow, debug and change.
 
 However many people watch, the server asks Carris once every 5 seconds and STCP once every 10, and nobody when nobody is watching.
 
-Measured on 30 December 2026, about 08:40, with 430 to 450 Lisbon vehicles running, in a cloud container that also ran the simulated pages.
-Repeat it with `node scripts/load.js 2000`. One short run of each, so treat the figures as a guide.
+Measured again on 30 December 2026, from about 10:15, with about 420 Lisbon and 200 Porto vehicles running. The version before the metros, ferries, trip planning,
+on-time marks and historic trams ran beside the version with them, in one cloud container that also ran the simulated pages.
+Repeat it with `node scripts/load.js 2000`, and add `45 http://localhost:8080 /api/porto` for Porto. These are averages, with the lowest and highest run in brackets:
 
-| Open pages | Processor, before | Processor, now | Slowest 1% of live answers, before | Now |
+| 2,000 open pages | Lisbon, before | Lisbon, now | Porto, before | Porto, now |
 |---|---|---|---|---|
-| 300 | 6.4% of one core | 3.3% | 4.4 ms | 2.3 ms |
-| 2,000 | 34% of one core | 11% | 3.9 s | 7 ms |
+| Processor, of one core | 11% (8 to 15) | 12% (11 to 13) | 7% (7 to 7) | 8% (8 to 9) |
+| Slowest 1% of live answers | 2.3 ms (1.9 to 2.6) | 2.2 ms (1.7 to 2.7) | 1.9 ms (1.5 to 2.3) | 2.8 ms (1.7 to 3.5) |
+| Data for a page left open, a minute | 38 KB (33 to 42) | 41 KB (33 to 49) | 8 KB (5 to 11) | 9 KB (7 to 11) |
 
-Memory is about 200 MB with both cities. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
+There were four runs for Lisbon and three for Porto. The answer times for Lisbon come from the last two: in the first two the test script itself was too slow, which is now repaired.
+Differences this small are within what changes from run to run, because Carris sends its positions in bursts.
+
+Memory is about 270 MB with both cities, metros, ferries and trams. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
+The timetable for planning trips holds them up for just under 0.1 s, once every ten minutes and only when somebody plans a trip.
 
 **Your upload speed is the limit, not the computer.** Without Cloudflare's cache:
 
-- An open Lisbon page needs about 48 KB a minute, and a Porto page about 10 KB. Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare.
-- A first visit to Lisbon needs about 670 KB, of which 460 KB is the program. Each 10 Mbit/s carries roughly 110 first visits a minute.
+- Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare, counting on the busiest run.
+- A first visit to Lisbon needs about 730 KB, of which about 490 KB is the program. It was 680 KB before the new features. Each 10 Mbit/s carries roughly 100 first visits a minute. Porto needs about 660 KB.
+- The first search for a place adds up to 350 KB, and planning a trip up to 60 KB.
+
+## On a phone
+
+Measured the same day in a cloud browser at 375 px. **It has no real graphics chip, so it is not an iPhone.** It can compare two versions, but not say how smooth a phone is.
+
+Time until the first live vehicles are on the map, on a first visit, with the processor slowed four times and a 10 Mbit/s connection with 80 ms of delay. Four visits each:
+
+| | Before the new features | With them | Now |
+|---|---|---|---|
+| Lisbon | 3.3 s | 4.4 s | 3.5 s |
+| Porto | 3.0 s | 4.1 s | 3.4 s |
+
+The new features had made it about a second slower. Now the page names all its code at the start, so the browser need not find it file by file, and live vehicles load before the metros, ferries and trams.
+
+With the browser protections and visitor limit of PR 18, merged in the meantime, it was 3.8 s in Lisbon and 3.7 s in Porto (two visits each). The server test for Lisbon stayed at 13% of one core, with 2.1 ms for the slowest 1% of live answers.
+
+Smoothness is about the same. While the map moves, both versions managed 4 to 8 frames a second here, because the processor has to do the work of the graphics chip.
+Working out where to draw everything takes up to 0.8 ms per picture, against 0.3 ms before, of the 45 ms there is for each.
 
 ## Letting Cloudflare answer for us
 

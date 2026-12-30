@@ -29,7 +29,7 @@ Without Docker, leave out `docker exec ola-bus`.
 While a notice is on:
 
 - The map says so in Portuguese or English, with its end. So do the cards of the lines and stops, the saved stops and "Go here".
-- Vehicles drawn by timetable disappear. **Buses and Lisbon's trams stay**, because each one sends GPS and is really there.
+- Vehicles drawn by timetable disappear. **Buses and Lisbon's trams stay**, because each one sends GPS and is really there. So do trains of the Lisbon metro placed by its waiting times, because the metro is announcing them.
 - Planned times are left out at stops and in "Go here". Estimates from GPS stay.
 - A trip that would run into the notice is left out too.
 
@@ -61,7 +61,9 @@ The notices are in `notices.json` in the data folder. No address of the site can
 
 Never put the key in the repository or in a chat. The server sends it only to the metro, and neither to a page nor to the log.
 
-The server then asks once a minute, for everybody, and only while somebody has the map open:
+With the key, trains are also placed by the metro's waiting times, see [metro-findings.md](metro-findings.md#lisbons-trains).
+
+The server then asks for the state of the lines once a minute, for everybody, and only while somebody has the map open:
 
 - **A line is not normal:** the page shows the metro's own words, in Portuguese.
 - **Its trains disappear** only if, in two looks in a row, no platform of that line expects a train either. Planned times of the next hour are then left out, and return when the line does.

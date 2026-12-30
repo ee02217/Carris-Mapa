@@ -124,11 +124,23 @@ export class Trips {
       return;
     }
     const { way } = this;
-    // The vehicle to wait for next: of the first ride that has not left yet. Metro and ferries send no positions.
-    const k = way.legs.findIndex((l) => l.board > this.app.now() - 300 && !timetabled(l.line));
+    // The vehicle to wait for next: of the first ride that has not left yet. Ferries send no positions, and only one metro announces its trains.
+    const known = (l) => !timetabled(l.line) || Boolean(this.app.netOf(l.line)?.liveLines.has(l.line));
+    const k = way.legs.findIndex((l) => l.board > this.app.now() - (timetabled(l.line) ? 60 : 300) && known(l));
     const leg = way.legs[k];
     if (!leg) { trip.live = null; return; }
+    const net = this.app.netOf(leg.line);
     try {
+      if (net) {
+        const { coming } = await net.api.stop(bare(leg.stops[0].id));
+        if (this.trip !== trip || this.way !== way) return;
+        // Trains have no timetabled number, so take the first one from about the planned time that goes far enough.
+        const from = Math.max(this.app.now(), leg.board - 120, k ? way.legs[k - 1].alight : 0);
+        const found = coming.find((c) => net.keyOf(c.line) === leg.line && c.eta >= from && c.then.includes(bare(leg.stops.at(-1).id)));
+        trip.live = found ? { ...found, id: found.id && net.keyOf(found.id), leg, metro: true } : null;
+        this.app.changed();
+        return;
+      }
       const { coming } = await this.app.api.stop(leg.stops[0].id);
       if (this.trip !== trip || this.way !== way) return;
       const same = coming.filter((c) => c.line === leg.line && c.eta != null && !c.ends && (k === 0 || c.eta >= way.legs[k - 1].alight));
@@ -324,10 +336,11 @@ export class Trips {
       const tight = live && live.trip === leg.trip && k === 0 && live.eta < now() + w.seconds && now() < leg.board;
       const more = el('span', {},
         leg.later.length ? el('small', { textContent: s.nextOnes(leg.later.map(clock).join(', ')) }) : null,
-        live && el('button', { type: 'button', class: 'live', onclick: () => this.app.openVehicle(live.id, 'follow') },
-          s.liveAt(live.line, Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })),
+        live?.metro ? el('button', { type: 'button', class: 'live', disabled: !live.id, onclick: () => this.app.openVehicle(live.id, 'follow') }, s.metroTrain(clock(live.eta), Math.round(wait))) : null,
+        live && !live.metro ? el('button', { type: 'button', class: 'live', onclick: () => this.app.openVehicle(live.id, 'follow') },
+          s.liveAt(live.line, Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })) : null,
         tight ? el('small', { textContent: s.tight }) : null,
-        live && this.app.fits() && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
+        live && !live.metro && this.app.fits() && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
       steps.push(step(this.#badge(leg.line), s.towards((ferry ? leg.stops[leg.stops.length - 1].name : leg.dest) ?? ''), s.boardAt(nameAt(leg.stops[0]), leg.j - leg.i), clock(leg.board), more));
       steps.push(step(el('span', { class: 'pin' }), s.getOff(leg.stops[leg.stops.length - 1].name), null, clock(leg.alight)));
     });

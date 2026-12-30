@@ -7,11 +7,13 @@ const CITIES = {
     metro: [['Metropolitano de Lisboa GTFS', 'https://www.metrolisboa.pt/dados-abertos/', 'CC BY-SA 4.0'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/tld-716', null]],
     pt: {
       what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro e os barcos do Tejo.',
+      metro: 'O metro não divulga a posição dos comboios. Estimamo-la a partir dos tempos de espera que anuncia em cada estação. Quando faltam, os comboios aparecem onde o horário os põe, e a página diz qual dos dois está a usar.',
       data: 'horários, percursos e posições GPS',
       official: 'Este projeto não é um produto oficial da Carris, do Metropolitano de Lisboa nem da Transtejo Soflusa.',
     },
     en: {
       what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro and the Tagus ferries.',
+      metro: 'The metro does not publish the positions of its trains. We estimate them from the waiting times it announces at each station. When these are missing, trains are shown where the timetable puts them, and the page says which of the two it is using.',
       data: 'timetables, routes and GPS positions',
       official: 'This is not an official Carris, Metropolitano de Lisboa or Transtejo Soflusa product.',
     },
@@ -25,11 +27,13 @@ const CITIES = {
     ],
     pt: {
       what: 'Mostra os autocarros da STCP a circular num mapa 3D do Porto, o metro e os elétricos históricos.',
+      metro: 'O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.',
       data: 'dados abertos do Porto, licença CC0',
       official: 'Este projeto não é um produto oficial da STCP nem da Metro do Porto.',
     },
     en: {
       what: 'It shows STCP buses moving on a 3D map of Porto, the metro and the historic trams.',
+      metro: 'The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.',
       data: 'Porto open data, CC0 licence',
       official: 'This is not an official STCP or Metro do Porto product.',
     },
@@ -42,7 +46,7 @@ const TEXT = {
     why: 'Porquê este projeto', reason: 'Sobretudo porque é um projeto divertido. E, com sorte, ajuda Portugal a avançar na qualidade da digitalização.', uses: 'O que usa', inspiration: 'Inspiração', source: 'o código desse projeto', honest: 'O que está a ver', code: 'Código',
     tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro e dos elétricos', metro: 'horários do metro', ferry: 'horários dos barcos', ferryCopy: 'cópia do horário dos barcos, usada se o site da Transtejo Soflusa não responder', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
-    estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. Quando a viagem está no horário publicado, a página diz se o veículo vai a horas (até 1 minuto adiantado ou 5 atrasado), e no mapa +8 quer dizer 8 minutos de atraso. O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.', tram: 'horários e paragens dos elétricos, copiados à mão a 30/12/2026', trams: 'Os elétricos 1, 18 e 22 também aparecem pelo horário, copiado do site da STCP, porque não estão nos dados abertos.', ferries: 'Os barcos também aparecem pelo horário: não encontrámos dados públicos com a posição deles.',
+    estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. Quando a viagem está no horário publicado, a página diz se o veículo vai a horas (até 1 minuto adiantado ou 5 atrasado), e no mapa +8 quer dizer 8 minutos de atraso.', tram: 'horários e paragens dos elétricos, copiados à mão a 30/12/2026', trams: 'Os elétricos 1, 18 e 22 também aparecem pelo horário, copiado do site da STCP, porque não estão nos dados abertos.', ferries: 'Os barcos também aparecem pelo horário: não encontrámos dados públicos com a posição deles.',
     visits: 'Visitas', counted: (day) => `${day ? `Total desde ${day}. ` : ''}"A ver agora" são os mapas abertos no ecrã nos últimos dois minutos, em Lisboa e no Porto. Uma visita é abrir o site num separador: recarregar a página não conta outra vez. Não usa cookies e não sabemos quem é: cada página inventa um número ao acaso, que o servidor esquece em cerca de dois minutos.`,
     kept: 'O que fica guardado', keeps: 'As paragens guardadas e as suas escolhas do mapa ficam só neste navegador, sem conta. Para mostrar as partidas, a página pergunta ao nosso servidor por essas paragens, sem dizer que são as suas, e o servidor não guarda essas perguntas. Se limpar os dados do navegador, a lista perde-se.',
     licence: 'Feito por Sérgio Sá. Código aberto, com licença MIT.',
@@ -52,7 +56,7 @@ const TEXT = {
     why: 'Why this project', reason: 'Mostly because it is a fun project. And hopefully it helps Portugal move ahead in the quality of its digitalisation.', uses: 'What it uses', inspiration: 'Inspiration', source: 'the code of that project', honest: 'What you are seeing', code: 'Code',
     tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places, metro and tram tracks', metro: 'metro timetables', ferry: 'ferry timetables', ferryCopy: 'copy of the ferry timetable, used if the Transtejo Soflusa site does not answer', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
-    estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. When the trip is in the published timetable, the page says whether the vehicle is on time (up to 1 minute early or 5 late), and +8 on the map means 8 minutes late. The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.', tram: 'tram times and stops, copied by hand on 30/12/2026', trams: 'Trams 1, 18 and 22 are shown by timetable too, copied from the STCP website, because they are not in its open data.', ferries: 'The ferries are shown by timetable too: we found no public data on their positions.',
+    estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. When the trip is in the published timetable, the page says whether the vehicle is on time (up to 1 minute early or 5 late), and +8 on the map means 8 minutes late.', tram: 'tram times and stops, copied by hand on 30/12/2026', trams: 'Trams 1, 18 and 22 are shown by timetable too, copied from the STCP website, because they are not in its open data.', ferries: 'The ferries are shown by timetable too: we found no public data on their positions.',
     visits: 'Visits', counted: (day) => `${day ? `Total since ${day}. ` : ''}"Here now" means maps open on a screen in the last two minutes, in Lisbon and Porto. A visit is opening the site in a tab: reloading the page does not count again. There are no cookies and we do not know who you are: each page makes up a random number, which the server forgets in about two minutes.`,
     kept: 'What is stored', keeps: 'Your saved stops and map choices stay in this browser only, with no account. To show departures, the page asks our server about those stops, without saying they are yours, and the server does not store these questions. If you clear the data of the browser, the list is lost.',
     licence: 'Made by Sérgio Sá. Open source, under the MIT licence.',
@@ -68,7 +72,7 @@ export function about(lang, city = 'lisbon', visits = null) {
     title: `${s.title} Olá Bus`,
     sections: [
       { title: s.why, text: s.reason },
-      { title: s.honest, text: `${own[lang].what} ${s.estimated}${own.ferry ? ` ${s.ferries}` : ''}${own.tram ? ` ${s.trams}` : ''}` },
+      { title: s.honest, text: `${own[lang].what} ${s.estimated} ${own[lang].metro}${own.ferry ? ` ${s.ferries}` : ''}${own.tram ? ` ${s.trams}` : ''}` },
       { id: 'about-visits', title: s.visits, text: s.counted(visits?.since?.split('-').reverse().join('/')) },
       { title: s.kept, text: s.keeps },
       { title: s.uses, links: [

@@ -14,6 +14,10 @@ const TEXT = {
     all: 'Todos', tram: 'Elétricos', bus: 'Autocarros', metro: 'Metro', ferry: 'Barcos',
     metroLine: (name) => `Linha ${name}`, byTimetable: (kinds) => `${kinds.map((k) => ({ metro: 'metro', ferry: 'barcos', tram: 'elétricos' }[k])).join(' e ')} pelo horário`,
     metroStatus: (n) => (n === 1 ? '1 comboio pelo horário, não em direto' : `${n} comboios pelo horário, não em direto`),
+    metroStatusLive: (n, planned) => `${n === 1 ? '1 comboio, posição estimada' : `${n} comboios, posições estimadas`} pelos tempos de espera${planned ? `, e ${planned} pelo horário` : ''}`, metroEstimated: 'metro estimado',
+    metroNoteLive: (age) => `Posição estimada a partir dos tempos de espera que o metro anuncia, recebidos há ${age}. Não é GPS: entre estações é aproximada.`,
+    metroNextLive: 'Próximas estações, estimativa', nowAt: (name) => `Em ${name}`, metroCountLive: (n) => (n === 1 ? '1 comboio a circular' : `${n} comboios a circular`),
+    metroComing: (age) => `Tempos de espera anunciados pelo metro há ${age}.`, metroTrain: (h, m) => (m < 1 ? `Comboio a chegar (${h}), segundo o metro` : `Comboio daqui a ~${m} min (${h}), segundo o metro`),
     metroNone: 'Não há comboios no horário a esta hora.', metroLoading: 'A carregar o horário do metro…', metroDown: 'Horário do metro indisponível.',
     metroEnded: 'O horário publicado do metro terminou. Ainda não há um novo.',
     metroNote: 'Posição segundo o horário, não em direto. O metro não divulga onde estão os comboios.',
@@ -102,6 +106,10 @@ const TEXT = {
     all: 'All', tram: 'Trams', bus: 'Buses', metro: 'Metro', ferry: 'Ferries',
     metroLine: (name) => ({ Azul: 'Blue line', Amarela: 'Yellow line', Verde: 'Green line', Vermelha: 'Red line' }[name] ?? `Line ${name}`), byTimetable: (kinds) => `${kinds.map((k) => ({ metro: 'metro', ferry: 'ferries', tram: 'trams' }[k])).join(' and ')} by timetable`,
     metroStatus: (n) => (n === 1 ? '1 train by timetable, not live' : `${n} trains by timetable, not live`),
+    metroStatusLive: (n, planned) => `${n === 1 ? '1 train, estimated' : `${n} trains, estimated`} from waiting times${planned ? `, and ${planned} by timetable` : ''}`, metroEstimated: 'metro estimated',
+    metroNoteLive: (age) => `Position estimated from the waiting times the metro announces, received ${age} ago. It is not GPS: between stations it is approximate.`,
+    metroNextLive: 'Next stations, estimated', nowAt: (name) => `At ${name}`, metroCountLive: (n) => (n === 1 ? '1 train running' : `${n} trains running`),
+    metroComing: (age) => `Waiting times announced by the metro ${age} ago.`, metroTrain: (h, m) => (m < 1 ? `Train arriving (${h}), says the metro` : `Train in ~${m} min (${h}), says the metro`),
     metroNone: 'No trains in the timetable at this hour.', metroLoading: 'Loading the metro timetable…', metroDown: 'Metro timetable unavailable.',
     metroEnded: 'The published metro timetable has ended. There is no new one yet.',
     metroNote: 'Position by the timetable, not live. The metro does not publish where its trains are.',
@@ -178,6 +186,11 @@ const TEXT = {
     ago: (s) => `GPS ${s} ago`, failed: 'Could not load. Trying again.', stop: 'Stop',
   },
 };
+// Only Lisbon's metro announces waiting times.
+if (city.operator === 'Carris') {
+  TEXT.pt.savedNote = TEXT.pt.savedNote.replace('a partir do GPS', 'a partir do GPS ou, no metro, dos tempos de espera');
+  TEXT.en.savedNote = TEXT.en.savedNote.replace('from GPS', 'from GPS or, for the metro, from its waiting times');
+}
 // Written for Carris. In Porto the same sentences are about STCP, where a line is a "linha".
 if (city.operator !== 'Carris') {
   for (const words of Object.values(TEXT)) {

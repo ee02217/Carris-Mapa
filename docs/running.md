@@ -13,7 +13,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetables, the total of visits and the notices are kept |
-| `METRO_LISBOA_KEY`, `METRO_LISBOA_SECRET` | none | The key of the Lisbon metro's own service, see [notices.md](notices.md#the-lisbon-metros-own-service) |
+| `METRO_LISBOA_KEY`, `METRO_LISBOA_SECRET` | none | The key of the Lisbon metro's own service: its waiting times place the trains, and its messages show. Without it the metro goes by timetable. See [notices.md](notices.md#the-lisbon-metros-own-service) |
 
 ## Run it all the time at home
 

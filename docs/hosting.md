@@ -22,9 +22,48 @@ A single process is also easier to follow, debug and change.
 
 ## How much one server carries
 
-Measured on 29 December 2026 in a cloud container, late in the evening with about 95 vehicles running:
-300 simulated open pages plus 5 new visitors a second used about 10% of one processor core and 260 MB of memory.
-The slowest answer took 53 ms. In the morning rush, with 400 vehicles, the same test had a slowest answer of 47 ms. At home, your upload speed will be the limit long before the computer is.
+However many people watch, the server asks Carris once every 5 seconds and STCP once every 10, and nobody when nobody is watching.
+
+Measured on 30 December 2026, about 08:40, with 430 to 450 Lisbon vehicles running, in a cloud container that also ran the simulated pages.
+Repeat it with `node scripts/load.js 2000`. One short run of each, so treat the figures as a guide.
+
+| Open pages | Processor, before | Processor, now | Slowest 1% of live answers, before | Now |
+|---|---|---|---|---|
+| 300 | 6.4% of one core | 3.3% | 4.4 ms | 2.3 ms |
+| 2,000 | 34% of one core | 11% | 3.9 s | 7 ms |
+
+Memory is about 200 MB with both cities. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
+
+**Your upload speed is the limit, not the computer.** Without Cloudflare's cache:
+
+- An open Lisbon page needs about 48 KB a minute, and a Porto page about 10 KB. Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare.
+- A first visit to Lisbon needs about 670 KB, of which 460 KB is the program. Each 10 Mbit/s carries roughly 110 first visits a minute.
+
+## Letting Cloudflare answer for us
+
+Live answers are the same for everybody, so Cloudflare can hold each for 2 seconds. In a simulation of such a cache,
+2,000 open pages caused 42 requests to our server in half a minute instead of over 10,000, and 0.3 MB of upload in all.
+This is a simulation, not yet a test with Cloudflare itself.
+
+It needs one Cache Rule, because Cloudflare does not keep JSON or `.mjs` files by default. In the Cloudflare dashboard, open the domain, then Caching, Cache Rules, Create rule:
+
+| Setting | Value |
+|---|---|
+| When | Hostname equals your address |
+| Cache eligibility | Eligible for cache |
+| Edge TTL | Use cache-control header if present, bypass cache if not |
+| Browser TTL | Respect origin |
+
+The server says in each answer how long it may be kept: code for good (its address changes with every update), timetable data a day, a stop 5 seconds, live data 2 seconds, and the page itself not at all.
+
+Then check that live data is not held for too long. Cloudflare does not document whether its free plan honours times this short:
+
+```sh
+curl -sD - "https://YOUR-ADDRESS/api/live?after=" | head -c 700; sleep 10; curl -sD - "https://YOUR-ADDRESS/api/live?after=" | head -c 700
+```
+
+`cf-cache-status` should say something other than `DYNAMIC`, and the number after `"now":` must be about 10 higher the second time.
+If it is not, add `and not URI Path contains "/live" and not URI Path contains "/stop/"` to the rule. The rest is still kept, and only live answers come from home.
 
 ## When to choose Cloudflare instead
 
@@ -43,4 +82,6 @@ Low. Decoding, shape snapping and playback in `core/` use no Node-only features,
 Sources: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/index.md),
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing),
 [Hetzner prices](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/),
+[Cloudflare default caching](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/),
+[Cache Rules settings](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/),
 [Mobility Database, Carris](https://mobilitydatabase.org/feeds/mdb-2929).

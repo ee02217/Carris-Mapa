@@ -1,6 +1,7 @@
 // The whole backend: static files, route shapes on demand, and live positions.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -47,6 +48,18 @@ const MOUNTS = [
   ['/core/', join(ROOT, 'core')],
   ['/', join(ROOT, 'web')],
 ];
+// The page loads its code from /a/<build>/, where <build> changes with the code itself.
+// So browsers and Cloudflare may keep it for good, and an update still arrives at once.
+async function fingerprint() {
+  const hash = createHash('sha256').update(await readFile(join(ROOT, 'node_modules/maplibre-gl/package.json')));
+  for (const dir of ['core', 'web']) {
+    for (const name of (await readdir(join(ROOT, dir))).sort()) hash.update(name).update(await readFile(join(ROOT, dir, name)));
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+const BUILD = await fingerprint();
+const versioned = (html) => html.replace(/(href|src)="\/(vendor\/[^"]+|[\w-]+\.(?:js|css))"/g,
+  (_, attribute, file) => `${attribute}="/a/${BUILD}/${file.startsWith('vendor/') ? '' : 'web/'}${file}"`);
 
 // Files change only when the app is updated, so each is read and compressed once per change.
 const files = new Map();
@@ -61,6 +74,7 @@ async function load(file, porto = false) {
   if (known?.mtimeMs !== mtimeMs) {
     let body = await readFile(file);
     if (porto) body = Buffer.from(forPorto(body.toString()));
+    if (extname(file) === '.html') body = Buffer.from(versioned(body.toString()));
     files.set(key, (known = { mtimeMs, body, zipped: await promisify(gzip)(body, { level: 9 }) }));
   }
   return known;
@@ -82,13 +96,33 @@ function send(req, res, status, type, body, cache, zipped = null) {
 const json = (req, res, status, value, cache = 'no-store') => send(req, res, status, 'application/json', JSON.stringify(value), cache);
 
 const FOREVER = 'public, max-age=86400'; // the address holds the timetable version
+const IMMUTABLE = 'public, max-age=31536000, immutable'; // the address holds the version of the code
 const network = new WeakMap(); // timetable -> stops and lines, worked out once
 
-async function answer(req, res, url, { store, state, poller }, [what, version, id]) {
+// Live answers are the same for everybody who asks the same thing, so each is made and
+// compressed once and then shared. Cloudflare may share them too, for as long as the
+// cache header says. See docs/hosting.md.
+const LIVE = { keep: 1000, cache: 'public, max-age=2' };
+const STOP = { keep: 5000, cache: 'public, max-age=5' };
+const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
+const shared = new Map(); // what was asked -> { until, body, zipped }
+function share(req, res, key, { keep, cache }, make) {
+  const now = Date.now();
+  let known = shared.get(key);
+  if (!known || known.until <= now) {
+    if (shared.size >= 500) for (const [k, v] of shared) if (v.until <= now) shared.delete(k);
+    if (shared.size >= 500) shared.clear(); // somebody asks for nonsense: do not grow
+    shared.set(key, (known = { until: now + keep, ...pack(make()) }));
+  }
+  return send(req, res, 200, 'application/json', known.body, cache, known.zipped);
+}
+
+async function answer(req, res, url, { store, state, poller }, [what, version, id], place) {
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
       live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size,
+      process: { cpu: process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6, memory: Math.round(process.memoryUsage().rss / 2 ** 20) }, // seconds, MB
     });
   }
   if (what === 'live') {
@@ -100,10 +134,10 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
     // After a new timetable, positions placed on the old one are no use.
     const version = store.current?.version ?? null;
     const usable = version === state.version;
-    return json(req, res, 200, {
-      now: Date.now() / 1000, feed: poller.status,
+    return share(req, res, `${place} live ${state.epoch} ${after}`, LIVE, () => ({
+      now: Date.now() / 1000, feed: poller.status, every: poller.every, // milliseconds between looks at the feed
       version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
-    });
+    }));
   }
   const tt = store.current;
   if (!tt || tt.version !== version) return json(req, res, 404, { error: 'unknown timetable version' });
@@ -111,12 +145,13 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
     if (!network.has(tt)) {
       const names = [...tt.lines.keys()];
       const index = new Map(names.map((n, i) => [n, i]));
-      network.set(tt, {
+      network.set(tt, pack({
         lines: names.map((n) => [n, tt.lines.get(n).name]),
         stops: [...tt.stops.values()].map((s) => [s.id, s.name, +s.lat.toFixed(6), +s.lon.toFixed(6), [...s.lines.keys()].map((l) => index.get(l))]),
-      });
+      }));
     }
-    return json(req, res, 200, network.get(tt), FOREVER);
+    const { body, zipped } = network.get(tt);
+    return send(req, res, 200, 'application/json', body, FOREVER, zipped);
   }
   if (what === 'shapes') {
     const ids = (url.searchParams.get('ids') ?? '').split(',').slice(0, 100);
@@ -130,12 +165,14 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
   }
   if (what === 'stop' && tt.stops.has(id)) {
     await poller.watch();
-    const now = Date.now() / 1000;
-    const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
-    const order = new Intl.Collator('pt', { numeric: true }).compare;
-    return json(req, res, 200, {
-      now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
-      lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
+    return share(req, res, `${place} stop ${version} ${id}`, STOP, () => {
+      const now = Date.now() / 1000;
+      const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
+      const order = new Intl.Collator('pt', { numeric: true }).compare;
+      return {
+        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
+        lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
+      };
     });
   }
   return json(req, res, 404, { error: 'not found' });
@@ -144,23 +181,25 @@ async function answer(req, res, url, { store, state, poller }, [what, version, i
 async function handle(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(req, res, 405, { error: 'method not allowed' });
   const url = new URL(req.url, 'http://x');
-  const path = decodeURIComponent(url.pathname);
+  let path = decodeURIComponent(url.pathname);
 
   const api = /^\/api\/(porto\/)?(demo\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
-    return answer(req, res, url, api[2] ? city.demo : city.live, api[3].split('/'));
+    return answer(req, res, url, api[2] ? city.demo : city.live, api[3].split('/'), `${api[1] ?? ''}${api[2] ?? ''}`);
   }
   if (path === '/porto/') { res.writeHead(301, { location: `/porto${url.search}` }); return res.end(); }
 
+  const code = /^\/a\/(\w+)\/(?:web(?=\/))?(\/?.+)$/.exec(path);
+  if (code) path = code[2].startsWith('/') ? code[2] : `/${code[2]}`;
   const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p));
   const file = normalize(join(dir, path === '/' ? 'index.html' : path === '/porto' ? 'index.html' : path.slice(prefix.length)));
   if (!file.startsWith(dir + sep)) return json(req, res, 404, { error: 'not found' });
   const found = await load(file, path === '/porto').catch(() => null);
   if (!found) return json(req, res, 404, { error: 'not found' });
   return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', found.body,
-    prefix.startsWith('/vendor') ? FOREVER : 'no-cache', found.zipped);
+    code?.[1] === BUILD ? IMMUTABLE : prefix.startsWith('/vendor') ? FOREVER : 'no-cache', found.zipped);
 }
 
 const server = createServer((req, res) => {
@@ -171,6 +210,10 @@ const server = createServer((req, res) => {
     else res.destroy();
   });
 }).listen(PORT, () => console.info(`Open http://localhost:${PORT} (demo: http://localhost:${PORT}/?demo=1)`));
+
+// Longer than Cloudflare Tunnel keeps an idle connection (90 s), so it never sends a request
+// down one that we are just closing. Pages ask every few seconds, so this also saves reconnecting.
+server.keepAliveTimeout = 120_000;
 
 // One after the other: reading a timetable is the heaviest thing the server does.
 async function refresh() {

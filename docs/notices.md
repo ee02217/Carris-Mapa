@@ -1,9 +1,10 @@
 # Strikes and disruptions
 
-The metros, CP's trains, the ferries and Porto's trams are shown by timetable, and a timetable knows nothing of a strike. Two things correct it:
+The metros, CP's trains, the ferries and Porto's trams are shown by timetable, and a timetable knows nothing of a strike. Two things correct it, and a third, for buses, only informs:
 
 1. **A notice switched on by hand**, for any operator.
 2. **The Lisbon metro's own service**, which says by itself when a line has trouble. It needs a free key.
+3. **The alerts of Carris Metropolitana**, shown on the lines, buses and stops they are about.
 
 ## Switch a notice on and off
 
@@ -72,3 +73,22 @@ The server then asks for the state of the lines once a minute, for everybody, an
 **What is assumed:** on 30 December 2026 all lines were normal, so how the service describes a stopped line has not been seen yet. We take anything other than "Ok" and "normal" as trouble,
 and `--` in place of a waiting time as no train, as at three unused platforms that day. If a stopped line keeps old numbers instead, its trains stay on the map beside the metro's message: then switch on a notice by hand.
 When a line has trouble, `check-metro.js` also prints the answer as it came. Keep it: it settles this.
+
+## Carris Metropolitana's alerts
+
+The operator publishes its detours, delays and timetable changes. No key or setting is needed. They show only while **+ Metropolitana** is switched on:
+
+| Where | Which alerts |
+|---|---|
+| Card of a line | In force, or beginning within 7 days |
+| Card of a stop | Of its lines, in force or beginning within 24 hours. Those that name the stop come first |
+| Card of a bus | Of its line, in force or beginning within 3 hours |
+| "Go here", after choosing a way | In force while that ride is planned |
+
+- **Short first:** the title without its list of lines, and when it applies. Tap it for the full text, in which the number of the open line is in bold.
+- **Not begun yet:** grey, with a dashed edge, and it says from when.
+- **They only inform.** No vehicle or time is taken away, because which trips are cut is written only in the text. If a line really stops, add a notice by hand.
+- **The words are the operator's**, in Portuguese. In English only the kind of alert and its dates are translated.
+- The server asks once every 5 minutes for everybody, and only while somebody has these buses on. If the operator does not answer, the last alerts stay for an hour, and then the cards say that they are not available.
+
+To check it: `/api/cm/health` gives the number of `alerts`, and `alertsError`, which is null when all is well.

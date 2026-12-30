@@ -295,6 +295,7 @@ export class Trips {
     return [
       this.net.expired ? notice(s.expired) : misfit && notice(s.misfit),
       ...this.#told(ways).map((n) => this.app.noticeBox(n, this.way ? '' : s.leftOut)),
+      this.way && this.app.alertsOnWay(this.way),
       ...this.net.left.map(([kind, why]) => this.app.muted(s[kind + (why === 'expired' ? 'Expired' : 'Missing')])),
     ];
   }

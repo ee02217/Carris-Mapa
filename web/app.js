@@ -5,6 +5,7 @@ import { EstimatedTrack } from '../core/estimate.js';
 import { AGEING, VehicleTrack } from '../core/playback.js';
 import { isDark, isNight, nextTurn } from '../core/sun.js';
 import { about } from './about.js';
+import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
@@ -370,6 +371,23 @@ function showNotices() {
   if ($('notices').textContent !== words.join('')) $('notices').replaceChildren(...words.map((textContent) => el('p', { textContent })));
 }
 
+// --- The operator's own alerts, of Carris Metropolitana only ---
+
+const alertList = new AlertList({ el, t, now, lang: htmlLang, changed: () => showPanel() });
+/** Those about these lines, as a part of a card, or null. */
+function alertsBox(keys, within, { stop = null, ...how } = {}) {
+  const lines = keys.filter(suburban).map(bare);
+  if (!lines.length || !suburb?.on) return null;
+  return alertList.section(alertsOf(suburb.alerts, lines, now(), within, stop && bare(stop)), { lines, known: suburb.alertsKnown, ...how });
+}
+/** Those about the rides of a trip, each at the time it is planned. */
+function alertsOnWay(way) {
+  const legs = way.legs.filter((l) => suburban(l.line));
+  if (!legs.length || !suburb?.on) return null;
+  const found = legs.flatMap((l) => alertsOf(suburb.alerts, [bare(l.line)], now(), l.alight - l.board, null, l.board));
+  return alertList.section([...new Set(found)], { lines: legs.map((l) => bare(l.line)), name: true, known: suburb.alertsKnown });
+}
+
 // --- On time or late ---
 
 // The usual transport standard: on time is from 1 minute early to 5 minutes late.
@@ -578,6 +596,7 @@ function open(next) {
   stopInfo = null;
   if (next?.id !== nextInfo?.id) nextInfo = null;
   allNext = false;
+  alertList.reset();
   map.setGlobalStateProperty('stop', next?.type === 'stop' ? next.id : '');
   drawPaths();
   showPanel();
@@ -676,7 +695,7 @@ function openPlace(place, fly = true) {
 const places = new Places(city.places);
 const trips = new Trips({
   map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
-  fits: (key) => fitsOf(key), notices: () => notices, noticeBox, picked: () => picked, nets, netOf, netBadge, sourceOf, colourOf, suburb, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
+  fits: (key) => fitsOf(key), notices: () => notices, noticeBox, alertsOnWay, picked: () => picked, nets, netOf, netBadge, sourceOf, colourOf, suburb, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
@@ -971,6 +990,7 @@ function vehiclePanel(id) {
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
     late && el('p', {}, latePill(late), el('span', { class: 'muted', textContent: ` ${demo ? s.lateDemo : s.lateNote}` })),
     el('div', { class: 'actions' }, button('follow'), button('ride')),
+    alertsBox([p.info.line], BUS, { show: 1 }),
     ...nextStops(p, lost),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
     el('p', { textContent: (demo ? s.simAge : s.age)(duration(p.age)) }),
@@ -1001,6 +1021,7 @@ function linePanel(name) {
     heading(badge(name), el('h1', { textContent: nameOf(name) })),
     el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? (announced(name) ? s.metroCountLive : words(name, 'Count'))(own.length) : netWords(netOf(name), name) }),
     ...noticesOf(name).map((n) => noticeBox(n)),
+    alertsBox([name], LINE),
     timetabled(name) && own.length > 0 && muted(announced(name) ? s.metroNoteLive(waitsAge(netOf(name))) : words(name, 'Note')),
     rough(name),
     away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
@@ -1040,7 +1061,7 @@ function stopPanel(id) {
     saved.toggle(stop);
     showPanel();
   } });
-  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown))];
+  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown)), alertsBox(stop.lines, STOP, { stop: id, show: 1, name: true })];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;

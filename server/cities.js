@@ -91,6 +91,7 @@ export const CITIES = {
       days: 4, // of its timetable, which covers a year: from yesterday to the day after tomorrow
       timetable: (timeout) => get(`${METROPOLITANA}/v2/gtfs`, timeout).catch(() => get(METROPOLITANA_COPY, timeout)),
       live: async () => metropolitana(new Uint8Array(await (await get(METROPOLITANA_LIVE, 10_000, LARGEST_LIVE)).arrayBuffer())),
+      alerts: async () => (await get(`${METROPOLITANA}/v2/alerts`, 10_000, 5e6)).json(), // about 75 KB
     },
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
     ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },

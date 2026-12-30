@@ -34,11 +34,12 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
 - **Filter** by trams, buses, metro or ferries, or search for a line.
-- **Find the stops near you**, and save the ones you use with the star.
+- **Find the stops near you.**
+- **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
-- **Private:** your location and your searches never leave the browser.
+- **Private:** your location, your searches and your list of saved stops stay in the browser.
 
 ## What is live and what is not
 

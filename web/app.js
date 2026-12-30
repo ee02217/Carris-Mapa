@@ -10,6 +10,7 @@ import { applyLook } from './look.js';
 import { Metro, bare, inkOn, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Places } from './places.js';
+import { Saved } from './saved.js';
 import { Api } from './sources.js';
 import { Trips } from './trip.js';
 import { VehicleLayer } from './vehicle-layer.js';
@@ -53,7 +54,7 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'saved', id }
 let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let camera = null; // null, 'follow' or 'ride'
@@ -68,8 +69,6 @@ forget('theme'); // the choice of earlier versions, which never ended
 let dark = isDark(now() * 1000, city.centre, look);
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 live = stored('view') !== 'gps';
-let favourites = new Set();
-try { favourites = new Set(JSON.parse(stored(city.saved) ?? '[]')); } catch { /* damaged: start again */ }
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 if (!document.createElement('canvas').getContext('webgl2')) {
   for (const row of document.querySelectorAll('.row')) row.hidden = true;
@@ -220,6 +219,7 @@ async function update(data) {
     });
     if (line && !timetabled(line)) openLine(lines.has(line) ? line : null, false); // a new timetable while the page was open
     openFromAddress();
+    showSaved();
   }
   // If this fails the whole update is asked for again, so no vehicle is left without its path.
   await api.needShapes(data.vehicles.flatMap((v) => v.legs.map((l) => l.shape)));
@@ -269,6 +269,7 @@ function netChanged(net, fresh) {
     if (netOf(line) === net) openLine(lines.has(line) ? line : null, false);
     filterStops();
     openFromAddress();
+    showSaved();
   }
   addTrains();
   showStatus();
@@ -481,6 +482,7 @@ function open(next) {
   drawPaths();
   showPanel();
   if (next?.type === 'stop') loadStop();
+  refreshSaved();
   const url = new URL(location.href);
   url.searchParams.delete('stop');
   url.searchParams.delete('line');
@@ -576,6 +578,33 @@ const trips = new Trips({
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
+const saved = new Saved({
+  text: stored(city.saved), keep: (text) => store(city.saved, text), stops: () => stops, sourceOf, demo, el, t, now, nameOf, openStop,
+  loaded: (id) => Boolean(timetabled(id) ? netOf(id)?.api.version : road.stops.size), keyOf: (id, name) => netOf(id)?.keyOf(name) ?? name, clock: (time) => hhmm.format(time * 1000),
+  badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), changed: () => { showSavedButton(); if (picked?.type === 'saved') showPanel(); },
+});
+let greeted = params.has('stop') || params.has('line'); // a link to something else comes first
+/** Once the stops are known: opens the saved ones by itself, but only at the start and over nothing else. */
+function showSaved() {
+  saved.match();
+  showSavedButton();
+  if (!greeted && saved.stops.length) {
+    greeted = true;
+    if (!picked && !line && $('results').hidden) open({ type: 'saved' });
+  }
+  if (picked?.type === 'saved') { showPanel(); refreshSaved(); }
+}
+function showSavedButton() {
+  $('saved').hidden = !saved.any;
+  $('saved').textContent = `★ ${t().savedShort}`;
+  $('saved').title = t().saved;
+  $('saved').setAttribute('aria-label', t().saved);
+}
+function refreshSaved() { if (picked?.type === 'saved' && !document.hidden && !(folded && phone())) saved.refresh($('panel')); }
+$('saved').onclick = () => { $('results').hidden = true; open(picked?.type === 'saved' ? null : { type: 'saved' }); };
+$('panel').addEventListener('scroll', refreshSaved, { passive: true });
+document.addEventListener('visibilitychange', refreshSaved);
+setInterval(refreshSaved, 2000);
 function netBadge(key) {
   const colour = netOf(key).colours.get(key) ?? '#777777';
   const e = el('span', { class: 'badge', textContent: { ferry: t().boat, tram: label(key) }[timetabled(key)] ?? nameOf(key) });
@@ -622,7 +651,7 @@ function search() {
     .sort((a, b) => (plain(label(b[0])) === q) - (plain(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 5);
   places.load().then((fresh) => { if (fresh && !list.hidden && $('search').value) search(); });
   const foundPlaces = q.length < 2 ? [] : places.find(q, 6);
-  const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => plain(s.id) === q || plain(s.name).includes(q))
+  const foundStops = !q ? saved.stops : q.length < 3 ? [] : [...stops.values()].filter((s) => plain(s.id) === q || plain(s.name).includes(q))
     .sort((a, b) => Boolean(timetabled(b.id)) - Boolean(timetabled(a.id)) || compare(a.name, b.name)).slice(0, 10);
   const title = (textContent) => el('li', { class: 'title', textContent });
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
@@ -633,7 +662,7 @@ function search() {
     ...(foundPlaces.length ? [title(t().places)] : []),
     ...foundPlaces.map((p) => row(el('span', { class: 'spot' }), p.name, [t().kinds[p.kind], p.area].filter(Boolean).join(', '), () => (trips.choosing ? trips.startFrom(p) : openPlace(p)))),
     ...(foundPlaces.length && foundStops.length ? [title(t().stopsFound)] : []),
-    ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => (trips.choosing ? trips.startFrom(s) : openStop(s.id)))),
+    ...foundStops.map((s) => row(saved.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => (trips.choosing ? trips.startFrom(s) : openStop(s.id)))),
   );
   if (!list.children.length) list.append(el('li', { class: 'none', textContent: t().noResults }));
 }
@@ -716,7 +745,7 @@ function fold(on) {
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel() }[picked.type](picked.id);
+  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel(), saved: () => saved.panel() }[picked.type](picked.id);
   panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
   if (body && phone()) {
@@ -832,10 +861,9 @@ function stopPanel(id) {
   const s = t();
   const stop = stops.get(id);
   const chips = el('div', { class: 'chips' }, ...stop.lines.map((n) => badge(n, 'button', { type: 'button', onclick: () => openLine(n) })));
-  const kept = favourites.has(id);
+  const kept = saved.has(id);
   const star = el('button', { type: 'button', class: 'close star', textContent: kept ? '★' : '☆', ariaLabel: kept ? s.unkeep : s.keep, pressed: kept, onclick: () => {
-    if (kept) favourites.delete(id); else favourites.add(id);
-    store(city.saved, JSON.stringify([...favourites]));
+    saved.toggle(stop);
     showPanel();
   } });
   const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop))];
@@ -929,6 +957,7 @@ function showLang() {
   showGroups();
   showStatus();
   showVisits();
+  showSavedButton();
   showPanel();
 }
 $('theme').onclick = () => {

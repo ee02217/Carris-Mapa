@@ -140,7 +140,7 @@ const arches = (s, y0) => [0, 1].flatMap((n) => Array.from({ length: 8 }, (_, i)
   return face(s > 0 ? f.reverse() : f, WHITE);
 }).flat());
 const busSuburb = makeBus({
-  side: LEMON, skirt: LEMON, posts: BLACK, top: LEMON,
+  side: LEMON, skirt: LEMON, posts: BLACK, top: LEMON, skirtTop: 0.33,
   extra: [
     ...mirror((s) => at(s, 1.2, 1.275, -5.9, 1.2, 5.5, 1.5, BLACK)), ...mirror((s) => at(s, 1.2, 1.262, -5.9, 2.36, 5.5, 2.62, BLACK)),
     ...mirror((s) => [...arches(s, -4.9), ...arches(s, s > 0 ? 2 : 2.6)]),

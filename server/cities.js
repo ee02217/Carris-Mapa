@@ -45,7 +45,7 @@ export const CITIES = {
     ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
-    metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, timeout).catch(() => get(METRO_LISBOA_COPY, timeout)) },
+    metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
   },
   porto: {
     prefix: 'porto/',

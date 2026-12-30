@@ -1,0 +1,43 @@
+# What the two metros publish
+
+Checked on 30 December 2026.
+
+| Question | Metropolitano de Lisboa | Metro do Porto |
+|---|---|---|
+| Timetable (GTFS) | [Its own site](https://www.metrolisboa.pt/dados-abertos/), CC BY-SA 4.0, valid to 31 July 2027 | [Its own site](https://www.metrodoporto.pt/pages/337), no licence stated, **valid to 31 December 2026** |
+| Train positions | None | None found |
+| Live waiting times | Yes, through an API that needs a free account. Not used yet | None found |
+| Times | To the second, with arrival and departure | To the minute, one time per station |
+| Length of the trains | Not given | Not given |
+| Path between stations | Straight strokes | Straight strokes |
+
+## Consequences
+
+- **Trains are drawn by timetable and always labelled so.** They do not count as vehicles with GPS, and the switch between estimated and GPS positions does not apply to them.
+- **The Porto file on the city's open data portal is older** (it ended on 25 October), so we read the operator's site.
+- **When a timetable ends, trains disappear and the page says why.** The server looks for a new file every day. Nothing is made up in between.
+- `www.metrolisboa.pt` refused connections from the cloud machine where this was built. The server then uses the copy of the same file at the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716). Whether a home connection in Portugal gets through is not tested.
+- Neither file gets a new version number with each edition, so we use a fingerprint of the file.
+
+## What is assumed
+
+- In Porto a train is taken to stand up to 20 seconds at each station, until its published time.
+- Between stations a train sets off and brakes gently. The real speed is not known.
+- Trains are drawn 49 m long in Lisbon and 33 m in Porto. These lengths are ours.
+- Trains keep to the right of the line on the map, only so that two can pass.
+
+## Tracks
+
+`scripts/make-tracks.js` finds the tracks between stations in the OpenStreetMap data of the base map. The lengths agree with the
+distances in the Lisbon timetable within 2% on all four lines. Run it again when a stretch opens, such as Lisbon's
+circular line or Porto's pink line. Until then a new stretch is drawn straight.
+
+```sh
+node scripts/make-tracks.js lisboa data/metro/gtfs.zip
+node scripts/make-tracks.js porto data/porto/metro/gtfs.zip
+```
+
+## Lisbon's live waiting times
+
+The [EstadoServicoML API](https://api.metrolisboa.pt/store/apis/info?name=EstadoServicoML&version=1.0.1&provider=admin) gives waiting times per station
+and the state of each line. Its documentation lists the addresses but not the fields of the answers, so a real sample is needed before building on it.

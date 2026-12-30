@@ -2,11 +2,12 @@
 // instancing, whatever the number of vehicles.
 import maplibregl from './maplibre.js';
 import { toLatLon } from '../core/shape.js';
+import { inkOn } from './metro.js';
 import { MODELS } from './models.js';
 
 const MODEL_VS = `#version 300 es
 in vec3 a_pos; in vec3 a_normal; in vec3 a_colour;
-in vec2 i_offset; in vec2 i_dir; in vec2 i_look; // look: metres to world units, opacity
+in vec2 i_offset; in vec2 i_dir; in vec2 i_look; in vec3 i_tint; // tint: colour of the metro line; look: metres to world units, opacity
 uniform mat4 u_matrix; uniform float u_night;
 out vec4 v_colour; // already multiplied by its opacity
 void main() {
@@ -20,7 +21,7 @@ void main() {
   else if (r < 0.0) v_colour = vec4(0.0, 0.0, 0.0, -r * 0.32 * i_look.y);
   else if (r >= 4.0) v_colour = vec4(vec3(r - 4.0, a_colour.gb), 1.0) * i_look.y;
   else if (r >= 2.0) v_colour = vec4(mix(vec3(r - 2.0, a_colour.gb) * (light + 0.25 * max(0.0, n.x)), vec3(1.0, 0.83, 0.5) * 0.85, u_night), 1.0) * i_look.y;
-  else v_colour = vec4(a_colour * light, 1.0) * i_look.y;
+  else v_colour = vec4((r > 1.2 ? i_tint : a_colour) * light, 1.0) * i_look.y;
   gl_Position = u_matrix * vec4(i_offset + vec2(east_north.x, -east_north.y) * i_look.x, a_pos.z * i_look.x, 1.0);
 }`;
 const MODEL_FS = `#version 300 es
@@ -65,7 +66,7 @@ class Atlas {
     const x = (n % COLS) * CELL_W;
     const y = Math.floor(n / COLS) * CELL_H;
     const c = this.ctx;
-    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'] }[style];
+    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'] }[style] ?? [style, inkOn(style)]; // a metro line is its own colour
     c.fillStyle = fill;
     c.strokeStyle = edge;
     c.lineWidth = 5;
@@ -148,7 +149,7 @@ export class VehicleLayer {
     this.signProgram = program(gl, SIGN_VS, SIGN_FS);
     this.models = Object.fromEntries(Object.entries(MODELS).map(([name, v]) => [name, vertexArray(
       gl, this.modelProgram, v,
-      [['a_pos', 3], ['a_normal', 3], ['a_colour', 3]], [['i_offset', 2], ['i_dir', 2], ['i_look', 2]],
+      [['a_pos', 3], ['a_normal', 3], ['a_colour', 3]], [['i_offset', 2], ['i_dir', 2], ['i_look', 2], ['i_tint', 3]],
     )]));
     this.signs = vertexArray(gl, this.signProgram, [0, 0, 1, 0, 0, 1, 1, 1],
       [['a_corner', 2]], [['i_anchor', 3], ['i_uv', 4], ['i_size', 4]]);
@@ -194,7 +195,7 @@ export class VehicleLayer {
       for (const v of models) {
         if (v.model !== name || Boolean(v.front) !== front) continue;
         const h = (v.heading * Math.PI) / 180;
-        data.push(...place(v.x, v.y), Math.sin(h), Math.cos(h), unit * v.scale, v.opacity);
+        data.push(...place(v.x, v.y), Math.sin(h), Math.cos(h), unit * v.scale, v.opacity, ...(v.tint ?? [0, 0, 0]));
       }
       this.draw(gl, mesh, data, gl.TRIANGLES);
     };

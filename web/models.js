@@ -1,6 +1,7 @@
 // Original low-poly models, in metres. +y is forward, +x right, +z up.
 //
 // Each vertex is position, normal, colour. A few colours are signals to the shader:
+//   red 1.5         the colour of the metro line
 //   red below 0     soft shadow on the ground, strength 0 to 1
 //   red -10 to -11  headlight beam on the ground, only on the dark map
 //   red 2 to 3      window glass, lit from inside on the dark map
@@ -12,6 +13,7 @@ const GREY = [0.62, 0.65, 0.68];
 const DARK = [0.17, 0.18, 0.2];
 const WOOD = [0.47, 0.28, 0.15];
 const GLASS = [2.15, 0.2, 0.25];
+const LINE = [1.5, 0, 0];
 const LAMP = [5, 0.96, 0.78];
 const REAR = [4.85, 0.12, 0.1];
 const SIGN = [5, 0.62, 0.15];
@@ -176,13 +178,37 @@ const articMid = [
   ...box([-0.85, -1.75, 4.68], [0.85, -1.57, 4.76], DARK),
 ];
 
-export const MODELS = { bus, busPorto, historic, articEnd, articMid, articRear };
+// A metro car, 16 m long. The roof carries the colour of the line, as the map is seen from above.
+const metroCar = (nose, lamp) => [
+  ...shadow(1.35, 7.9),
+  ...box([-1.2, -7.6, 0.2], [1.2, 7.6 - nose, 0.75], DARK),
+  ...box([-1.38, -7.8, 0.7], [1.38, 7.8, 1.75], WHITE, [0, nose * 0.25, 0]), ...box([-1.395, -7.8, 1.45], [1.395, 7.8 - nose * 0.2, 1.75], LINE),
+  ...box([-1.36, -7.8, 1.75], [1.36, 7.8 - nose * 0.25, 2.85], GLASS, [0.05, nose * 0.9, 0]),
+  ...mirror((s) => [-7.8, -2.9, 1.9, 6.1 - nose].flatMap((y) => box([Math.min(s * 1.25, s * 1.375), y, 1.7], [Math.max(s * 1.25, s * 1.375), y + 1, 2.85], WHITE))),
+  ...mirror((s) => [-5.2, -0.3, 4.4 - nose * 0.4].flatMap((y) => box([Math.min(s * 1.2, s * 1.4), y, 0.75], [Math.max(s * 1.2, s * 1.4), y + 1.3, 2.7], GREY))), // doors
+  ...box([-1.34, -7.8, 2.85], [1.34, 7.8 - nose * 1.15, 3.4], LINE, [0.3, nose * 0.5, 0]),
+  ...[-4.5, 0, 3.6].flatMap((y) => box([-0.6, y, 3.4], [0.6, y + 1.8, 3.55], GREY, [0.08, 0.08, 0.08])),
+  ...(nose ? [
+    ...mirror((s) => box([s * 0.95 - 0.2, 7.72, 0.95], [s * 0.95 + 0.2, 7.85, 1.2], lamp)),
+    ...box([-0.6, 6.5, 2.86], [0.6, 6.72, 3.08], SIGN, [0, 0.08, 0]),
+  ] : []),
+];
+const metroFront = metroCar(1, LAMP);
+const metroMid = metroCar(0);
+const metroRear = metroCar(1, REAR);
+
+export const MODELS = { metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
+  // Neither metro says how long its trains are, so these lengths are ours.
+  metro: { length: 49, height: 3.6, parts: [
+    { model: 'metroFront', at: 16.3, base: 11 }, { model: 'metroMid', at: 0, base: 11 }, { model: 'metroRear', at: -16.3, base: 11, reversed: true },
+  ] },
+  metroPorto: { length: 33, height: 3.6, parts: [{ model: 'metroFront', at: 8.1, base: 11 }, { model: 'metroRear', at: -8.1, base: 11, reversed: true }] },
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
   artic: {

@@ -24,7 +24,8 @@ header > * { pointer-events: auto; }
 #lang, #theme { min-width: 46px; padding: 0; }
 #groups { width: fit-content; }
 #groups button, #groups .city { padding: 0 14px; }
-@media (max-width: 420px) { #groups button, #groups .city { padding: 0 10px; } }
+#groups { flex-wrap: wrap; }
+@media (max-width: 420px) { #groups { gap: 5px; } #groups button, #groups .city { padding: 0 7px; font-size: 14px; } }
 #groups .city { white-space: nowrap; display: flex; align-items: center; color: inherit; text-decoration: none; }
 #groups button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 #results { list-style: none; margin: 0 0 8px; padding: 4px; max-height: 50vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }

@@ -73,7 +73,8 @@ node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # mea
 
 ## How arrival estimates work
 
-From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop.
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
+corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.

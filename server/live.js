@@ -19,6 +19,7 @@ export class LiveState {
     this.version = null;
     this.newest = 0; // time of the newest position from any vehicle
     this.seq = 0; // grows with every feed that brought something new
+    this.pace = new Pace();
     this.epoch = Date.now().toString(36); // tells pages apart from an earlier run of the server
   }
 
@@ -29,6 +30,7 @@ export class LiveState {
       this.epoch = `${Date.now().toString(36)}${this.seq}`;
     }
     const seq = this.seq + 1;
+    this.pace.age(now);
     for (const v of feed.vehicles) {
       if (v.timestamp && v.timestamp - now <= MAX_AHEAD) this.newest = Math.max(this.newest, v.timestamp);
       const line = timetable.routes.get(v.trip?.routeId);
@@ -55,12 +57,13 @@ export class LiveState {
         };
         state.legs.push(leg);
       }
-      const m = leg.matcher?.push({ lat, lon, t });
+      const m = leg.matcher?.push({ lat, lon, t, expected: expectedAt(timetable, leg, t) });
       const fix = {
         seq, t, s: m?.mode === 'shape' ? +m.s.toFixed(1) : null, lat: +lat.toFixed(6), lon: +lon.toFixed(6),
         stop: timetable.stops.has(v.stopId) ? v.stopId : null,
       };
-      fix.next = towardsNextStop(timetable, leg, fix);
+      this.pace.learn(timetable, leg, leg.fixes[leg.fixes.length - 1], fix);
+      fix.next = towardsNextStop(timetable, leg, fix, this.pace.of(line));
       leg.fixes.push(fix);
       state.t = t;
       state.seq = seq;
@@ -98,7 +101,8 @@ export class LiveState {
       if (now - fix.t > AGEING.fadeTo) continue; // too old to promise anything
       const next = nextVisit(leg.pattern, fix, stopId);
       if (!next) continue;
-      const run = runSeconds(timetable, leg, fix, next.index, now);
+      const planned = runSeconds(timetable, leg, fix, next.index, now);
+      const run = planned == null ? null : planned * this.pace.of(leg.line);
       out.push({
         id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t,
         ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
@@ -112,6 +116,56 @@ export class LiveState {
 const ARRIVED = 15; // a stop counts as reached from this many metres before it
 const AT_START = 60; // metres from the first stop within which a vehicle has not left yet
 
+/** Where the timetable puts this trip at time t, in metres along its path, or undefined when not known. */
+function expectedAt({ times }, { pattern, first }, t) {
+  if (!pattern?.at || first == null) return undefined;
+  const { at } = pattern;
+  let clock = lisbonSeconds(t);
+  if (clock - times[first] < -43200) clock += 86400; // a trip of yesterday, after midnight
+  if (clock <= times[first]) return at[0];
+  let i = 0;
+  while (i + 1 < at.length && times[first + i + 1] <= clock) i++;
+  if (i + 1 === at.length) return at[i];
+  return at[i] + ((at[i + 1] - at[i]) * (clock - times[first + i])) / (times[first + i + 1] - times[first + i]);
+}
+
+const HALF_LIFE = 1200; // seconds after which what we learnt counts half
+const TRUST = 1800; // seconds of driving before a line is judged mostly by its own vehicles
+
+/**
+ * How long vehicles really take compared with the timetable, learnt from the last
+ * few positions of all of them: 0.9 means a tenth less time than planned.
+ */
+export class Pace {
+  constructor() { this.all = { real: 0, plan: 0 }; this.lines = new Map(); this.t = null; }
+
+  age(now) {
+    const k = this.t == null ? 1 : 0.5 ** (Math.max(0, now - this.t) / HALF_LIFE);
+    this.t = now;
+    for (const x of [this.all, ...this.lines.values()]) { x.real *= k; x.plan *= k; }
+  }
+
+  learn(timetable, leg, a, b) {
+    const at = leg.pattern?.at;
+    if (!at || leg.first == null || a?.s == null || b.s == null || b.s < a.s || b.t - a.t > 90) return;
+    if (a.s < at[0] + 100 || b.s > at[at.length - 1] - 100) return; // waiting at either end says nothing about driving
+    const left = runSeconds(timetable, leg, a, at.length - 1, a.t);
+    if (left == null) return;
+    const plan = left - runSeconds(timetable, leg, b, at.length - 1, b.t);
+    const real = b.t - a.t;
+    if (plan > 10 * real) return; // not driving, but a corrected position
+    if (!this.lines.has(leg.line)) this.lines.set(leg.line, { real: 0, plan: 0 });
+    for (const x of [this.all, this.lines.get(leg.line)]) { x.real += real; x.plan += plan; }
+  }
+
+  of(line) {
+    const general = (this.all.real + TRUST) / (this.all.plan + TRUST);
+    const own = this.lines.get(line);
+    const ratio = own ? (own.real + TRUST * general) / (own.plan + TRUST) : general;
+    return Math.min(1.6, Math.max(0.6, ratio));
+  }
+}
+
 function lastReached(at, s) {
   let passed = -1;
   while (passed + 1 < at.length && at[passed + 1] <= s + ARRIVED) passed++;
@@ -119,7 +173,7 @@ function lastReached(at, s) {
 }
 
 /** For the estimate of where it is now: [metres of the next stop, seconds to get there, seconds until it leaves], or null. */
-export function towardsNextStop(timetable, leg, fix) {
+export function towardsNextStop(timetable, leg, fix, pace = 1) {
   const at = leg.pattern?.at;
   if (fix.s == null || !at) return null;
   const index = lastReached(at, fix.s) + 1;
@@ -132,7 +186,7 @@ export function towardsNextStop(timetable, leg, fix) {
     const early = timetable.times[leg.first] - lisbonSeconds(fix.t);
     wait = Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);
   }
-  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds)), Math.round(wait)];
+  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds * pace)), Math.round(wait)];
 }
 
 /** Which visit to the stop comes next, and how many stops away it is. */

@@ -1,8 +1,8 @@
 {
-  "name": "carris-mapa",
+  "name": "ola-bus",
   "version": "0.1.0",
   "private": true,
-  "description": "Live 3D map of Carris city buses and trams in Lisbon",
+  "description": "Live 3D map of Lisbon's buses and trams and Porto's buses",
   "type": "module",
   "engines": {
     "node": ">=22"

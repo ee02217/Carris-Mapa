@@ -1,9 +1,9 @@
-# Carris Mapa
+# Olá Bus
 
-A live 3D map of Carris city buses and trams in Lisbon.
-All Carris lines move live, except the funiculars and the Santa Justa lift.
+Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map.
+In Lisbon, all Carris city lines move live, except the funiculars and the Santa Justa lift.
 
-**Porto too:** `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
+In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
 
 - Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
@@ -24,8 +24,8 @@ All Carris lines move live, except the funiculars and the Santa Justa lift.
 Needs Node 22 or later.
 
 ```sh
-git clone https://github.com/ee02217/Carris-Mapa.git
-cd Carris-Mapa
+git clone https://github.com/ee02217/ola-bus.git
+cd ola-bus
 npm install
 npm start
 ```
@@ -50,9 +50,11 @@ On a new visit, vehicles stand still for up to a minute or so until each has sen
 With Docker, which restarts it after a crash or reboot:
 
 ```sh
-docker build -t carris-mapa .
-docker run -d --name carris-mapa --restart unless-stopped -p 8080:8080 -v carris-data:/app/data carris-mapa
+docker build -t ola-bus .
+docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-data:/app/data ola-bus
 ```
+
+If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
 
 The same two commands work on a paid server later. See `docs/hosting.md`.
 

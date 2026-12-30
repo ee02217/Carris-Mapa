@@ -126,9 +126,9 @@ test('the information panel is about its own city', async () => {
   const { about } = await import('../web/about.js');
   for (const lang of ['pt', 'en']) {
     const [lisbon, porto] = ['lisbon', 'porto'].map((c) => JSON.stringify(about(lang, c)));
-    assert.match(lisbon, /Carris Mapa/);
+    assert.match(lisbon, /Olá Bus.*Carris GTFS/);
     assert.doesNotMatch(lisbon, /STCP/);
-    assert.match(porto, /STCP Mapa.*dadosabertos/);
-    assert.doesNotMatch(porto.replaceAll('github.com/ee02217/Carris-Mapa', ''), /Carris/);
+    assert.match(porto, /Olá Bus.*dadosabertos/);
+    assert.doesNotMatch(porto, /Carris/);
   }
 });

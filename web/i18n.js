@@ -83,6 +83,7 @@ if (city.operator !== 'Carris') {
 const asked = new URLSearchParams(location.search).get('lang');
 let lang = asked === 'en' || asked === 'pt' ? asked : navigator.language?.startsWith('pt') ? 'pt' : 'en';
 export const t = () => TEXT[lang];
+export const language = () => lang;
 export const htmlLang = () => (lang === 'pt' ? 'pt-PT' : 'en-GB');
 export const switchLang = () => { lang = lang === 'pt' ? 'en' : 'pt'; };
 export const duration = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);

@@ -121,3 +121,14 @@ test('how far ahead a vehicle may be estimated', () => {
   assert.deepEqual(next(1000, 2)[0], 2500); // never past the last stop
   assert.equal(next(2495, 2), null);
 });
+
+test('the information panel is about its own city', async () => {
+  const { about } = await import('../web/about.js');
+  for (const lang of ['pt', 'en']) {
+    const [lisbon, porto] = ['lisbon', 'porto'].map((c) => JSON.stringify(about(lang, c)));
+    assert.match(lisbon, /Carris Mapa/);
+    assert.doesNotMatch(lisbon, /STCP/);
+    assert.match(porto, /STCP Mapa.*dadosabertos/);
+    assert.doesNotMatch(porto.replaceAll('github.com/ee02217/Carris-Mapa', ''), /Carris/);
+  }
+});

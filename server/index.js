@@ -139,6 +139,7 @@ const json = (req, res, status, value, cache = 'no-store') => send(req, res, sta
 const FOREVER = 'public, max-age=86400'; // the address holds the timetable version
 const IMMUTABLE = 'public, max-age=31536000, immutable'; // the address holds the version of the code
 const network = new WeakMap(); // timetable -> stops and lines, worked out once
+const allShapes = new WeakMap(); // timetable -> all its paths, the same
 
 // Live answers are the same for everybody who asks the same thing, so each is made and
 // compressed once and then shared. Cloudflare may share them too, for as long as the
@@ -228,6 +229,12 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     return send(req, res, 200, 'application/json', body, FOREVER, zipped);
   }
   if (what === 'shapes') {
+    // Without ids, all paths: one answer that everybody shares, where a choice of ids is hardly ever asked for twice.
+    if (!url.searchParams.has('ids')) {
+      if (!allShapes.has(tt)) allShapes.set(tt, pack(Object.fromEntries([...tt.shapes].map(([i, s]) => [i, s.packed]))));
+      const { body, zipped } = allShapes.get(tt);
+      return send(req, res, 200, 'application/json', body, FOREVER, zipped);
+    }
     const ids = (url.searchParams.get('ids') ?? '').split(',').slice(0, 100);
     return json(req, res, 200, Object.fromEntries(ids.filter((i) => tt.shapes.has(i)).map((i) => [i, tt.shapes.get(i).packed])), FOREVER);
   }

@@ -105,6 +105,16 @@ test('the timetable for planning trips is shared, and only given about now', asy
   assert.equal((await fetch(`${base}/api/plan/${hour}`)).status, 503); // no real timetable in this test
 });
 
+test('all paths can be had in one answer, the same as one by one', async () => {
+  const res = await fetch(`${base}/api/demo/shapes/demo`);
+  assert.deepEqual([res.status, res.headers.get('cache-control')], [200, 'public, max-age=86400']);
+  const all = await res.json();
+  const ids = Object.keys(all);
+  assert.ok(ids.length > 3);
+  assert.deepEqual(await (await fetch(`${base}/api/demo/shapes/demo?ids=${ids.slice(0, 2).map(encodeURIComponent)}`)).json(), Object.fromEntries(ids.slice(0, 2).map((i) => [i, all[i]])));
+  assert.deepEqual(await (await fetch(`${base}/api/demo/shapes/demo?ids=`)).json(), {});
+});
+
 test('Carris Metropolitana answers at its own address, and only in Lisbon', async () => {
   const health = await (await fetch(`${base}/api/cm/health`)).json();
   assert.equal(health.timetable, null); // no network in this test

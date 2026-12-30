@@ -8,10 +8,12 @@ import bindings from 'gtfs-realtime-bindings';
 import { parseCsv } from '../core/gtfs-static.js';
 import { network, plan } from '../core/planner.js';
 import { CITIES, metropolitana } from '../server/cities.js';
+import { packPoints } from '../core/shape.js';
 import { LiveState } from '../server/live.js';
 import { TARGETS } from '../server/notices.js';
 import { readTimetable } from '../server/timetable.js';
 import { about } from '../web/about.js';
+import { Api } from '../web/sources.js';
 import { Suburb, suburban } from '../web/suburb.js';
 import { zip } from './zip.js';
 
@@ -108,6 +110,32 @@ test('in the page everything of it has a prefix, and switching off puts all away
     assert.equal(asked.length, before); // and it asks no more
   } finally { globalThis.fetch = real; delete globalThis.document; }
   assert.deepEqual(['cm:1', '28E', null].map(suburban), [true, false, false]);
+});
+
+test('the paths come in one answer, and in groups if that one fails', async () => {
+  const real = globalThis.fetch;
+  const points = packPoints([[38.8, -9.1], [38.81, -9.1]]);
+  const ids = Array.from({ length: 130 }, (_, i) => `P${i}`);
+  const load = async (whole, broken) => {
+    const asked = [];
+    globalThis.fetch = async (url) => {
+      asked.push(url);
+      if (url.includes('/network/')) return Response.json({ lines: [], stops: [] });
+      const some = new URL(url, 'http://x').searchParams.get('ids');
+      if (!some && broken) return new Response('', { status: 500 });
+      return Response.json(Object.fromEntries((some ? some.split(',') : ids).filter((i) => i !== 'P129').map((i) => [i, points])));
+    };
+    const api = new Api(false, '/api/cm', whole);
+    await api.loadNetwork('v');
+    await api.needShapes(ids.slice(0, 129));
+    assert.equal([...api.shapes.values()].filter(Boolean).length, 129);
+    await api.needShapes(['P129']); // the server has none
+    assert.equal(api.shapes.get('P129'), null);
+    return asked.filter((u) => u.includes('/shapes/')).length;
+  };
+  try {
+    assert.deepEqual([await load(true, false), await load(true, true), await load(false)], [2, 5, 4]);
+  } finally { globalThis.fetch = real; }
 });
 
 test('it can have notices of its own, and is credited as its licence asks', () => {

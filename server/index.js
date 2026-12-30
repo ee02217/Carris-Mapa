@@ -64,8 +64,8 @@ const versioned = (html) => html.replace(/(href|src)="\/(vendor\/[^"]+|[\w-]+\.(
 // Files change only when the app is updated, so each is read and compressed once per change.
 const files = new Map();
 // Both cities use one page. What search engines and shared links read is about its own city.
-const forPorto = (html) => html.replaceAll('Carris Mapa', 'STCP Mapa')
-  .replaceAll('Autocarros e elétricos da Carris em movimento, num mapa 3D de Lisboa.', 'Autocarros da STCP em movimento, num mapa 3D do Porto.')
+const forPorto = (html) => html.replaceAll('Olá Bus', 'Olá Bus Porto')
+  .replace(/(description" content=")[^"]*/g, '$1Autocarros da STCP ao vivo, num mapa 3D do Porto. Live STCP buses on a 3D map of Porto.')
   .replace('/manifest.json', '/manifest-porto.json');
 async function load(file, porto = false) {
   const { mtimeMs } = await stat(file);

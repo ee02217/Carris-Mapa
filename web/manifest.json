@@ -1,6 +1,6 @@
 {
-  "name": "Carris Mapa",
-  "short_name": "Carris Mapa",
+  "name": "Olá Bus",
+  "short_name": "Olá Bus",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1d2329",

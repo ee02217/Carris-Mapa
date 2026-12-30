@@ -2,7 +2,6 @@
 // so another city only needs its own entry there.
 const CITIES = {
   lisbon: {
-    name: 'Carris Mapa',
     data: [['Carris GTFS', 'https://www.carris.pt']],
     pt: {
       what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa.',
@@ -16,7 +15,6 @@ const CITIES = {
     },
   },
   porto: {
-    name: 'STCP Mapa',
     data: [
       ['STCP GTFS', 'https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp'],
       ['STCP GPS', 'https://dadosabertos.cm-porto.pt/dataset/urban-platform-bus-location'],
@@ -59,7 +57,7 @@ export function about(lang, city = 'lisbon') {
   const own = CITIES[city];
   return {
     button: s.button,
-    title: `${s.title} ${own.name}`,
+    title: `${s.title} Olá Bus`,
     sections: [
       { title: s.why, text: s.reason },
       { title: s.honest, text: `${own[lang].what} ${s.estimated}` },
@@ -70,7 +68,7 @@ export function about(lang, city = 'lisbon') {
         ['MapLibre GL JS', 'https://maplibre.org', s.drawing],
       ] },
       { title: s.inspiration, text: s.inspired, links: [['metropolitano.pt', 'https://metropolitano.pt/']] },
-      { title: s.code, text: `${s.licence} ${own[lang].official}`, links: [['GitHub', 'https://github.com/ee02217/Carris-Mapa']] },
+      { title: s.code, text: `${s.licence} ${own[lang].official}`, links: [['GitHub', 'https://github.com/ee02217/ola-bus']] },
     ],
   };
 }

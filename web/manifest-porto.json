@@ -1,6 +1,6 @@
 {
-  "name": "STCP Mapa",
-  "short_name": "STCP Mapa",
+  "name": "Olá Bus Porto",
+  "short_name": "Olá Bus Porto",
   "start_url": "/porto",
   "display": "standalone",
   "background_color": "#1d2329",

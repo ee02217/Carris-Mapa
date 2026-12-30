@@ -1,0 +1,51 @@
+# Running Olá Bus
+
+The quick start is in the [README](../README.md#run-your-own). This page has the settings, running it all the time, and the checks.
+
+## Settings
+
+Set these as environment variables, such as `PORT=3000 npm start`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `PORT` | `8080` | Web port |
+| `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
+| `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
+| `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
+| `DATA_DIR` | `./data` | Where the timetable is kept |
+
+## Run it all the time at home
+
+With Docker, which restarts it after a crash or reboot:
+
+```sh
+docker build -t ola-bus .
+docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-data:/app/data ola-bus
+```
+
+If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
+
+The same two commands work on a paid server later. See [hosting.md](hosting.md), which also covers how many people one server takes and the Cloudflare cache.
+
+## Porto's tram times
+
+STCP leaves its trams out of its data, so their times are copied by hand from its website into `server/trams/porto.json`.
+**Check them when STCP changes its times**, first in late March 2027. See [porto-trams.md](porto-trams.md).
+
+## Check
+
+```sh
+npm test                                    # decoding, snapping, loops, playback, server
+npm run inspect -- --minutes 10 --every 3   # measures the real feeds
+node scripts/load.js 300                  # simulates 300 open pages against your own running server
+node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
+node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
+node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
+node scripts/check-delays.js data/gtfs.zip data/inspect/live-<number>      # how many vehicles are late, and how many we can tell
+```
+
+For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.
+
+## Opening a line or a stop directly
+
+`/?line=28E` opens a line and `/?stop=2110` opens a stop. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.

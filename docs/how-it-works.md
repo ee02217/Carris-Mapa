@@ -1,0 +1,51 @@
+# How Olá Bus works
+
+How vehicles move, how arrivals and trips are worked out, and what happens when a source fails. To run it, see [running.md](running.md).
+
+## How movement works
+
+1. The server polls Carris every 5 seconds and STCP every 10, for everybody, and only while someone has the page open.
+2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
+3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
+4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
+5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
+6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
+
+## How arrival estimates work
+
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
+corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
+This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
+The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
+
+Measurements behind these numbers are in [feed-findings.md](feed-findings.md).
+
+## On time, late or early
+
+The server compares the time of the last GPS position with when that trip's timetable puts the vehicle at the same place, interpolating between stops.
+On time is from 1 minute early to 5 minutes late, rounded to whole minutes. Nothing is shown, rather than a guess, when:
+
+- the trip is not in the published timetable, or does not run today
+- the vehicle is off its route, or waiting to leave
+- it would be more than an hour off, which means it is really running another trip
+- most vehicles do not follow the published timetable, as in Porto for now. It appears there by itself once they do
+
+The metros and ferries are drawn from the timetable, so they carry no such mark. In the demo it is made up, and says so.
+
+## How trips are planned
+
+The page does it, not the server, so neither the start nor the destination is sent anywhere. The server only sends the timetable
+of the next five hours, about 60 KB, the same for everybody and cached for ten minutes. After you choose a way, the page asks for the vehicles coming to the stop
+where you get on, as when you tap a stop.
+
+- `core/planner.js` finds the earliest arrival with one, two, three and four vehicles, and a second time with little walking. It shows the most sensible of these, with a penalty of six minutes for each change.
+- Times are from the published timetable. In Porto the page warns when the buses on the road do not follow it. Without a timetable for today, it says so and suggests nothing.
+- Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known. It never walks across the Tagus.
+- Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 350 KB for Lisbon). House numbers are not included. Refresh them with `node scripts/make-places.js`.
+
+## When something fails
+
+- **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
+- **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
+- **The browser has no WebGL 2:** the page says what to turn on.
+- **The base map is down:** vehicles, routes and stops are shown on a plain background.

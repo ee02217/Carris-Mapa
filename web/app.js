@@ -2,6 +2,7 @@ import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { VehicleTrack } from '../core/playback.js';
+import { city, otherCity } from './city.js';
 import { duration, htmlLang, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
 import { PARTS, kindOf } from './models.js';
@@ -16,7 +17,7 @@ const DELAY = 120;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const demo = params.has('demo');
-const api = new Api(demo);
+const api = new Api(demo, city.api);
 const now = () => Date.now() / 1000 + (skew ?? 0);
 const isTram = (line) => kindOf(line) !== 'bus';
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -40,7 +41,7 @@ let dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').match
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 live = stored('view') !== 'gps';
 let favourites = new Set();
-try { favourites = new Set(JSON.parse(stored('stops') ?? '[]')); } catch { /* damaged: start again */ }
+try { favourites = new Set(JSON.parse(stored(city.saved) ?? '[]')); } catch { /* damaged: start again */ }
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 if (!document.createElement('canvas').getContext('webgl2')) {
   for (const row of document.querySelectorAll('.row')) row.hidden = true;
@@ -50,20 +51,20 @@ if (!document.createElement('canvas').getContext('webgl2')) {
 const map = new maplibregl.Map({
   container: 'map',
   style: STYLE,
-  center: phone() ? [-9.1375, 38.7165] : [-9.1385, 38.714],
+  center: phone() ? city.centrePhone : city.centre,
   zoom: 14.3,
   pitch: 50,
-  bearing: -15,
+  bearing: city.bearing,
   minZoom: 10,
   maxPitch: 75,
-  maxBounds: [[-9.42, 38.6], [-8.95, 38.88]],
+  maxBounds: city.bounds,
   attributionControl: false,
   // Three pixels per point costs a phone more than twice the work of two, for little gain.
   pixelRatio: Math.min(devicePixelRatio, 2),
   canvasContextAttributes: { antialias: devicePixelRatio < 2 },
 });
 map.addControl(new maplibregl.AttributionControl({
-  compact: true, customAttribution: '<a href="https://www.carris.pt">Carris GTFS</a>',
+  compact: true, customAttribution: city.credit,
 }), 'bottom-right');
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'bottom-right');
@@ -247,7 +248,7 @@ function frame(zoom, metresPerPixel) {
         const pose = p.mode === 'shape'
           ? along(p.shape, p.s + part.at * scale, (part.base * scale) / 2)
           : straight(p, v.heading, part.at * scale);
-        models.push({ model: part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen });
+        models.push({ model: part.model === 'bus' ? city.bus : part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen });
       }
     }
     if (chosen && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
@@ -427,10 +428,10 @@ function el(tag, props = {}, ...children) {
 const badge = (name, tag = 'span', props = {}) => el(tag, { class: `badge${isTram(name) ? ' tram' : ''}`, textContent: name, ...props });
 
 function showGroups() {
-  $('groups').replaceChildren(...['all', 'tram', 'bus'].map((g) => el('button', {
+  $('groups').replaceChildren(...(city.trams ? ['all', 'tram', 'bus'] : []).map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
     onclick: () => { group = g; openLine(null); $('search').value = ''; },
-  })));
+  })), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
 }
 
 function search() {
@@ -442,7 +443,7 @@ function search() {
   const near = q ? null : nearButton();
   const foundLines = !q ? [] : [...lines].filter(([n, name]) => fold(n).startsWith(q) || (q.length > 2 && fold(name).includes(q)))
     .sort((a, b) => (fold(b[0]) === q) - (fold(a[0]) === q) || compare(a[0], b[0])).slice(0, 8);
-  const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => s.id === q || fold(s.name).includes(q))
+  const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => fold(s.id) === q || fold(s.name).includes(q))
     .sort((a, b) => compare(a.name, b.name)).slice(0, 12);
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
     icon, el('span', { class: 'text' }, title, el('small', { textContent: detail }))));
@@ -571,13 +572,13 @@ function stopPanel(id) {
   const kept = favourites.has(id);
   const star = el('button', { type: 'button', class: 'close star', textContent: kept ? '★' : '☆', ariaLabel: kept ? s.unkeep : s.keep, pressed: kept, onclick: () => {
     if (kept) favourites.delete(id); else favourites.add(id);
-    store('stops', JSON.stringify([...favourites]));
+    store(city.saved, JSON.stringify([...favourites]));
     showPanel();
   } });
   const top = [heading(el('h1', { textContent: stop.name }), star), chips];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
-  const { coming, scheduled } = stopInfo.data;
+  const { coming, scheduled, timetableFits } = stopInfo.data;
   const row = (props, name, dest, detail, when) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
     badge(name), el('span', { class: 'text' }, dest ?? lines.get(name) ?? '', detail && el('small', { textContent: detail })), el('span', { class: 'when', textContent: when })));
   return [
@@ -592,7 +593,7 @@ function stopPanel(id) {
     ...(scheduled.length ? [
       el('h2', { textContent: s.scheduled }),
       el('ul', {}, ...scheduled.map((d) => row({}, d.line, d.dest, null, hhmm.format(d.t * 1000)))),
-      muted(s.scheduledNote),
+      timetableFits === false ? el('p', { class: 'notice', textContent: s.wrongTimetable }) : muted(s.scheduledNote),
     ] : []),
   ];
 }
@@ -607,7 +608,7 @@ function showStatus() {
   let newest = 0;
   for (const v of vehicles.values()) if (visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
   if (feed === 'frozen') out.textContent = s.frozen;
-  else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, '/?demo=1'));
+  else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, `${city.path}?demo=1`));
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
   else out.textContent = n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none;
@@ -625,7 +626,7 @@ function showLang() {
   $('search').placeholder = s.search;
   $('search').setAttribute('aria-label', s.search);
   $('demo-banner').hidden = !demo;
-  if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, '/'));
+  if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, city.path));
   showGroups();
   showStatus();
   showPanel();

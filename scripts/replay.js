@@ -2,18 +2,15 @@
 // playback code the app uses, ten frames a second, and measures what is drawn.
 // Usage: node scripts/replay.js data/inspect/gtfs.zip data/inspect/live-... [delay ...]
 // Trams are listed by line and buses together.
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { VehicleTrack } from '../core/playback.js';
 import { toMetres } from '../core/shape.js';
 import { LiveState } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
+import { readRecording } from './recording.js';
 
 const [zip, dir, ...delays] = process.argv.slice(2);
 const timetable = await readTimetable(zip);
-const files = (await readdir(dir)).filter((f) => /^\d+\.pb$/.test(f)).sort();
-const snaps = await Promise.all(files.map(async (f) => ({ at: parseInt(f, 10) / 1000, feed: decodeVehiclePositions(new Uint8Array(await readFile(join(dir, f)))) })));
+const snaps = await readRecording(dir);
 
 for (const delay of (delays.length ? delays : ['120']).map(Number)) {
   const state = new LiveState();

@@ -1,10 +1,10 @@
-// Everything the page asks of our server. The demo is the same set of addresses
-// under /api/demo, so both go through identical code.
+// Everything the page asks of our server. Each city has its own addresses, and the
+// demo is the same set under /demo, so both go through identical code.
 import { buildShape, unpackPoints } from '../core/shape.js';
 
 export class Api {
-  constructor(demo) {
-    this.base = demo ? '/api/demo' : '/api';
+  constructor(demo, base = '/api') {
+    this.base = demo ? `${base}/demo` : base;
     this.version = null;
     this.cursor = '';
     this.shapes = new Map(); // shape id -> geometry, or null when the server has none

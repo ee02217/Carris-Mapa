@@ -140,6 +140,7 @@ export class VehicleTrack {
       this.legs.push(last);
       if (this.legs.length > 3) this.legs.shift();
     }
+    last.info = leg; // the destination may have become known since
     last.track.push(fix, now);
     this.newest = fix.t;
   }

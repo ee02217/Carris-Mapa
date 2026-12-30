@@ -3,6 +3,8 @@
 A live 3D map of Carris city buses and trams in Lisbon.
 All Carris lines move live, except the funiculars and the Santa Justa lift.
 
+**Porto too:** `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
+
 - Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
@@ -28,14 +30,16 @@ npm start
 ```
 
 - Live map: http://localhost:8080
-- Demo with simulated vehicles, clearly labelled: http://localhost:8080/?demo=1
+- Porto: http://localhost:8080/porto
+- Demo with simulated vehicles, clearly labelled: http://localhost:8080/?demo=1 and http://localhost:8080/porto?demo=1
 
-The first start downloads the timetable (about 50 MB), so give it a minute. After that it refreshes daily.
+The first start downloads the timetables (about 50 MB for Lisbon and 6 MB for Porto), so give it a minute. After that it refreshes daily.
 On a new visit, vehicles stand still for up to a minute or so until each has sent a second position.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | Web port |
+| `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetable is kept |
@@ -61,9 +65,11 @@ node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # mea
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
 ```
 
+For Porto, `node scripts/record-porto.js 10` makes the recording and the timetable is `data/porto/gtfs.zip`.
+
 ## How movement works
 
-1. The server polls Carris every 5 seconds for everybody, and only while someone has the page open.
+1. The server polls Carris every 5 seconds and STCP every 10, for everybody, and only while someone has the page open.
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
 3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. Corrections make it wait or catch up, never drive backwards.
 4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
@@ -91,7 +97,7 @@ Measurements behind these numbers are in `docs/feed-findings.md`.
 | `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
-| `demo/timetable.json` | Three real lines, so the demo works even when Carris cannot be reached |
+| `demo/` | Three real lines per city, so the demo works even when the feeds cannot be reached |
 | `scripts/` | Feed measurement, movement replay, estimate check, demo data |
 
 ## Credits
@@ -99,8 +105,8 @@ Measurements behind these numbers are in `docs/feed-findings.md`.
 The idea comes from [metropolitano.pt](https://metropolitano.pt), a live 3D map of the Lisbon metro by Jose Maria Martins
 ([source](https://github.com/Jose-Maria-Martins/metrolisboa)). This project is a separate implementation and uses none of its code.
 
-Transit data: Carris. Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
-Vehicle models are original. This is not an official Carris product.
+Transit data: Carris, and for Porto STCP through Porto Digital (CC0). Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
+Vehicle models are original. This is not an official Carris or STCP product.
 
 ## Licence
 

@@ -38,6 +38,8 @@ let road = { lines, stops }; // only what is live
 const nets = new Map(['metro', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
 const netOf = (key) => nets.get(timetabled(key)); // undefined for what is live
 const sourceOf = (key) => netOf(key)?.api ?? api;
+const announced = (key) => Boolean(netOf(key)?.liveLines.has(key)); // its trains are placed by waiting times
+const waitsAge = (net) => duration(Math.max(0, Math.round((now() - net.latest.t) / 5) * 5));
 const words = (key, what) => (what === 'Times' && isMetro(key) && metroState ? t().metroTimesKnown : t()[timetabled(key) + what]); // such as metroNote or ferryNote
 const rough = (key) => city.rough?.includes(key) && muted(t().tramRough); // a line with some times worked out by us
 const label = bare; // what a badge says
@@ -281,9 +283,14 @@ function netChanged(net, fresh) {
   showStatus();
 }
 function addTrains() {
-  for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id) && !haltedNow(train.line)) vehicles.set(id, train);
   for (const [id, v] of vehicles) {
-    if (!v.train || !haltedNow(v.line)) continue; // what sends GPS is really there
+    if (!v.train || !v.metro.outdated(id, v)) continue;
+    vehicles.delete(id);
+    if (picked?.id === id) open(null);
+  }
+  for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id) && (train.live || !haltedNow(train.line))) vehicles.set(id, train);
+  for (const [id, v] of vehicles) {
+    if (!v.train || v.live || !haltedNow(v.line)) continue; // what sends GPS, or is announced, is really there
     vehicles.delete(id);
     if (picked?.id === id) open(null);
   }
@@ -887,14 +894,14 @@ function vehiclePanel(id) {
   if (timetabled(p.info.line)) {
     const name = stops.get(p.stop)?.name ?? '';
     const at = hhmm.format(p.when * 1000);
-    const { pattern, row } = vehicles.get(id);
+    const { pattern, row, live: known, metro } = vehicles.get(id);
     const ahead = stopsLeft(pattern, row, p.next);
     return [
       heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: s.towards(p.info.dest) })),
-      !p.moving && el('p', { textContent: p.last ? s.lastStation(name) : s.atStation(name, at) }),
+      !p.moving && el('p', { textContent: p.last ? s.lastStation(name) : known ? s.nowAt(name) : s.atStation(name, at) }),
       el('div', { class: 'actions' }, button('follow'), button('ride')),
-      ...(ahead.length ? aheadOf(words(p.info.line, 'Next'), ahead.map(([stop, time]) => [netOf(p.info.line).keyOf(stop), hhmm.format(time * 1000)])) : []),
-      muted(words(p.info.line, 'Note')),
+      ...(ahead.length ? aheadOf(known ? s.metroNextLive : words(p.info.line, 'Next'), ahead.map(([stop, time]) => [metro.keyOf(stop), known ? s.minutes(Math.round((time - now()) / 60)) : hhmm.format(time * 1000)])) : []),
+      muted(known && metro.latest ? s.metroNoteLive(waitsAge(metro)) : words(p.info.line, 'Note')),
       rough(p.info.line),
     ];
   }
@@ -934,9 +941,9 @@ function linePanel(name) {
   }
   return [
     heading(badge(name), el('h1', { textContent: nameOf(name) })),
-    el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? words(name, 'Count')(own.length) : netWords(netOf(name), name) }),
+    el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? (announced(name) ? s.metroCountLive : words(name, 'Count'))(own.length) : netWords(netOf(name), name) }),
     ...noticesOf(name).map((n) => noticeBox(n)),
-    timetabled(name) && own.length > 0 && muted(words(name, 'Note')),
+    timetabled(name) && own.length > 0 && muted(announced(name) ? s.metroNoteLive(waitsAge(netOf(name))) : words(name, 'Note')),
     rough(name),
     away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
     ...[...ways].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).flatMap(([dest, list]) => [
@@ -979,8 +986,18 @@ function stopPanel(id) {
   const row = (props, name, dest, detail, when, late = null) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
     badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when' }, when, latePill(late))));
   if (timetabled(id)) {
+    const net = netOf(id);
+    const board = coming.filter((c) => !c.ends);
+    const age = board.length > 0 && now() - Math.max(...board.map((c) => c.t));
     return [
-      ...top, el('h2', { textContent: s.scheduled }),
+      ...top,
+      ...(board.length ? [
+        el('h2', { textContent: s.coming }),
+        // A train without an id is still on its way to where it turns round.
+        el('ul', {}, ...board.map((c) => row(c.id && vehicles.has(net.keyOf(c.id)) ? { type: 'button', onclick: () => openVehicle(net.keyOf(c.id), 'follow') } : {}, net.keyOf(c.line), c.dest, null, s.minutes(Math.round((c.eta - now()) / 60))))),
+        muted(s.metroComing(duration(Math.max(0, Math.round(age / 5) * 5)))),
+      ] : []),
+      el('h2', { textContent: s.scheduled }),
       scheduled.length ? el('ul', {}, ...scheduled.map((d) => row({}, netOf(id).keyOf(d.line), d.dest, null, hhmm.format(d.t * 1000)))) : muted(noticesAt(stop).some((n) => !n.warn) ? s.noneLeft : words(id, netOf(id).state === 'ended' ? 'Ended' : 'None')),
       scheduled.length ? muted(words(id, 'Times')) : null,
       ...stop.lines.map(rough),
@@ -1007,10 +1024,11 @@ function stopPanel(id) {
 function netWords(net, key = line) {
   const say = (what) => t()[net.kind + what];
   if (net.state !== 'ok') return say({ loading: 'Loading', down: 'Down', ended: 'Ended' }[net.state]);
-  const n = [...vehicles.values()].filter((v) => v.metro === net && visible(v.line)).length;
-  if (n) return say('Status')(n);
-  const own = key ? [key] : [...net.lines.keys()];
-  return own.some(haltedNow) ? t().notShown : say('None');
+  const own = [...vehicles.values()].filter((v) => v.metro === net && visible(v.line));
+  const known = own.filter((v) => v.live).length;
+  if (known) return t().metroStatusLive(known, own.length - known);
+  if (own.length) return say('Status')(own.length);
+  return (key ? [key] : [...net.lines.keys()]).some(haltedNow) ? t().notShown : say('None');
 }
 
 const link = (textContent, href) => el('a', { textContent, href });
@@ -1031,7 +1049,11 @@ function showStatus() {
   else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, `${city.path}?demo=1`));
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
-  else out.textContent = (n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none) + (running.length ? ` · ${s.byTimetable(running)}` : '');
+  else {
+    const estimated = running.includes('metro') && nets.get('metro').liveLines.size > 0;
+    const planned = estimated ? running.filter((kind) => kind !== 'metro') : running;
+    out.textContent = [n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none, estimated && s.metroEstimated, planned.length && s.byTimetable(planned)].filter(Boolean).join(' · ');
+  }
 }
 let visits = null; // { here, total, since }, each null when it is not known
 function showVisits() {

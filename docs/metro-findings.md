@@ -5,15 +5,15 @@ Checked on 30 December 2026.
 | Question | Metropolitano de Lisboa | Metro do Porto |
 |---|---|---|
 | Timetable (GTFS) | [Its own site](https://www.metrolisboa.pt/dados-abertos/), CC BY-SA 4.0, valid to 31 July 2027 | [Its own site](https://www.metrodoporto.pt/pages/337), no licence stated, **valid to 31 December 2026** |
-| Train positions | None | None found |
-| Live waiting times | Yes, through an API that needs a free account. Used for the state of each line, see below | None found |
+| Train positions | None. Estimated from the waiting times, see below | None found |
+| Live waiting times | Yes, through an API that needs a free account. Used for the trains and the state of each line, see below | None found |
 | Times | To the second, with arrival and departure | To the minute, one time per station |
 | Length of the trains | Not given | Not given |
 | Path between stations | Straight strokes | Straight strokes |
 
 ## Consequences
 
-- **Trains are drawn by timetable and always labelled so.** They do not count as vehicles with GPS, and the switch between estimated and GPS positions does not apply to them.
+- **Trains are drawn by timetable and labelled so, except in Lisbon while the metro announces waiting times.** Those are labelled as estimated. Neither counts as a vehicle with GPS, and the switch between estimated and GPS positions does not apply to them.
 - **The Porto file on the city's open data portal is older** (it ended on 25 October), so we read the operator's site.
 - **When a timetable ends, trains disappear and the page says why.** The server looks for a new file every day. Nothing is made up in between.
 - `www.metrolisboa.pt` refused connections from the cloud machine where this was built. The server then uses the copy of the same file at the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716). Whether a home connection in Portugal gets through is not tested.
@@ -49,5 +49,20 @@ Its documentation lists the addresses but not the fields. This comes from a samp
   Three platforms had `"--"` for all trains and a reading from months or years ago, so a platform without trains keeps its last reading.
 - `infoEstacao/todos`: stations with the same codes as the timetable. `infoDestinos/todos`: the numbers of the destinations.
 
-The app uses the state of the lines, and the waiting times only to see whether a line with trouble still has trains. See [notices.md](notices.md).
-The same train number appears at several stations, so placing trains by the waiting times looks possible. That is not done yet.
+The app uses the state of the lines for its notices, see [notices.md](notices.md), and the waiting times to place the trains.
+
+## Lisbon's trains
+
+`server/metro-live.js` asks for all waiting times every 10 seconds, once for everybody, and only while somebody has the map open.
+
+- **Where a train is.** It is between the last station that no longer expects it and the first one that does. The seconds left, compared with the timetabled time between the two, say how far along.
+- **What cannot be known.** Its real speed, and the arrival at most last stations, which is not announced. There the timetabled time from the station before is used.
+- **Where it goes.** The destination in the answer belongs to the platform, not the train: train 9B was announced towards Odivelas, and expected next on its way back from Campo Grande. So a trip ends where the train is first expected on its way back, or before the first station that expects later trains but not this one.
+- **On the map** a train waits rather than slide back when an estimate gets later, and catches up gently when it gets earlier.
+- **Station cards** show the announced times, then the timetable after the last of them. "Go here" still plans by timetable, and shows the announced train for the next metro ride.
+- **When it falls back to the timetable,** line by line: no new reading for 60 seconds, readings from fewer than a quarter of its platforms, or no train announced. The page says which of the two it is showing.
+- `sairServico` and `UT` were always 0 and 2. We do not know what they mean, and do not use them.
+
+**What is tested, and what is not.** The sample has three answers in 24 seconds. In it 26 trains were placed, against 25 in the timetable, and all moved on plausibly from one answer to the next.
+Longer runs were tested only on made-up trains that follow the timetable with delays (`scripts/metro-sim.js`). **Not seen yet on real data:** a train going from arriving to leaving to turning round,
+the first and last trains of the day, summer time, and what the service sends in a disruption. How far the estimates are from the real trains has not been measured.

@@ -13,6 +13,7 @@ import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
 import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
+import { MetroLive } from './metro-live.js';
 import { MetroState } from './metro-state.js';
 import { Notices } from './notices.js';
 import { TimetableStore } from './timetable.js';
@@ -99,12 +100,16 @@ const budget = new Budget();
 const visits = new Visits(join(DATA, 'visits.json'));
 const notices = new Notices(join(DATA, 'notices.json'));
 const metroState = new MetroState();
+const metroLive = new MetroLive({ ask: (what) => metroState.ask(what) });
+/** Where the trains are, for the only metro that announces waiting times and only with its key, or null. */
+const liveOf = (city, kind) => (city === 'lisboa' && kind === 'metro' && metroState.ready ? metroLive : null);
 /** What a city's pages are told: what was switched on by hand, and in Lisbon what the metro says of its lines. */
 function noticesOf(city, demo) {
   const byHand = notices.of(city, { demo });
   const timetable = city === 'lisboa' && cities['']?.metro.store.current;
   if (!timetable) return byHand;
   metroState.watch(timetable);
+  if (metroState.ready) metroLive.watch(timetable); // so that trains are ready when a page asks for them
   return [...byHand, ...metroState.notices(timetable)];
 }
 function send(req, res, status, type, body, cache, zipped = null) {
@@ -132,6 +137,7 @@ const network = new WeakMap(); // timetable -> stops and lines, worked out once
 // cache header says. See docs/hosting.md.
 const LIVE = { keep: 1000, cache: 'public, max-age=2' };
 const TRAINS = { keep: 60_000, cache: 'public, max-age=60' };
+const NOW = { keep: 3000, cache: 'public, max-age=3' };
 const SLOT = 900; // seconds, as in web/metro.js
 const PLAN = { keep: 600_000, cache: 'public, max-age=600' };
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
@@ -150,6 +156,7 @@ function share(req, res, key, { keep, cache }, make) {
 
 async function answer(req, res, url, { store, state, poller, timetableOnly }, [what, version, id], { place, city, kind }) {
   const told = () => noticesOf(city, kind === 'demo');
+  const trainsNow = liveOf(city, kind);
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
@@ -164,8 +171,14 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     const tt = store.current;
     if (!tt) return json(req, res, 200, { version: null, failed: Boolean(store.error) });
     return share(req, res, `${place} trains ${tt.version} ${slot}`, TRAINS, () => ({
-      version: tt.version, inForce: inForce(tt, Date.now() / 1000), ...trainsBetween(tt, slot * SLOT - 60, (slot + 1) * SLOT + 60),
+      version: tt.version, inForce: inForce(tt, Date.now() / 1000), now: Boolean(trainsNow), ...trainsBetween(tt, slot * SLOT - 60, (slot + 1) * SLOT + 60),
     }));
+  }
+  if (what === 'now' && trainsNow) {
+    // Trains placed by the waiting times the metro announces. For lines not listed, the timetable is all there is.
+    const tt = store.current;
+    trainsNow.watch(tt);
+    return share(req, res, `${place} now`, NOW, () => trainsNow.trains(tt));
   }
   if (what === 'plan') {
     // The timetable of the hours after this one, for the page to plan trips with. Also only about now.
@@ -220,7 +233,8 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     await poller.watch();
     return share(req, res, `${place} stop ${version} ${id}`, STOP, () => {
       const now = Date.now() / 1000;
-      const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
+      trainsNow?.watch(tt);
+      const coming = trainsNow ? trainsNow.approaching(tt, id, now) : state.version === tt.version ? state.approaching(tt, id, now) : [];
       const halts = told();
       const order = new Intl.Collator('pt', { numeric: true }).compare;
       return {

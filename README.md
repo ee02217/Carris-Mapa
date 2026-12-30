@@ -57,7 +57,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 |---|---|---|
 | Buses | **Live**, Carris | **Live**, STCP |
 | Trams | **Live**, Carris | By timetable, lines 1, 18 and 22 |
-| Metro | By timetable | By timetable |
+| Metro | Estimated from the metro's own waiting times, or by timetable without them | By timetable |
 | Ferries | By timetable, Transtejo Soflusa | |
 
 - **Live** vehicles are shown at an estimate of where they are now, from their last GPS position. A button switches to real GPS positions, 2 minutes behind. Tap a vehicle to see how old its data is.

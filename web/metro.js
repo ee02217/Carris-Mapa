@@ -1,5 +1,6 @@
 // The metro of the city, the ferries of Lisbon and the trams of Porto. No operator says where its trains or
-// boats are, so they are drawn where the timetable puts them, and never called live. Lines,
+// boats are, so they are drawn where the timetable puts them, and never called live. Only Lisbon's metro
+// announces waiting times: its trains are drawn where these put them, and called estimated. Lines,
 // stations and trains carry the prefix "metro:", "ferry:" or "tram:" in the page, because buses may
 // use the same numbers. A boat or a tram is a train here, and its terminal or stop a station.
 import { pointAt, toMetres } from '../core/shape.js';
@@ -9,6 +10,11 @@ const SLOT = 900; // seconds, as in server/index.js
 // Seconds at the first and last station (the server allows for 60 at most), and at others
 // where the timetable gives one time only.
 const WAITS = { metro: { end: 30, stop: 20 }, ferry: { end: 60, stop: 60 }, tram: { end: 60, stop: 15 } };
+
+const RENEW = 10; // seconds between looks at the waiting times
+const OLD = 60; // seconds after which they are no longer used, and the timetable is
+const FASTEST = 25; // metres a second at which a train on screen may catch up with a new estimate
+const FAR = 800; // metres ahead of a new estimate that are too much to wait for
 
 const KIND = /^(metro|ferry|tram):/;
 /** 'metro', 'ferry' or 'tram' for what is known by timetable only, null for the rest. */
@@ -85,8 +91,35 @@ class Train {
   }
 }
 
+/**
+ * Where to draw a train that was drawn at `before` { s, time } when the newest estimate puts it at `s`.
+ * It never slides back: it waits until the estimate has caught up, unless that was far wrong.
+ */
+export function smooth(before, s, time) {
+  if (!before || time < before.time || time - before.time > 5 || before.s - s > FAR) return s;
+  return s <= before.s ? before.s : Math.min(s, before.s + (time - before.time) * Math.max(FASTEST, (s - before.s) / 8));
+}
+
+/** A train placed by the waiting times. Each answer brings new ones, and the train on the map stays the same. */
+class LiveTrain extends Train {
+  constructor(...all) { super(...all); this.live = true; this.shown = null; }
+  update(row, pattern) {
+    Object.assign(this, { row, pattern });
+    this.info = { ...this.info, dest: pattern.dest };
+  }
+  at(time) {
+    const p = super.at(time);
+    if (!p) return null;
+    const s = smooth(this.shown, p.s, time);
+    this.shown = { s, time };
+    return s === p.s ? p : { ...p, s, ...pointAt(p.shape, s) };
+  }
+}
+
 /** The stops a train has still to reach, from the place `next` in its list on, as [stop, timetabled arrival]. */
 export const stopsLeft = ({ stops }, row, next) => stops.slice(next).map((stop, i) => [stop, row[2] + row[3 + 2 * (next + i)]]);
+
+const NONE = new Set();
 
 export class Metro {
   /** @param kind 'metro', 'ferry' or 'tram'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */
@@ -94,11 +127,12 @@ export class Metro {
     this.api = new Api(false, `${base}/${kind}`);
     this.keyOf = (id) => `${kind}:${id}`;
     this.waits = WAITS[kind];
-    Object.assign(this, { kind, now, changed, lines: new Map(), stops: new Map(), colours: new Map(), slots: new Map(), paths: [] });
+    Object.assign(this, { kind, now, changed, lines: new Map(), stops: new Map(), colours: new Map(), slots: new Map(), paths: [], latest: null });
     this.state = 'loading'; // then 'ok', 'ended' (its last day has passed) or 'down'
   }
 
   async run() {
+    if (this.kind === 'metro') this.renew();
     for (;;) {
       const wait = await this.look().catch((e) => {
         console.warn(`${this.kind}: ${e.message}`);
@@ -110,6 +144,35 @@ export class Metro {
       if (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
     }
   }
+
+  /** For ever: asks where the trains are now, if the server says that it knows. */
+  async renew() {
+    for (;;) {
+      if (this.asks && this.api.version) await this.#ask().catch((e) => console.warn(`${this.kind}: ${e.message}`));
+      if (this.latest && !this.liveLines.size) this.latest = null;
+      if (this.asks) this.changed(this, false);
+      await new Promise((r) => setTimeout(r, (this.asks ? RENEW : 2) * 1000));
+      if (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
+    }
+  }
+  async #ask() {
+    const data = await this.api.get('/now', true);
+    if (data.version !== this.api.version || !data.lines.length) { this.latest = null; return; }
+    await this.api.needShapes(data.patterns.map((p) => p.shape));
+    const trains = new Map(data.trains.map((row) => {
+      const id = this.keyOf(row[0]);
+      const pattern = data.patterns[row[1]];
+      const known = this.latest?.trains.get(id);
+      if (known?.pattern.shape !== pattern.shape) return [id, new LiveTrain(this, row, pattern)];
+      known.update(row, pattern);
+      return [id, known];
+    }));
+    this.latest = { t: data.t, lines: new Set(data.lines.map(this.keyOf)), trains };
+  }
+  /** The lines whose trains are placed by the waiting times and not by the timetable. */
+  get liveLines() { return this.latest && this.now() - this.latest.t < OLD ? this.latest.lines : NONE; }
+  /** True for a train that no longer stands for anything, because its line has gone over to the other source. */
+  outdated(id, train) { return train.live ? this.latest?.trains.get(id) !== train || !this.liveLines.has(train.line) : this.liveLines.has(train.line); }
 
   /** Loads the trains of this quarter of an hour, and of the next one when it is near. @returns seconds until the next look */
   async look() {
@@ -124,6 +187,7 @@ export class Metro {
       if (fresh) await this.load(data.version);
       await this.api.needShapes(data.patterns.map((p) => p.shape));
       this.slots.set(wanted, data.trains.map((row) => new Train(this, row, data.patterns[row[1]])));
+      this.asks = data.now === true;
       this.state = data.inForce ? 'ok' : 'ended';
       this.changed(this, fresh);
     }
@@ -160,6 +224,8 @@ export class Metro {
   * trains() {
     const time = this.now();
     const slot = this.slots.get(Math.floor(time / SLOT)) ?? [];
-    for (const t of slot) if (placeOf(t.pattern, t.row, time, this.waits)) yield [this.keyOf(t.row[0]), t];
+    const { liveLines } = this;
+    for (const [id, t] of liveLines.size ? this.latest.trains : []) if (liveLines.has(t.line) && placeOf(t.pattern, t.row, time, this.waits)) yield [id, t];
+    for (const t of slot) if (!liveLines.has(t.line) && placeOf(t.pattern, t.row, time, this.waits)) yield [this.keyOf(t.row[0]), t];
   }
 }

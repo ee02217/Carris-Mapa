@@ -26,7 +26,8 @@ The page asks the server only for the vehicle that is open, and again only once 
 - **May have passed:** by the estimate it reached the stop over half a minute ago, but no newer position has confirmed it. The stop itself still says "arriving".
 - **Without times:** vehicles off their route, on a line without a published path or real times, or silent for 4 minutes. The stops are listed on their own.
 - **Without stops:** vehicles whose route is not known, or that drive the opposite way of the trip they report. About 1 in 100 in Lisbon does, often to get to where its trip begins. No stop expects it until it is there.
-- **Metros, ferries and Porto's trams:** the arrival times of the timetable, and labelled so.
+- **Lisbon's metro, with its key set:** the waiting times it announces at each platform, see [metro-findings.md](metro-findings.md#lisbons-trains). Estimated, and labelled so.
+- **Porto's metro, the ferries and Porto's trams, and Lisbon's metro without waiting times:** the arrival times of the timetable, and labelled so.
 
 Measurements behind these numbers are in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
 

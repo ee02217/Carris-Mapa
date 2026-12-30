@@ -1,7 +1,7 @@
 // The state of each line of the Lisbon metro, from its official service (EstadoServicoML).
 // It needs a free account: the key and secret are settings of the server, and are never sent
 // to a page or written to the log. Without them, or when the service fails, the metro is
-// shown by its timetable alone. See docs/metro-findings.md.
+// shown by its timetable alone. Where the trains are is worked out in metro-live.js.
 import { trainsBetween } from './schedule.js';
 import { atMost } from './protect.js';
 

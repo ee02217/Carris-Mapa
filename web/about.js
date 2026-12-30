@@ -38,7 +38,7 @@ const TEXT = {
   pt: {
     button: 'Sobre este projeto', title: 'Sobre o',
     why: 'Porquê este projeto', reason: 'Sobretudo porque é um projeto divertido. E, com sorte, ajuda Portugal a avançar na qualidade da digitalização.', uses: 'O que usa', inspiration: 'Inspiração', source: 'o código desse projeto', honest: 'O que está a ver', code: 'Código',
-    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa e linhas do metro', metro: 'horários do metro', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
+    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro', metro: 'horários do metro', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
     estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.',
     licence: 'Feito por Sérgio Sá. Código aberto, com licença MIT.',
@@ -46,7 +46,7 @@ const TEXT = {
   en: {
     button: 'About this project', title: 'About',
     why: 'Why this project', reason: 'Mostly because it is a fun project. And hopefully it helps Portugal move ahead in the quality of its digitalisation.', uses: 'What it uses', inspiration: 'Inspiration', source: 'the code of that project', honest: 'What you are seeing', code: 'Code',
-    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data and metro tracks', metro: 'metro timetables', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
+    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places and metro tracks', metro: 'metro timetables', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
     estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.',
     licence: 'Made by Sérgio Sá. Open source, under the MIT licence.',

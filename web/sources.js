@@ -72,5 +72,8 @@ export class Api {
     return this.lines.get(name);
   }
 
+  /** The timetable of the next few hours, by the number of the hour since 1970. */
+  plan(hour) { return this.get(`/plan/${hour}`); }
+
   stop(id) { return this.get(`/stop/${encodeURIComponent(this.version)}/${encodeURIComponent(id)}`, true); }
 }

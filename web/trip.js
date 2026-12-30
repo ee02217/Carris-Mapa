@@ -1,0 +1,305 @@
+// Going somewhere: where from, the ways to get there, and the steps of one of them.
+// The ways are worked out here in the page. The start and the destination are not sent
+// anywhere. To show the coming bus, the page asks about the stop where one gets on.
+import maplibregl from './maplibre.js';
+import { network, plan } from '../core/planner.js';
+import { pointAt, stopPositions, toLatLon, toMetres } from '../core/shape.js';
+import { t } from './i18n.js';
+import { bare, isMetro } from './metro.js';
+
+const FRESH = 120_000; // milliseconds a known position of the person is good for
+const REDO = 60; // seconds after which the list of ways is worked out again
+const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
+const clock = (unix) => hhmm.format(unix * 1000);
+const minutes = (seconds) => Math.max(1, Math.round(seconds / 60));
+const empty = { type: 'FeatureCollection', features: [] };
+
+export class Trips {
+  constructor(app) {
+    this.app = app;
+    this.trip = null; // { to, from, ask, ways, state, chosen, at, live }
+    this.me = null; // { lat, lon, t }, kept in this page only
+    this.net = null; // { hour, version, net, notes }
+    this.marks = [];
+    setInterval(() => this.#refresh(), 7000);
+  }
+
+  get active() { return Boolean(this.trip); }
+  /** True while the next tap on the map, or the next search, chooses where to start. */
+  get choosing() { return this.app.picked()?.type === 'trip' && Boolean(this.trip?.ask) && this.trip.ask !== 'locating'; }
+  get way() { return this.trip?.chosen == null ? null : this.trip.ways[this.trip.chosen]; }
+  /** The lines of the way on the map, so that all others can be left out, or null. */
+  get lines() { const legs = (this.way ?? this.trip?.ways?.[0])?.legs; return legs?.length ? new Set(legs.map((l) => l.line)) : null; }
+  get vehicle() { return this.trip?.live?.id ?? null; }
+
+  end() { if (this.trip) { this.trip = null; this.draw(); } }
+  seen({ latitude: lat, longitude: lon }) { this.me = { lat, lon, t: Date.now() }; }
+
+  goTo(place) {
+    this.app.clearLine();
+    this.trip = { to: place, from: null, ask: 'locating', ways: null, state: null, chosen: null, live: null };
+    this.app.open({ type: 'trip' });
+    if (this.me && Date.now() - this.me.t < FRESH) this.#fromMe(); else this.locate();
+  }
+  locate() {
+    const { trip } = this;
+    trip.ask = 'locating';
+    this.app.changed();
+    const failed = () => { if (this.trip === trip && trip.ask === 'locating') { trip.ask = 'unknown'; this.app.changed(); } };
+    if (!navigator.geolocation) { failed(); return; }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      this.seen(coords);
+      if (this.trip === trip && trip.ask === 'locating') this.#fromMe();
+    }, failed, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
+  }
+  #fromMe() {
+    const [x, y] = toMetres(this.me.lat, this.me.lon);
+    const near = !this.app.api.version || [...this.app.stops().values()].some((s) => { const [a, b] = toMetres(s.lat, s.lon); return Math.hypot(a - x, b - y) < 2500; });
+    if (!near) { this.trip.ask = 'far'; this.app.changed(); return; }
+    this.startFrom({ ...this.me, me: true });
+  }
+  startFrom(place) {
+    Object.assign(this.trip, { from: place, ask: null, ways: null, chosen: null, live: null });
+    this.#search();
+  }
+
+  // --- Working out the ways ---
+
+  async #network() {
+    const { api, now, stop, metro: trains } = this.app;
+    const hour = Math.floor(now() / 3600);
+    if (this.net?.hour === hour && this.net.version === api.version && this.net.metro !== 'missing') return this.net;
+    const [bus, metro] = await Promise.all([api.plan(hour), trains.api.plan(hour).catch(() => null)]);
+    // Right after opening the page its stops may still be on their way.
+    for (let i = 0; bus.stops.length && !(api.version === bus.version && stop(bus.stops[0])); i++) {
+      if (i === 60) throw new Error('the page has no stops yet');
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const parts = [{ data: bus, stopOf: stop }];
+    if (metro?.inForce) {
+      if (trains.api.version !== metro.version) await trains.look().catch(() => {}); // its stations are not loaded yet
+      if (trains.api.version === metro.version) parts.push({ data: metro, stopOf: (id) => trains.stops.get(id), prefix: 'metro:' });
+    }
+    this.net = { hour, version: bus.version, net: network(parts), expired: !bus.inForce, metro: !metro || metro.inForce && parts.length < 2 ? 'missing' : metro.inForce ? 'ok' : 'expired' };
+    return this.net;
+  }
+  async #search() {
+    const { trip } = this;
+    trip.state = 'planning';
+    this.app.changed();
+    try {
+      const { net } = await this.#network();
+      await new Promise((r) => setTimeout(r, 20)); // let the page show that it is searching
+      if (this.trip !== trip || !trip.from) return;
+      trip.at = this.app.now();
+      trip.ways = plan(net, trip.from, trip.to, trip.at);
+      trip.state = 'done';
+    } catch (e) {
+      console.warn(`Trip: ${e.message}`);
+      if (this.trip !== trip) return;
+      trip.state = 'failed';
+    }
+    if (trip.chosen != null) return;
+    this.app.changed();
+    this.#fit(trip.ways?.[0]);
+  }
+  async #refresh() {
+    const { trip } = this;
+    if (!trip || document.hidden) return;
+    if (trip.chosen == null) {
+      if (trip.state !== 'done' || this.app.now() - trip.at < REDO || this.app.picked()?.type !== 'trip') return;
+      try {
+        const { net } = await this.#network();
+        if (this.trip !== trip || trip.chosen != null || !trip.from) return;
+        trip.at = this.app.now();
+        trip.ways = plan(net, trip.from, trip.to, trip.at);
+        this.app.changed();
+      } catch (e) { console.warn(`Trip: ${e.message}`); }
+      return;
+    }
+    const { way } = this;
+    // The vehicle to wait for next: of the first ride that has not left yet. The metro sends no positions.
+    const k = way.legs.findIndex((l) => l.board > this.app.now() - 300 && !isMetro(l.line));
+    const leg = way.legs[k];
+    if (!leg) { trip.live = null; return; }
+    try {
+      const { coming } = await this.app.api.stop(leg.stops[0].id);
+      if (this.trip !== trip || this.way !== way) return;
+      const same = coming.filter((c) => c.line === leg.line && c.eta != null && !c.ends && (k === 0 || c.eta >= way.legs[k - 1].alight));
+      // The very trip, or else the next vehicle going the same way.
+      const found = same.find((c) => c.trip === leg.trip) ?? same.find((c) => c.dest === leg.dest);
+      trip.live = found ? { ...found, leg } : null;
+    } catch (e) { console.warn(e.message); }
+    this.app.changed();
+  }
+  #choose(i) {
+    Object.assign(this.trip, { chosen: i, live: null });
+    this.app.changed();
+    if (i != null) { this.#fit(this.way); this.#refresh(); }
+  }
+
+  // --- On the map ---
+
+  addLayers(before) {
+    const { map } = this.app;
+    map.addSource('trip', { type: 'geojson', data: empty });
+    const layout = { 'line-join': 'round', 'line-cap': 'round' };
+    const width = ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8];
+    map.addLayer({ id: 'trip-edge', type: 'line', source: 'trip', filter: ['!', ['get', 'walk']], layout, paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 12] } }, before);
+    map.addLayer({ id: 'trip', type: 'line', source: 'trip', filter: ['!', ['get', 'walk']], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': width } }, before);
+    map.addLayer({ id: 'trip-walk', type: 'line', source: 'trip', filter: ['get', 'walk'], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': 4, 'line-dasharray': [0.2, 1.8] } }, before);
+  }
+  #colour(line) { return this.app.metro.colours.get(line) ?? (this.app.badge(line).classList.contains('tram') ? '#c98a00' : '#1558c0'); }
+
+  /** The part of a line's path between two stops, or straight from stop to stop when it has none. */
+  #path(leg) {
+    const own = (isMetro(leg.line) ? this.app.metro.api : this.app.api).shapes.get(bare(leg.shape));
+    const at = own && stopPositions(own, leg.all);
+    if (!at) return leg.stops.map((s) => [s.lon, s.lat]);
+    const [a, b] = [at[leg.i], at[leg.j]];
+    const end = (s) => { const p = pointAt(own, s); return toLatLon(p.x, p.y).reverse(); };
+    const between = [];
+    own.cum.forEach((d, i) => { if (d > a && d < b) between.push(toLatLon(own.xs[i], own.ys[i]).reverse()); });
+    return [end(a), ...between, end(b)];
+  }
+  async #needPaths(way) {
+    const ids = (metro) => way.legs.filter((l) => l.shape && isMetro(l.line) === metro).map((l) => bare(l.shape));
+    await Promise.all([this.app.api.needShapes(ids(false)), this.app.metro.api.needShapes(ids(true))]);
+  }
+  draw() {
+    const { map } = this.app;
+    const { trip } = this;
+    const way = trip && (this.way ?? trip.ways?.[0]);
+    const key = trip ? [trip.to.lat, trip.to.lon, trip.from?.lat, trip.from?.lon, way?.leave, way?.arrive, way?.legs.map((l) => l.trip).join()].join() : '';
+    if (key === this.drawn || !map.getSource('trip')) return;
+    this.drawn = key;
+    for (const m of this.marks) m.remove();
+    this.marks = [];
+    const mark = (p, kind) => {
+      const e = this.app.el('div', { class: `mark ${kind}` });
+      this.marks.push(new maplibregl.Marker({ element: e }).setLngLat([p.lon, p.lat]).addTo(map));
+    };
+    if (trip) { mark(trip.to, 'to'); if (trip.from) mark(trip.from, 'from'); }
+    if (map.getLayer('metro')) map.setPaintProperty('metro', 'line-opacity', way ? 0.25 : 1);
+    if (!way) { map.getSource('trip').setData(empty); return; }
+    const paint = () => {
+      const line = (coordinates, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+      map.getSource('trip').setData({ type: 'FeatureCollection', features: [
+        ...way.walks.filter((w) => w.seconds > 20).map((w) => line([[w.from.lon, w.from.lat], [w.to.lon, w.to.lat]], { walk: true, colour: document.documentElement.dataset.theme === 'dark' ? '#dfe8f0' : '#1d2329' })),
+        ...way.legs.map((l) => line(this.#path(l), { walk: false, colour: this.#colour(l.line) })),
+      ] });
+    };
+    this.#needPaths(way).then(() => { if (this.drawn === key) paint(); }, (e) => { console.warn(e.message); this.drawn = null; });
+  }
+  #fit(way) {
+    if (!way || this.app.picked()?.type !== 'trip') return;
+    const bounds = new maplibregl.LngLatBounds();
+    for (const w of way.walks) for (const p of [w.from, w.to]) bounds.extend([p.lon, p.lat]);
+    for (const l of way.legs) for (const s of l.stops) bounds.extend([s.lon, s.lat]);
+    this.app.map.fitBounds(bounds, {
+      pitch: 30, maxZoom: 16,
+      padding: this.app.phone() ? { top: 170, bottom: this.app.room() + 75, left: 40, right: 60 } : { top: 60, bottom: 60, left: 450, right: 60 },
+    });
+  }
+
+  // --- In the panel ---
+
+  #badge(line) { return isMetro(line) ? this.app.metroBadge(line) : this.app.badge(line); }
+  #leave(way) {
+    const s = t();
+    const left = way.leave - this.app.now();
+    if (!way.legs.length || Math.abs(left) < 60) return s.leaveNow;
+    if (left < 0) return s.missed;
+    return left < 3600 ? s.leaveIn(Math.floor(left / 60)) : s.leaveAt(clock(way.leave));
+  }
+
+  panel() {
+    const { trip } = this;
+    if (!trip) return null;
+    const { el, heading, muted } = this.app;
+    const s = t();
+    const top = heading(el('h1', { textContent: s.goTo(trip.to.name ?? s.pin.toLowerCase()) }));
+    if (trip.ask === 'locating') return [top, muted(s.locating), el('div', { class: 'actions' }, el('button', { type: 'button', textContent: s.chooseStart, onclick: () => { trip.ask = 'choose'; this.app.changed(); } }))];
+    if (trip.ask) {
+      return [
+        top, trip.ask !== 'choose' && muted(trip.ask === 'far' ? s.startFar : s.startUnknown),
+        el('h2', { textContent: s.chooseStart }), el('p', { textContent: s.chooseHow }),
+        el('div', { class: 'actions' }, el('button', { type: 'button', textContent: s.searchStart, onclick: () => this.app.search() }),
+          el('button', { type: 'button', textContent: s.useMe, onclick: () => this.locate() })),
+      ];
+    }
+    if (this.way) return this.#steps(top);
+    const start = el('button', { type: 'button', class: 'item start', onclick: () => { trip.ask = 'choose'; this.app.changed(); } },
+      el('span', { class: 'text' }, el('small', { textContent: s.startAt }), trip.from.me ? s.me : trip.from.name ?? s.pin), el('span', { class: 'when', textContent: s.change }));
+    if (trip.state === 'planning') return [top, start, muted(s.planning)];
+    if (trip.state === 'failed') return [top, start, muted(s.planFailed), this.#again()];
+    return [
+      top, start, ...this.#warnings(trip.ways),
+      !trip.ways.length && !this.net.expired && muted(s.noWay),
+      el('ul', { class: 'ways' }, ...trip.ways.map((w, i) => el('li', {}, this.#option(w, i)))),
+    ];
+  }
+  #again() { return this.app.el('div', { class: 'actions' }, this.app.el('button', { type: 'button', textContent: t().again, onclick: () => { Object.assign(this.trip, { chosen: null, live: null }); this.#search(); } })); }
+  #warnings(ways) {
+    const buses = ways.some((w) => w.legs.some((l) => !isMetro(l.line)));
+    const s = t();
+    const notice = (textContent) => this.app.el('p', { class: 'notice', textContent });
+    return [
+      this.net.expired ? notice(s.expired) : buses && !this.app.fits() && notice(s.misfit),
+      this.net.metro !== 'ok' && this.app.muted(this.net.metro === 'expired' ? s.metroExpired : s.metroMissing),
+    ];
+  }
+  #option(way, i) {
+    const { el } = this.app;
+    const s = t();
+    const foot = (seconds) => el('span', { class: 'foot', textContent: `${minutes(seconds)}`, ariaLabel: s.onFoot(minutes(seconds)) });
+    const chain = [];
+    way.walks.forEach((w, k) => {
+      if (w.seconds > 90 || !way.legs.length) chain.push(foot(w.seconds));
+      if (way.legs[k]) chain.push(this.#badge(way.legs[k].line));
+    });
+    return el('button', { type: 'button', class: 'item way', onclick: () => this.#choose(i) },
+      el('span', { class: 'text' },
+        way.tags.length ? el('span', { class: 'tags' }, ...way.tags.map((x) => el('span', { class: 'tag', textContent: s[x] }))) : null,
+        el('span', { class: 'chain' }, ...chain),
+        el('small', { textContent: `${this.#leave(way)}, ${s.arrives(clock(way.arrive))}` })),
+      el('span', { class: 'when', textContent: s.total(minutes(way.arrive - way.leave)) }));
+  }
+  #steps(top) {
+    const { el, muted, now, duration } = this.app;
+    const { way, trip } = this;
+    const s = t();
+    const step = (icon, title, detail, when, more = null) => el('li', { class: 'step' }, el('div', { class: 'item' }, icon, el('span', { class: 'text' }, title, detail && el('small', { textContent: detail }), more), when && el('span', { class: 'when', textContent: when })));
+    const steps = [];
+    const foot = (w, name) => {
+      if (w.seconds < 30) return;
+      const metres = Math.max(50, Math.round((w.seconds * 1.2) / 50) * 50);
+      steps.push(step(el('span', { class: 'foot' }), s.walkTo(name), s.walkHow(minutes(w.seconds), metres < 1000 ? `${metres} m` : `${(metres / 1000).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 })} km`)));
+    };
+    way.walks.forEach((w, k) => {
+      const leg = way.legs[k];
+      foot(w, leg ? leg.stops[0].name : trip.to.name ?? s.pin.toLowerCase());
+      if (!leg) return;
+      const live = trip.live?.leg === leg ? trip.live : null;
+      const wait = live && (live.eta - now()) / 60;
+      const tight = live && live.trip === leg.trip && k === 0 && live.eta < now() + w.seconds && now() < leg.board;
+      const more = el('span', {},
+        leg.later.length ? el('small', { textContent: s.nextOnes(leg.later.map(clock).join(', ')) }) : null,
+        live && el('button', { type: 'button', class: 'live', onclick: () => this.app.openVehicle(live.id, 'follow') },
+          s.liveAt(live.line, Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })),
+        tight ? el('small', { textContent: s.tight }) : null,
+        live && this.app.fits() && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
+      steps.push(step(this.#badge(leg.line), s.towards(leg.dest ?? ''), s.boardAt(leg.stops[0].name, leg.j - leg.i), clock(leg.board), more));
+      steps.push(step(el('span', { class: 'pin' }), s.getOff(leg.stops[leg.stops.length - 1].name), null, clock(leg.alight)));
+    });
+    const gone = way.legs.length && way.leave < now() - 60;
+    return [
+      top,
+      el('p', {}, el('strong', { textContent: `${this.#leave(way)}, ${s.arrives(clock(way.arrive))}` }), ` (${s.total(minutes(way.arrive - way.leave))})`),
+      ...this.#warnings([way]),
+      el('ul', { class: 'steps' }, ...steps),
+      muted(s.planNote),
+      el('div', { class: 'actions' }, el('button', { type: 'button', textContent: `‹ ${s.back}`, onclick: () => { this.#choose(null); this.#fit(trip.ways[0]); } }), gone ? this.#again().firstChild : null),
+    ];
+  }
+}

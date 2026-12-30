@@ -4,6 +4,7 @@ import { decodeEntities } from '../core/fiware.js';
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { readableName } from '../core/names.js';
 import { atMost } from './protect.js';
+import { lineOf, stationName } from './trains.js';
 
 const CARRIS = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const PORTO_DATA = 'https://dadosabertos.cm-porto.pt/api/3/action/package_show?id=horarios-paragens-e-rotas-stcp';
@@ -27,8 +28,16 @@ const BERTHS = {
   2: [38.6998, -9.0067], 3: [38.64801, -9.09604], 5: [38.70429, -9.14501], 6: [38.68839, -9.14787], 8: [38.69423, -9.19862],
   9: [38.67476, -9.23063], 10: [38.67814, -9.20757], 11: [38.694, -9.2264], 15: [38.7061, -9.13322], 16: [38.65143, -9.07945],
 };
+// CP's trains: one file for the whole country, a timetable without positions. See docs/cp-findings.md.
+const CP = 'https://publico.cp.pt/gtfs/gtfs.zip';
+const CP_COPY = 'https://files.mobilitydatabase.org/mdb-2057/latest.zip'; // the same timetable, up to a day older
 const kept = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const tracks = (city) => kept(`./tracks/${city}.json`);
+
+const trains = (city) => ({
+  tracks: tracks(`cp-${city}`), lineOf: (...route) => lineOf(city, ...route), name: stationName,
+  timetable: (timeout) => get(CP, 20_000).catch(() => get(CP_COPY, timeout)),
+});
 
 const LARGEST = 250e6; // bytes; the largest today is the Carris Metropolitana timetable, 150 MB
 const LARGEST_LIVE = 20e6;
@@ -85,6 +94,7 @@ export const CITIES = {
     },
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
     ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },
+    train: trains('lisboa'),
   },
   porto: {
     prefix: 'porto/',
@@ -100,5 +110,6 @@ export const CITIES = {
     live: async () => decodeEntities(JSON.parse(await CITIES.porto.raw())),
     metro: { tracks: tracks('porto'), timetable: (timeout) => patiently(() => get(METRO_PORTO, timeout)) },
     tram: { data: kept('./trams/porto.json'), tracks: tracks('porto-trams') }, // copied by hand, see server/trams.js
+    train: trains('porto'),
   },
 };

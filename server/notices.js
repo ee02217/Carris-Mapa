@@ -11,8 +11,10 @@ export const TARGETS = {
   metropolitana: { city: 'lisboa', kind: 'cm' },
   'metro-lisboa': { city: 'lisboa', kind: 'metro' },
   ferries: { city: 'lisboa', kind: 'ferry' },
+  'trains-lisboa': { city: 'lisboa', kind: 'train' },
   stcp: { city: 'porto', kind: 'live' },
   'metro-porto': { city: 'porto', kind: 'metro' },
+  'trains-porto': { city: 'porto', kind: 'train' },
   'trams-porto': { city: 'porto', kind: 'tram' },
 };
 export const REASONS = ['strike', 'disruption'];

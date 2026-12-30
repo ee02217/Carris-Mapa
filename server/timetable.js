@@ -8,6 +8,7 @@ import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
 import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
 import { runsOn, serviceDays } from './schedule.js';
 import { alongTracks, fromBerths } from './tracks.js';
+import { endsOf, withSkipped } from './trains.js';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -39,6 +40,7 @@ class Ints {
  * The parts of the timetable the app needs:
  * `name` may tidy the names of stops and lines. `metro` is for the metros and ferries, with
  * the tracks of the metros or the berths of the ferries: platforms become one station, and times of departure are kept as well (`leaves`).
+ * CP's trains also have `metro.lineOf`, as its file does not say which line a train is on, see server/trains.js.
  * `days` is for a timetable too large to hold: only what runs on so many days, from yesterday on, is read. `tolerance`: metres by which paths may be made simpler.
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
@@ -56,26 +58,36 @@ export async function readTimetable(path, { name = (n) => n, metro = null, days 
     const window = days && Array.from({ length: days }, (_, i) => serviceDays(now + (i - 1) * 86400)[0].date);
     const version = days ? `${published}-${window[1]}` : published; // another day has other trips, so it is another timetable
 
+    const allStops = [];
+    const written = new Map(); // stop_id -> its name as it was written
+    const stopIndex = new Map();
+    const platforms = [];
+    for await (const r of gtfs.rows('stops.txt')) {
+      stopIndex.set(r.stop_id, allStops.length);
+      if (metro?.lineOf) written.set(r.stop_id, r.stop_name);
+      allStops.push({ id: r.stop_id, name: name(r.stop_name), lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
+      if (metro && r.parent_station) platforms.push([r.stop_id, r.parent_station]);
+    }
+    for (const [platform, station] of platforms) if (stopIndex.has(station)) stopIndex.set(platform, stopIndex.get(station));
+
     const routes = new Map(); // route_id -> line number
     const lines = new Map();
     for (const r of await all('routes.txt')) {
       if (NOT_IN_V1.has(r.route_short_name)) continue;
+      if (metro?.lineOf) { // CP: a line has many routes, and no name or colour
+        const found = metro.lineOf(r.route_short_name, ...endsOf(r.route_id).map((id) => written.get(id)));
+        if (!found) continue;
+        const [line, colour] = found;
+        routes.set(r.route_id, line);
+        if (!lines.has(line)) lines.set(line, { name: line, id: r.route_id, patterns: [], colour });
+        continue;
+      }
       routes.set(r.route_id, r.route_short_name);
       const known = lines.get(r.route_short_name);
       // A line has several route variants. The first one, ending in _0, has the usual name.
       if (!known) lines.set(r.route_short_name, { name: name(r.route_long_name), id: r.route_id, patterns: [], ...(metro && { colour: r.route_color }) });
       else if (r.route_id < known.id) Object.assign(known, { name: name(r.route_long_name), id: r.route_id });
     }
-
-    const allStops = [];
-    const stopIndex = new Map();
-    const platforms = [];
-    for await (const r of gtfs.rows('stops.txt')) {
-      stopIndex.set(r.stop_id, allStops.length);
-      allStops.push({ id: r.stop_id, name: name(r.stop_name), lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
-      if (metro && r.parent_station) platforms.push([r.stop_id, r.parent_station]);
-    }
-    for (const [platform, station] of platforms) if (stopIndex.has(station)) stopIndex.set(platform, stopIndex.get(station));
 
     const services = new Map(); // service_id -> { days, from, to, exceptions }
     const service = (id) => {
@@ -153,16 +165,31 @@ export async function readTimetable(path, { name = (n) => n, metro = null, days 
     const next = first.slice();
     for (let k = 0; k < n; k++) order[next[tripOf.a[k]]++] = k;
 
+    // CP publishes no paths: follow the tracks from station to station, also past those where a train does not stop.
+    const ordered = (i) => order.subarray(first[i], first[i + 1]).sort((a, b) => seqOf.a[a] - seqOf.a[b]);
+    const passing = metro?.lineOf && withSkipped([...new Set(raw.map((_, i) => [...ordered(i)].map((k) => stopOf.a[k]).join()))].map((l) => l.split(',').map(Number)));
+    const railway = (stops) => {
+      const list = passing(stops).map((s) => allStops[s]);
+      const id = list.map((s) => s.id).join('|');
+      if (!same.has(id)) {
+        same.set(id, `p${same.size}`);
+        const packed = packPoints(simplify(alongTracks(list.map((s) => [s.lat, s.lon]), list, metro.tracks, 1), tolerance));
+        shapes.set(same.get(id), { packed, geometry: buildShape(unpackPoints(packed)) });
+      }
+      return same.get(id);
+    };
+
     const times = new Int32Array(n);
     const leaves = metro && new Int32Array(n);
     const patterns = new Map();
     const trips = new Map();
     for (let i = 0; i < raw.length; i++) {
       if (i % 50 === 0) await pause();
-      const own = order.subarray(first[i], first[i + 1]).sort((a, b) => seqOf.a[a] - seqOf.a[b]);
+      const own = ordered(i);
       // A trip that starts at 00:xx to 03:xx belongs to the end of its service day.
       const start = own.length ? timeOf.a[own[0]] : -1;
-      let shift = start >= 0 && start < 4 * 3600 ? 86400 : 0;
+      // CP writes it under the day on the calendar.
+      let shift = start >= 0 && start < 4 * 3600 && !metro?.lineOf ? 86400 : 0;
       let before = -1;
       const stops = [];
       own.forEach((k, j) => {
@@ -176,7 +203,8 @@ export async function readTimetable(path, { name = (n) => n, metro = null, days 
         times[first[i] + j] = t;
         if (leaves) leaves[first[i] + j] = t + Math.max(0, leaveOf.a[k] - timeOf.a[k]);
       });
-      const { route, direction, shape, sign } = raw[i];
+      const { route, direction, sign } = raw[i];
+      const shape = passing && stops.length > 1 ? railway(stops) : raw[i].shape;
       const key = `${route}|${direction}|${shape}|${sign}|${stops.join()}`;
       let pattern = patterns.get(key);
       if (!pattern) {

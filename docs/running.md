@@ -37,6 +37,10 @@ The same two commands work on a paid server later. See [hosting.md](hosting.md),
 
 Switch on a notice, such as `docker exec ola-bus node scripts/notice.js on ferries --until 23:59`. See [notices.md](notices.md).
 
+## New stations
+
+The tracks of CP and the metros are kept in the repository. When a stretch opens, make them again: see [cp-findings.md](cp-findings.md#tracks) and [metro-findings.md](metro-findings.md#tracks). Until then it is drawn straight.
+
 ## Porto's tram times
 
 STCP leaves its trams out of its data, so their times are copied by hand from its website into `server/trams/porto.json`.
@@ -60,4 +64,4 @@ For Carris Metropolitana, `node scripts/record-cm.js 10` makes the recording, `S
 
 ## Opening a line or a stop directly
 
-`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.
+`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`, and for CP `train:` before the line, such as `/?line=train:Sintra`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.

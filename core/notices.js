@@ -2,7 +2,7 @@
 // page use the same rules, so the map, the stops and "Go here" always leave out the same things.
 //
 // A notice is { kind, lines, from, until, reason, warn }: kind is 'live' (Carris or STCP), 'cm' (Carris Metropolitana), 'metro',
-// 'ferry' or 'tram'; lines is a list, or null for all; from and until are Unix times; and warn is
+// 'ferry', 'train' or 'tram'; lines is a list, or null for all; from and until are Unix times; and warn is
 // true when it only warns, and nothing is left out.
 
 const covers = (n, kind, line) => n.kind === kind && (!n.lines || line == null || n.lines.includes(line));

@@ -28,7 +28,7 @@ const params = new URLSearchParams(location.search);
 const demo = params.has('demo');
 const api = new Api(demo, city.api);
 const now = () => Date.now() / 1000 + (skew ?? 0);
-const groupOf = (line) => { const k = kindOf(line); return k === 'suburb' ? 'bus' : ['metro', 'ferry', 'bus'].includes(k) ? k : 'tram'; };
+const groupOf = (line) => { const k = kindOf(line); return k === 'suburb' ? 'bus' : ['metro', 'train', 'ferry', 'bus'].includes(k) ? k : 'tram'; };
 const isTram = (line) => groupOf(line) === 'tram';
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -36,7 +36,7 @@ const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
 let stops = new Map(); // stop id -> { id, name, lat, lon, lines }
 let road = { lines, stops }; // only what is live
-const nets = new Map(['metro', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
+const nets = new Map(['metro', 'train', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
 const netOf = (key) => nets.get(timetabled(key)); // undefined for what is live
 const suburb = city.suburb && !demo ? new Suburb({ base: city.api, use: useSuburb, changed: suburbChanged }) : null;
 const sourceOf = (key) => netOf(key)?.api ?? (suburban(key) && suburb ? suburb.api : api);
@@ -49,7 +49,7 @@ const rough = (key) => city.rough?.includes(key) && muted(t().tramRough); // a l
 const label = bare; // what a badge says
 const nameOf = (key) => {
   const name = netOf(key)?.lines.get(key) ?? lines.get(key) ?? '';
-  return timetabled(key) === 'metro' ? t().metroLine(/\p{L}{2}/u.test(name) ? name : label(key)) : name;
+  return { metro: () => t().metroLine(/\p{L}{2}/u.test(name) ? name : label(key)), train: () => t().trainLine(label(key)) }[timetabled(key)]?.() ?? name;
 };
 /** Paths and stops of a line whose details were loaded. */
 function routeOf(key) {
@@ -145,6 +145,13 @@ map.on('style.load', () => {
     },
   }, labels);
   map.addLayer({
+    id: 'train', type: 'line', source: 'metro', layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 11, 2, 16, 4],
+      'line-offset': ['interpolate', ['linear'], ['zoom'], 9, ['*', 1.5, ['get', 'side']], 11, ['*', 2, ['get', 'side']], 16, ['*', 4, ['get', 'side']]],
+    },
+  }, 'metro');
+  map.addLayer({
     id: 'ferry', type: 'line', source: 'metro', layout: { 'line-join': 'round' },
     paint: { 'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 4], 'line-dasharray': [2.5, 1.5] },
   }, 'metro');
@@ -183,7 +190,7 @@ map.on('style.load', () => {
   let first = true;
   api.run(async (data) => {
     await update(data);
-    // What is live comes first. The metro, ferries and trams by timetable follow, also when the live data fails.
+    // What is live comes first. The metro, trains, ferries and trams by timetable follow, also when the live data fails.
     if (first) { first = false; for (const net of nets.values()) net.run(); if (stored('cm') === 'on' || ['line', 'stop'].some((p) => suburban(params.get(p)))) setSuburb(true, false); }
   });
   requestAnimationFrame(tick);
@@ -301,7 +308,7 @@ function setSuburb(on, remember = true) {
   showStatus();
 }
 
-/** The metro or the ferries have loaded more trips or, when `fresh`, a new timetable. */
+/** The metro, the trains or the ferries have loaded more trips or, when `fresh`, a new timetable. */
 function netChanged(net, fresh) {
   if (fresh) {
     for (const [id, v] of vehicles) if (v.metro === net) vehicles.delete(id);
@@ -427,22 +434,25 @@ function frame(zoom, metresPerPixel) {
       v.previous = p;
     }
     v.drawn = p;
-    const { x, y, opacity } = p;
-    if (x < west - margin || x > east + margin || y < south - margin || y > north + margin) continue;
-
     const kind = kindOf(p.info.line);
     const colour = colourOf(p.info.line);
     const under = kind === 'metro'; // the ground
+    const { length, height, parts } = PARTS[under || kind === 'train' ? city[kind] : kind];
+    // Never smaller than about 26 px long, so vehicles stay visible on a phone. Trains are long and thin, boats are large.
+    const scale = Math.max(1, (({ metro: 64, train: 80, ferry: 44 }[kind] ?? 26) * metresPerPixel) / length);
+    const { opacity } = p;
+    // A train stops with its front at the end of the line, not with its middle.
+    const s = kind === 'train' ? Math.max(Math.min(p.s, p.shape.length - (length * scale) / 2), Math.min((length * scale) / 2, p.shape.length / 2)) : p.s;
+    const { x, y } = kind === 'train' ? pointAt(p.shape, s) : p;
+    if (x < west - margin || x > east + margin || y < south - margin || y > north + margin) continue;
+
     const style = (kind === 'suburb' && chosen ? null : colour) ?? (chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus');
-    const { length, height, parts } = PARTS[under ? city.metro : kind];
     if (!detail || v.heading == null) signs.push({ x, y, z: 0, text: '', style: !chosen && kind === 'bus' ? city.dot ?? style : style, width: chosen ? 34 : 22, lift: 0, opacity });
     if (!detail && !chosen) continue;
-    // Never smaller than about 26 px long, so vehicles stay visible on a phone. Trains are long and thin, boats are large.
-    const scale = Math.max(1, (({ metro: 64, ferry: 44 }[kind] ?? 26) * metresPerPixel) / length);
     if (detail && v.heading != null) {
       for (const part of parts) {
         const pose = p.mode === 'shape'
-          ? along(p.shape, p.s + part.at * scale, (part.base * scale) / 2)
+          ? along(p.shape, s + part.at * scale, (part.base * scale) / 2)
           : straight(p, v.heading, part.at * scale);
         if (ASIDE[kind]) aside(pose, ASIDE[kind] * scale);
         models.push({ model: part.model === 'bus' ? city.bus : part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen || under, tint: colour && tintOf(colour) }); // trains under the ground show through buildings
@@ -452,13 +462,13 @@ function frame(zoom, metresPerPixel) {
     if (camera === 'ride' && chosen) continue; // the badge would sit in front of the view
     const late = punctualityOf(v);
     signs[chosen ? 'unshift' : 'push']({
-      x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity, mark: late?.kind === 'late' ? `+${late.minutes}` : null,
+      x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: label(p.info.line).length > 5 ? 76 : 50, lift: 17, opacity, mark: late?.kind === 'late' ? `+${late.minutes}` : null,
     });
   }
   return { models, signs };
 }
 
-const ASIDE = { metro: 1.9, ferry: 8, tram: 0 }; // metres to the right of the line, so two can pass
+const ASIDE = { metro: 1.9, train: -1.9, ferry: 8, tram: 0 }; // metres to the right of the line, so two can pass. Trains keep left in Portugal
 function aside(pose, d) {
   const h = (pose.heading * Math.PI) / 180;
   pose.x += Math.cos(h) * d;
@@ -512,7 +522,7 @@ function filterStops() {
     map.setLayoutProperty(id, 'visibility', [...nets.keys()].some(shows) ? 'visible' : 'none');
     map.setFilter(id, own ? ['in', ['get', 'id'], ['literal', own]] : onlyNet ? ['==', ['get', 'kind'], group] : null);
   }
-  for (const kind of ['metro', 'ferry', 'tram']) {
+  for (const kind of ['metro', 'train', 'ferry', 'tram']) {
     if (!map.getLayer(kind)) continue;
     map.setLayoutProperty(kind, 'visibility', shows(kind) ? 'visible' : 'none');
     map.setFilter(kind, line ? ['==', ['get', 'line'], line] : ['==', ['get', 'kind'], kind]);
@@ -622,7 +632,7 @@ function openVehicle(id, mode = null) {
 function openFromAddress() {
   const wantedLine = params.get('line');
   const wantedStop = params.get('stop');
-  // Buses, metro and ferries load apart: each opens what is its own.
+  // Buses, metro, trains and ferries load apart: each opens what is its own.
   const later = (key) => timetabled(key) || (suburb && suburban(key)); // a link to the latter switches them on
   if (!lines.has(wantedLine) && later(wantedLine) || !stops.has(wantedStop) && later(wantedStop)) return;
   params.delete('line');
@@ -700,7 +710,7 @@ document.addEventListener('visibilitychange', refreshSaved);
 setInterval(refreshSaved, 2000);
 function netBadge(key) {
   const colour = netOf(key).colours.get(key) ?? '#777777';
-  const e = el('span', { class: 'badge', textContent: { ferry: t().boat, tram: label(key) }[timetabled(key)] ?? nameOf(key) });
+  const e = el('span', { class: 'badge', textContent: { train: t().trainShort, ferry: t().boat, tram: label(key) }[timetabled(key)] ?? nameOf(key) });
   Object.assign(e.style, { background: colour, color: inkOn(colour) });
   return e;
 }
@@ -1071,7 +1081,7 @@ function stopPanel(id) {
   ];
 }
 
-/** What there is to say about the metro, the ferries or the trams as a whole, or about the chosen line. */
+/** What there is to say about the metro, the trains, the ferries or the trams as a whole, or about the chosen line. */
 function netWords(net, key = line) {
   const say = (what) => t()[net.kind + what];
   if (net.state !== 'ok') return say({ loading: 'Loading', down: 'Down', ended: 'Ended' }[net.state]);

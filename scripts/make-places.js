@@ -1,10 +1,11 @@
 // Makes web/places-<city>.json, the places and streets that the search box finds, from
 // the same OpenStreetMap tiles as the map. Searching then needs no outside service.
 // Run it now and then, to get new places: node scripts/make-places.js
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { southBank } from '../core/planner.js';
+import { unpackPoints } from '../core/shape.js';
 
 const ZOOM = 14;
 const AREAS = { // west, south, east, north: where the stops are, and a little more
@@ -25,6 +26,9 @@ const KINDS = {
 };
 // South of the Tagus the app has only the ferries and line 753, so only places one can walk to from there.
 const SOUTH = [[38.6741, -9.1737], [38.6679, -9.1641], [38.6779, -9.2067], [38.7002, -9.006], [38.6476, -9.0958], [38.688, -9.148], [38.6742, -9.231], [38.6518, -9.0784]];
+// CP's trains go much further. Near their other stations only what visitors look for, or the list would get too long.
+const BY_TRAIN = new Set(['area', 'sight', 'hospital', 'station', 'park']);
+const WALK = 2500; // metres from such a station
 const SHOPS = new Set(['mall', 'department_store', 'marketplace', 'supermarket']); // not every corner shop: the page has to download this
 const kindOf = Object.fromEntries(Object.entries(KINDS).flatMap(([kind, all]) => all.map((c) => [c, kind])));
 
@@ -42,14 +46,26 @@ async function get(url, tries = 4) {
   }
 }
 
-async function collect([west, south, east, north]) {
+/** Where CP's trains stop: the ends of the stretches of track between stations. */
+async function stationsOf(city) {
+  const tracks = JSON.parse(await readFile(new URL(`../server/tracks/cp-${city}.json`, import.meta.url), 'utf8'));
+  return Object.values(tracks).flatMap((packed) => { const p = unpackPoints(packed); return [p[0], p.at(-1)]; });
+}
+
+async function collect([west, south, east, north], stations) {
   const { tiles: [address] } = await (await get('https://tiles.openfreemap.org/planet')).json();
   const jobs = [];
   for (let x = column(west); x <= column(east); x++) for (let y = row(north); y <= row(south); y++) jobs.push([x, y]);
+  const known = new Set(jobs.map(String));
+  for (const [lat, lon] of stations) {
+    const [dy, dx] = [WALK / 111_000, WALK / 84_000];
+    for (let x = column(lon - dx); x <= column(lon + dx); x++) for (let y = row(lat + dy); y <= row(lat - dy); y++) if (!known.has(`${x},${y}`)) { known.add(`${x},${y}`); jobs.push([x, y]); }
+  }
   const found = [];
   const streets = new Map();
   const inside = (lon, lat) => lon >= west && lon <= east && lat >= south && lat <= north
     && (southBank({ lat, lon }) ? SOUTH.some((p) => metres(p, [lat, lon]) < 2500) : lat > 40 || lon < -9.08);
+  const take = (p) => { if (inside(p.lon, p.lat)) found.push(p); else if (BY_TRAIN.has(p.kind) && stations.some((s) => metres(s, [p.lat, p.lon]) < WALK && southBank({ lat: s[0], lon: s[1] }) === southBank(p))) found.push({ ...p, rank: p.rank + 100 }); }; // after those in the city
   const work = async () => {
     for (let job = jobs.pop(); job; job = jobs.pop()) {
       const [x, y] = job;
@@ -63,17 +79,17 @@ async function collect([west, south, east, north]) {
         if (kind === 'shop' && !SHOPS.has(f.properties.subclass)) return;
         if (!kind || name.length < 3 || f.properties.subclass === 'bus_stop') return;
         const [lon, lat] = f.toGeoJSON(x, y, ZOOM).geometry.coordinates;
-        if (inside(lon, lat)) found.push({ kind, name, lat, lon, rank: f.properties.rank ?? 99, en: f.properties['name:en'] });
+        take({ kind, name, lat, lon, rank: f.properties.rank ?? 99, en: f.properties['name:en'] });
       });
       each('aerodrome_label', (f) => {
         if (f.properties.class === 'military') return;
         const [lon, lat] = f.toGeoJSON(x, y, ZOOM).geometry.coordinates;
-        if (inside(lon, lat)) found.push({ kind: 'airport', name: nameOf(f.properties), lat, lon, rank: 0, en: f.properties['name:en'] });
+        take({ kind: 'airport', name: nameOf(f.properties), lat, lon, rank: 0, en: f.properties['name:en'] });
       });
       each('place', (f) => {
         if (!/suburb|quarter|neighbourhood|town|village|city/.test(f.properties.class)) return;
         const [lon, lat] = f.toGeoJSON(x, y, ZOOM).geometry.coordinates;
-        if (inside(lon, lat)) found.push({ kind: 'area', name: nameOf(f.properties), lat, lon, rank: 0 });
+        take({ kind: 'area', name: nameOf(f.properties), lat, lon, rank: 0 });
       });
       each('transportation_name', (f) => {
         const name = nameOf(f.properties);
@@ -103,7 +119,7 @@ function groups(points, gap = 400) {
 }
 
 for (const [city, area] of Object.entries(AREAS)) {
-  const { found, streets } = await collect(area);
+  const { found, streets } = await collect(area, await stationsOf(city));
   // An airport's own point is in the middle of the runways. People go to its station.
   for (const p of found.filter((q) => q.kind === 'airport')) {
     const station = found.find((q) => q.kind === 'station' && /aeroporto/i.test(q.name) && metres([p.lat, p.lon], [q.lat, q.lon]) < 2500);

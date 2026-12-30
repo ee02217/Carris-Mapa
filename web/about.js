@@ -44,6 +44,7 @@ const TEXT = {
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
     estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. Quando a viagem está no horário publicado, a página diz se o veículo vai a horas (até 1 minuto adiantado ou 5 atrasado), e no mapa +8 quer dizer 8 minutos de atraso. O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.', tram: 'horários e paragens dos elétricos, copiados à mão a 30/12/2026', trams: 'Os elétricos 1, 18 e 22 também aparecem pelo horário, copiado do site da STCP, porque não estão nos dados abertos.', ferries: 'Os barcos também aparecem pelo horário: não encontrámos dados públicos com a posição deles.',
     visits: 'Visitas', counted: (day) => `${day ? `Total desde ${day}. ` : ''}"A ver agora" são os mapas abertos no ecrã nos últimos dois minutos, em Lisboa e no Porto. Uma visita é abrir o site num separador: recarregar a página não conta outra vez. Não usa cookies e não sabemos quem é: cada página inventa um número ao acaso, que o servidor esquece em cerca de dois minutos.`,
+    kept: 'O que fica guardado', keeps: 'As paragens guardadas e as suas escolhas do mapa ficam só neste navegador, sem conta. Para mostrar as partidas, a página pergunta ao nosso servidor por essas paragens, sem dizer que são as suas, e o servidor não guarda essas perguntas. Se limpar os dados do navegador, a lista perde-se.',
     licence: 'Feito por Sérgio Sá. Código aberto, com licença MIT.',
   },
   en: {
@@ -53,6 +54,7 @@ const TEXT = {
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
     estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. When the trip is in the published timetable, the page says whether the vehicle is on time (up to 1 minute early or 5 late), and +8 on the map means 8 minutes late. The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.', tram: 'tram times and stops, copied by hand on 30/12/2026', trams: 'Trams 1, 18 and 22 are shown by timetable too, copied from the STCP website, because they are not in its open data.', ferries: 'The ferries are shown by timetable too: we found no public data on their positions.',
     visits: 'Visits', counted: (day) => `${day ? `Total since ${day}. ` : ''}"Here now" means maps open on a screen in the last two minutes, in Lisbon and Porto. A visit is opening the site in a tab: reloading the page does not count again. There are no cookies and we do not know who you are: each page makes up a random number, which the server forgets in about two minutes.`,
+    kept: 'What is stored', keeps: 'Your saved stops and map choices stay in this browser only, with no account. To show departures, the page asks our server about those stops, without saying they are yours, and the server does not store these questions. If you clear the data of the browser, the list is lost.',
     licence: 'Made by Sérgio Sá. Open source, under the MIT licence.',
   },
 };
@@ -68,6 +70,7 @@ export function about(lang, city = 'lisbon', visits = null) {
       { title: s.why, text: s.reason },
       { title: s.honest, text: `${own[lang].what} ${s.estimated}${own.ferry ? ` ${s.ferries}` : ''}${own.tram ? ` ${s.trams}` : ''}` },
       { id: 'about-visits', title: s.visits, text: s.counted(visits?.since?.split('-').reverse().join('/')) },
+      { title: s.kept, text: s.keeps },
       { title: s.uses, links: [
         ...own.data.map(([name, address]) => [name, address, own[lang].data]),
         ...own.metro.map(([name, address, licence]) => [name, address, licence === null ? s.copy : s.metro + (licence ? `, ${licence}` : '')]),

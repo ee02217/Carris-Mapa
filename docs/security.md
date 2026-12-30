@@ -1,7 +1,8 @@
 # Security
 
 There are no accounts, passwords or cookies, and no personal data is stored. Visitors' addresses are only in memory, for the limits below. Where somebody is and where they want to go
-never leaves their browser. What is left to protect is the visitor's browser, the server's time, and the home network behind it.
+never leaves their browser. Saved stops and map choices are stored in the browser too, not on the server. To show departures, the page asks the server
+about the saved stops that are on screen, exactly as when somebody taps a stop, and the server does not log it. What is left to protect is the visitor's browser, the server's time, and the home network behind it.
 
 ## What the app does
 

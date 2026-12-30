@@ -44,6 +44,7 @@ The timetable for planning trips holds them up for just under 0.1 s, once every 
 
 - Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare, counting on the busiest run.
 - A first visit to Lisbon needs about 730 KB, of which about 490 KB is the program. It was 680 KB before the new features. Each 10 Mbit/s carries roughly 100 first visits a minute. Porto needs about 660 KB.
+- Counting who is here takes one tiny answer a minute from each open page, which Cloudflare cannot give for us. With 2,000 open pages that is about 33 a second, or roughly 0.1 Mbit/s.
 - The first search for a place adds up to 350 KB, and planning a trip up to 60 KB.
 
 ## On a phone
@@ -79,7 +80,7 @@ It needs one Cache Rule, because Cloudflare does not keep JSON or `.mjs` files b
 | Edge TTL | Use cache-control header if present, bypass cache if not |
 | Browser TTL | Respect origin |
 
-The server says in each answer how long it may be kept: code for good (its address changes with every update), timetable data a day, a stop 5 seconds, live data 2 seconds, and the page itself not at all.
+The server says in each answer how long it may be kept: code for good (its address changes with every update), timetable data a day, a stop 5 seconds, live data 2 seconds, and the page itself and the visitor count not at all.
 
 Then check that live data is not held for too long. Cloudflare does not document whether its free plan honours times this short:
 

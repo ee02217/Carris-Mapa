@@ -37,6 +37,7 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 - **Find the stops near you**, and save the ones you use with the star.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
+- **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
 - **Private:** your location and your searches never leave the browser.
 
 ## What is live and what is not

@@ -2,6 +2,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ before(async () => {
   ], { env: { ...process.env, PORT, DATA_DIR: data }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', reject); });
 });
-after(async () => { server.kill(); await rm(data, { recursive: true, force: true }); });
+after(async () => { const gone = once(server, 'exit'); server.kill(); await gone; await rm(data, { recursive: true, force: true }); });
 
 test('code has a versioned address that may be kept, and the page itself does not', async () => {
   for (const page of ['/', '/porto']) {
@@ -126,4 +127,14 @@ test('one visitor who asks far too much is slowed down, and others are not', asy
   if (refused.status === 429) assert.deepEqual([refused.headers.get('cache-control'), refused.headers.get('retry-after')], ['no-store', '10']);
   assert.equal((await ask('203.0.113.8')).status, 200);
   assert.equal((await ask()).status, 200);
+});
+
+test('a page that says it is open is a visit, and only once', async () => {
+  const say = async (query) => { const r = await fetch(`${base}/api/here${query}`); return [r.status, r.headers.get('cache-control'), await r.json()]; };
+  const [status, cache, { here, total, since }] = await say('?page=abcdefgh1&first=1');
+  assert.deepEqual([status, cache, here, total], [200, 'no-store', null, 1]); // just started: how many are here is not known yet
+  assert.match(since, /^\d{4}-\d\d-\d\d$/);
+  assert.equal((await say('?page=abcdefgh1&first=1'))[2].total, 1);
+  assert.equal((await say('?page=abcdefgh2'))[2].total, 1); // a reload in the same tab
+  for (const wrong of ['', '?page=x', '?page=a%20b%20c%20d%20e']) assert.equal((await say(wrong))[0], 400);
 });

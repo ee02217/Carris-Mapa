@@ -14,6 +14,7 @@ import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
 import { tramStore } from './trams.js';
+import { Visits } from './visits.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -92,6 +93,7 @@ async function load(file, porto = false) {
 }
 
 const budget = new Budget();
+const visits = new Visits(join(DATA, 'visits.json'));
 function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
     'content-type': type, 'cache-control': cache, vary: 'accept-encoding', ...(/^(?:text|image\/svg)/.test(type) ? pageHeaders() : DATA_HEADERS),
@@ -224,6 +226,15 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   let path = decodeURIComponent(url.pathname);
 
+  if (path === '/api/here') {
+    const page = url.searchParams.get('page') ?? '';
+    if (!/^\w{8,40}$/.test(page)) return json(req, res, 400, { error: 'bad request' });
+    if (req.method === 'GET') {
+      if (url.searchParams.has('gone')) visits.gone(page);
+      else visits.seen(page, who, url.searchParams.has('first'));
+    }
+    return json(req, res, 200, visits.counts());
+  }
   const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|tram\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
@@ -267,5 +278,6 @@ async function refresh() {
 }
 refresh();
 setInterval(refresh, 3600 * 1000);
+setInterval(() => visits.save(), 30_000);
 // Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { server.close(); process.exit(0); });
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { visits.save(); server.close(); process.exit(0); });

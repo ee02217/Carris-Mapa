@@ -34,6 +34,7 @@ header > * { pointer-events: auto; }
 #status a { color: inherit; }
 #state { flex-wrap: wrap; align-items: flex-start; }
 #view { min-height: 32px; padding: 3px 12px; font-size: 13px; font-weight: 600; background: var(--ink); color: var(--paper); border: 0; border-radius: 8px; }
+#visits { min-height: 32px; padding: 3px 10px; font-size: 13px; background: var(--paper); border: 0; border-radius: 8px; }
 #light { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #9aa4ad; margin-right: 7px; }
 #light.ok { background: #1e9e5a; }
 #light.bad { background: #c62828; }
@@ -58,6 +59,7 @@ span.star { flex: none; width: 46px; text-align: center; color: #c98a00; font-si
 #panel .top { display: flex; align-items: flex-start; gap: 10px; }
 #panel h1 { flex: 1; min-width: 0; margin: 0; padding-top: 1px; font-size: 18px; line-height: 1.3; }
 #panel h2 { margin: 14px 0 2px; font-size: 14px; }
+#about-visits { scroll-margin-top: 24px; } /* below the handle */
 #panel p { margin: 6px 0 0; }
 #panel a { color: var(--link); }
 #panel .links { margin: 4px 0 0; }

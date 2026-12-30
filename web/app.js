@@ -174,8 +174,12 @@ map.on('style.load', () => {
   }
   map.addLayer(vehicleLayer);
   applyLook(map, dark);
-  api.run(update);
-  for (const net of nets.values()) net.run();
+  let first = true;
+  api.run(async (data) => {
+    await update(data);
+    // What is live comes first. The metro, ferries and trams by timetable follow, also when the live data fails.
+    if (first) { first = false; for (const net of nets.values()) net.run(); }
+  });
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);

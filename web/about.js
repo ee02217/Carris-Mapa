@@ -4,12 +4,12 @@ const CITIES = {
   lisbon: {
     data: [['Carris GTFS', 'https://www.carris.pt']],
     pt: {
-      why: 'Para ver todos os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, primeiro no telemóvel. Toque numa paragem para saber o que vem a caminho e quando deve chegar.',
+      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa.',
       data: 'horários, percursos e posições GPS',
       official: 'Este projeto não é um produto oficial da Carris.',
     },
     en: {
-      why: 'To see every Carris bus and tram moving on a 3D map of Lisbon, on a phone first. Tap a stop to find out what is on its way and when it should arrive.',
+      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon.',
       data: 'timetables, routes and GPS positions',
       official: 'This is not an official Carris product.',
     },
@@ -19,7 +19,7 @@ const CITIES = {
 const TEXT = {
   pt: {
     button: 'Sobre este projeto', title: 'Sobre o Carris Mapa',
-    why: 'Porquê este projeto', uses: 'O que usa', inspiration: 'Inspiração', honest: 'O que está a ver', code: 'Código',
+    why: 'Porquê este projeto', reason: 'Sobretudo porque é um projeto divertido. E, com sorte, ajuda Portugal a avançar na qualidade da digitalização.', uses: 'O que usa', inspiration: 'Inspiração', honest: 'O que está a ver', code: 'Código',
     map: 'dados do mapa', tiles: 'mapa de base, com o esquema OpenMapTiles', drawing: 'desenho do mapa 3D',
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
     estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso.',
@@ -27,7 +27,7 @@ const TEXT = {
   },
   en: {
     button: 'About this project', title: 'About Carris Mapa',
-    why: 'Why this project', uses: 'What it uses', inspiration: 'Inspiration', honest: 'What you are seeing', code: 'Code',
+    why: 'Why this project', reason: 'Mostly because it is a fun project. And hopefully it helps Portugal move ahead in the quality of its digitalisation.', uses: 'What it uses', inspiration: 'Inspiration', honest: 'What you are seeing', code: 'Code',
     map: 'map data', tiles: 'base map, using the OpenMapTiles schema', drawing: 'drawing the 3D map',
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
     estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind.',
@@ -43,8 +43,8 @@ export function about(lang, city = 'lisbon') {
     button: s.button,
     title: s.title,
     sections: [
-      { title: s.why, text: own[lang].why },
-      { title: s.honest, text: s.estimated },
+      { title: s.why, text: s.reason },
+      { title: s.honest, text: `${own[lang].what} ${s.estimated}` },
       { title: s.uses, links: [
         ...own.data.map(([name, address]) => [name, address, own[lang].data]),
         ['OpenStreetMap', 'https://www.openstreetmap.org/copyright', s.map],

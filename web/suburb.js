@@ -16,7 +16,7 @@ class SuburbApi extends Api {
   }
   async vehicle(id) {
     const data = await super.vehicle(id);
-    return { ...data, stops: data.stops.map(([stop, eta]) => [keyOf(stop), eta]) };
+    return { ...data, stops: data.stops.map(([stop, ...rest]) => [keyOf(stop), ...rest]) };
   }
 }
 

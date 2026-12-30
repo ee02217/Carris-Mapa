@@ -149,7 +149,7 @@ export class Trips {
       }
       const { coming } = await this.app.sourceOf(leg.line).stop(bare(leg.stops[0].id));
       if (this.trip !== trip || this.way !== way) return;
-      const same = coming.filter((c) => c.line === leg.line && c.eta != null && !c.ends && (k === 0 || c.eta >= way.legs[k - 1].alight));
+      const same = coming.filter((c) => c.line === leg.line && c.eta != null && !c.ends && !c.maybe && (k === 0 || c.eta >= way.legs[k - 1].alight));
       // The very trip, or else the next vehicle going the same way.
       const found = same.find((c) => c.trip === leg.trip) ?? same.find((c) => c.dest === leg.dest);
       trip.live = found ? { ...found, leg } : null;

@@ -34,7 +34,7 @@ The buses ran plan 355, day type D6, and the file calls today a normal school da
 So the app does not depend on the trip ID:
 
 - The line and direction are sent separately and always match. The start of the trip ID (such as `205_1_1`) names the variant.
-- Where a variant still has several paths, all are followed at once until the positions rule some out. Until then the page shows both destinations.
+- Where a variant still has several paths, all are followed at once until the positions rule some out. Until then the page shows both destinations, and marks the stops that only some of them reach. In 48 minutes on 30 December 2026 the path taken for likeliest was right in 114 of the 115 cases that were settled.
 - Buses were shown at raw GPS positions 1% of the time.
 - Arrival estimates use the running times of the nearest timetabled trip on the same path.
 - When most live trips are unknown, the timetabled departures carry a warning that they may not be today's.

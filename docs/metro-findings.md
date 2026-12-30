@@ -23,7 +23,9 @@ Checked on 30 December 2026.
 
 - In Porto a train is taken to stand up to 20 seconds at each station, until its published time.
 - Between stations a train sets off and brakes gently. The real speed is not known.
-- Trains are drawn 49 m long in Lisbon and 33 m in Porto. These lengths are ours.
+- Trains are drawn 49 m long in Lisbon and 34 m in Porto. These lengths are ours.
+- Lisbon's trains are drawn in steel with blue doors and a red front, like the real ones. The roof is ours: its stripe shows the line.
+- Porto's trains are drawn in the operator's yellow, without its logo. The line shows on the badge, the dot and the track.
 - Trains keep to the right of the line on the map, only so that two can pass.
 
 ## Tracks

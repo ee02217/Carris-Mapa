@@ -178,26 +178,74 @@ const articMid = [
   ...box([-0.85, -1.75, 4.68], [0.85, -1.57, 4.76], DARK),
 ];
 
-// A metro car, 16 m long. The roof carries the colour of the line, as the map is seen from above.
-const metroCar = (nose, lamp) => [
-  ...shadow(1.35, 7.9),
-  ...box([-1.2, -7.6, 0.2], [1.2, 7.6 - nose, 0.75], DARK),
-  ...box([-1.38, -7.8, 0.7], [1.38, 7.8, 1.75], WHITE, [0, nose * 0.25, 0]), ...box([-1.395, -7.8, 1.45], [1.395, 7.8 - nose * 0.2, 1.75], LINE),
-  ...box([-1.36, -7.8, 1.75], [1.36, 7.8 - nose * 0.25, 2.85], GLASS, [0.05, nose * 0.9, 0]),
-  ...mirror((s) => [-7.8, -2.9, 1.9, 6.1 - nose].flatMap((y) => box([Math.min(s * 1.25, s * 1.375), y, 1.7], [Math.max(s * 1.25, s * 1.375), y + 1, 2.85], WHITE))),
-  ...mirror((s) => [-5.2, -0.3, 4.4 - nose * 0.4].flatMap((y) => box([Math.min(s * 1.2, s * 1.4), y, 0.75], [Math.max(s * 1.2, s * 1.4), y + 1.3, 2.7], GREY))), // doors
-  ...box([-1.34, -7.8, 2.85], [1.34, 7.8 - nose * 1.15, 3.4], LINE, [0.3, nose * 0.5, 0]),
-  ...[-4.5, 0, 3.6].flatMap((y) => box([-0.6, y, 3.4], [0.6, y + 1.8, 3.55], GREY, [0.08, 0.08, 0.08])),
-  ...(nose ? [
-    ...mirror((s) => box([s * 0.95 - 0.2, 7.72, 0.95], [s * 0.95 + 0.2, 7.85, 1.2], lamp)),
-    ...box([-0.6, 6.5, 2.86], [0.6, 6.72, 3.08], SIGN, [0, 0.08, 0]),
-  ] : []),
-];
-const metroFront = metroCar(1, LAMP);
+// A Lisbon metro car, 16 m long: ribbed steel, blue doors, dark windows and a red front.
+// The real roof is seldom seen, so ours carries a stripe in the colour of the line.
+const STEEL = [0.74, 0.76, 0.79];
+const RIB = [0.6, 0.62, 0.66];
+const DOOR = [0.16, 0.45, 0.85];
+const RED = [0.9, 0.24, 0.17];
+const metroCar = (nose, lamp) => {
+  const side = 7.8 - nose * 1.1; // where the steel ends and the red front begins
+  const on = (k, x, y, z, w, h, colour) => box([Math.min(k * 1.2, k * x), y, z], [Math.max(k * 1.2, k * x), y + w, z + h], colour);
+  return [
+    ...shadow(1.35, 7.9),
+    ...box([-1.2, -7.7, 0.2], [1.2, 7.7 - nose * 0.2, 0.75], DARK),
+    ...box([-1.36, -7.8, 0.7], [1.36, side, 2.95], STEEL),
+    ...mirror((k) => [0.85, 1.1, 1.35, 2.75].flatMap((z) => on(k, 1.37, -7.8, z, side + 7.8, 0.09, RIB))),
+    ...mirror((k) => [-4.35, -0.65, 3.05].flatMap((y) => on(k, 1.375, y, 1.6, 1.85, 0.95, GLASS))), // windows
+    ...mirror((k) => [-6.6, -2.4, 1.3, 5].flatMap((y) => [ // double doors, each half with its window
+      ...on(k, 1.4, y, 0.78, 1.5, 2, DOOR), ...on(k, 1.405, y + 0.72, 0.78, 0.06, 2, DARK),
+      ...on(k, 1.41, y + 0.2, 1.65, 0.36, 0.85, GLASS), ...on(k, 1.41, y + 0.94, 1.65, 0.36, 0.85, GLASS),
+    ])),
+    ...box([-1.36, -7.8, 2.95], [1.36, side, 3.4], STEEL, [0.4, 0, 0]),
+    ...box([-0.62, -7.8, 3.38], [0.62, side, 3.46], LINE),
+    ...(nose ? [
+      ...box([-1.38, side, 0.7], [1.38, 7.85, 1.5], RED, [0, 0.05, 0]),
+      ...box([-1.38, side, 1.5], [1.38, 7.8, 2.95], RED, [0.02, 0.3, 0]), ...box([-1.36, side, 2.95], [1.36, 7.5, 3.42], RED, [0.4, 0.35, 0]),
+      ...box([-1.08, side, 1.45], [1.08, 7.88, 2.85], [0.06, 0.07, 0.08], [0.06, 0.3, 0]), // windscreen
+      ...box([-0.5, 7.4, 2.58], [0.5, 7.66, 2.76], SIGN, [0, 0.04, 0]),
+      ...mirror((k) => box([k * 1 - 0.2, 7.8, 1.05], [k * 1 + 0.2, 7.92, 1.27], lamp)),
+    ] : []),
+  ];
+};
+const metroFront = [...metroCar(1, LAMP), ...beam(7.9, 10)];
 const metroMid = metroCar(0);
 const metroRear = metroCar(1, REAR);
 
-export const MODELS = { metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
+// The Porto train: low, in short articulated parts, yellow bands along dark windows and a grey roof.
+// The yellow shoulders are wider than the real ones, as the map is seen from above.
+const METRO_YELLOW = [0.99, 0.74, 0.04];
+const SILVER = [0.5, 0.53, 0.57];
+const SLATE = [0.29, 0.32, 0.36];
+const portoCar = (nose, lamp) => {
+  const end = 4.1; // half its length
+  const side = end - nose * 1.5; // where the side windows stop
+  return [
+    ...shadow(1.3, end),
+    ...box([-1.2, -end, 0.15], [1.2, end - nose * 0.5, 0.4], DARK),
+    ...box([-1.32, -end, 0.35], [1.32, end, 0.95], SILVER, [0, nose * 0.05, 0]),
+    ...box([-1.33, -end, 0.95], [1.33, end - nose * 0.05, 1.3], METRO_YELLOW, [0, nose * 0.12, 0]),
+    ...box([-1.29, -end, 1.3], [1.29, side, 2.5], GLASS),
+    ...mirror((k) => [-2.9, 0.6].flatMap((y) => box([Math.min(k * 1.2, k * 1.31), y, 0.5], [Math.max(k * 1.2, k * 1.31), y + 1.3, 2.5], DARK))), // doors
+    ...box([-1.33, -end, 2.5], [1.33, side, 2.8], METRO_YELLOW),
+    ...box([-1.33, -end, 2.8], [1.33, side, 3.15], METRO_YELLOW, [0.5, nose * 0.1, 0]),
+    ...box([-0.82, -end, 3.14], [0.82, side, 3.24], SLATE, [0.05, 0, 0]),
+    ...box([-0.6, -2.9, 3.24], [0.6, 0.9, 3.42], GREY, [0.1, 0.1, 0.1]),
+    ...(nose ? [
+      ...box([-1.2, side, 1.3], [1.2, end - 0.17, 2.85], GLASS, [0.06, 0.95, 0]), // the large front window
+      ...mirror((k) => box([Math.min(k * 1.2, k * 1.33), side, 1.3], [Math.max(k * 1.2, k * 1.33), end - 0.17, 2.85], METRO_YELLOW, [0, 0.95, 0])), // and its yellow edge
+      ...box([-1.2, side, 2.85], [1.2, end - 1.12, 3.2], SLATE, [0.3, 0.2, 0]),
+      ...box([-0.75, end - 1.16, 2.88], [0.75, end - 1.06, 3.1], SIGN, [0, 0.06, 0]),
+      ...mirror((k) => box([k * 0.92 - 0.24, end - 0.04, 0.98], [k * 0.92 + 0.24, end + 0.03, 1.2], lamp)),
+    ] : []),
+  ];
+};
+const joint = (y) => box([-1.1, y - 0.3, 0.4], [1.1, y + 0.3, 3], DARK, [0.25, 0, 0]);
+const portoFront = [...portoCar(1, LAMP), ...beam(4.2, 10), ...joint(-4.35)];
+const portoMid = [...portoCar(0), ...joint(-4.35)];
+const portoRear = [...portoCar(1, REAR), ...joint(-4.35)];
+
+export const MODELS = { portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
 export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
@@ -208,7 +256,10 @@ export const PARTS = {
   metro: { length: 49, height: 3.6, parts: [
     { model: 'metroFront', at: 16.3, base: 11 }, { model: 'metroMid', at: 0, base: 11 }, { model: 'metroRear', at: -16.3, base: 11, reversed: true },
   ] },
-  metroPorto: { length: 33, height: 3.6, parts: [{ model: 'metroFront', at: 8.1, base: 11 }, { model: 'metroRear', at: -8.1, base: 11, reversed: true }] },
+metroPorto: { length: 34.3, height: 3.5, parts: [
+    { model: 'portoFront', at: 13.05, base: 5 }, { model: 'portoMid', at: 4.35, base: 5 },
+    { model: 'portoMid', at: -4.35, base: 5 }, { model: 'portoRear', at: -13.05, base: 5, reversed: true },
+  ] },
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
   artic: {

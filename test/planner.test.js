@@ -1,7 +1,7 @@
 // The networks here are synthetic.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { network, plan, search } from '../core/planner.js';
+import { network, plan, search, southBank } from '../core/planner.js';
 import { toLatLon, toMetres } from '../core/shape.js';
 import { planData } from '../server/plan.js';
 import { Places } from '../web/places.js';
@@ -130,4 +130,18 @@ test('places: accents, small words, English names and house numbers', () => {
   assert.equal(first('xyz'), undefined);
   assert.equal(p.find('castelo de', 5).length, 1); // still typing
   assert.equal(p.find('rua augusta', 5)[0].area, 'Belém');
+});
+
+test('nobody walks across the Tagus: the ferry is taken, or nothing is offered', () => {
+  const sodre = { lat: 38.705, lon: -9.1455 };
+  const cacilhas = { lat: 38.688, lon: -9.148 };
+  for (const [lat, lon] of [[38.6942, -9.2271], [38.6949, -9.1985], [38.705, -9.1455], [38.707, -9.1336], [38.7139, -9.12], [38.7678, -9.099], [38.6916, -9.216], [41.15, -8.61], [41.13, -8.61]]) assert.equal(southBank({ lat, lon }), false, `${lat} ${lon}`);
+  for (const [lat, lon] of [[38.6779, -9.2067], [38.7002, -9.006], [38.6476, -9.0958], [38.688, -9.148], [38.6742, -9.231], [38.6518, -9.0784], [38.6785, -9.1713]]) assert.equal(southBank({ lat, lon }), true, `${lat} ${lon}`);
+  const river = (starts) => network([{
+    data: { start: 0, stops: ['S', 'C'], patterns: [['CA', 'C', null, [0, 1], [[600]], starts.map((s) => [s, 0, `t${s}`])]] },
+    stopOf: (id) => ({ id, name: id, ...(id === 'S' ? sodre : cacilhas) }),
+  }]);
+  const ways = plan(river([900]), sodre, cacilhas, 0);
+  assert.deepEqual(ways.map(lines), ['CA']);
+  assert.deepEqual(plan(river([]), sodre, cacilhas, 0), []);
 });

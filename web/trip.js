@@ -5,7 +5,7 @@ import maplibregl from './maplibre.js';
 import { network, plan } from '../core/planner.js';
 import { pointAt, stopPositions, toLatLon, toMetres } from '../core/shape.js';
 import { t } from './i18n.js';
-import { bare, isMetro } from './metro.js';
+import { bare, timetabled } from './metro.js';
 
 const FRESH = 120_000; // milliseconds a known position of the person is good for
 const REDO = 60; // seconds after which the list of ways is worked out again
@@ -66,21 +66,24 @@ export class Trips {
   // --- Working out the ways ---
 
   async #network() {
-    const { api, now, stop, metro: trains } = this.app;
+    const { api, now, stop, nets } = this.app;
     const hour = Math.floor(now() / 3600);
-    if (this.net?.hour === hour && this.net.version === api.version && this.net.metro !== 'missing') return this.net;
-    const [bus, metro] = await Promise.all([api.plan(hour), trains.api.plan(hour).catch(() => null)]);
+    if (this.net?.hour === hour && this.net.version === api.version && !this.net.left.some(([, why]) => why === 'missing')) return this.net;
+    const [bus, ...others] = await Promise.all([api.plan(hour), ...[...nets.values()].map((n) => n.api.plan(hour).catch(() => null))]);
     // Right after opening the page its stops may still be on their way.
     for (let i = 0; bus.stops.length && !(api.version === bus.version && stop(bus.stops[0])); i++) {
       if (i === 60) throw new Error('the page has no stops yet');
       await new Promise((r) => setTimeout(r, 250));
     }
     const parts = [{ data: bus, stopOf: stop }];
-    if (metro?.inForce) {
-      if (trains.api.version !== metro.version) await trains.look().catch(() => {}); // its stations are not loaded yet
-      if (trains.api.version === metro.version) parts.push({ data: metro, stopOf: (id) => trains.stops.get(id), prefix: 'metro:' });
+    const left = []; // what cannot be part of the ways, and why
+    for (const [i, net] of [...nets.values()].entries()) {
+      const data = others[i];
+      if (data?.inForce && net.api.version !== data.version) await net.look().catch(() => {}); // its stations are not loaded yet
+      if (data?.inForce && net.api.version === data.version) parts.push({ data, stopOf: (id) => net.stops.get(id), prefix: net.keyOf('') });
+      else left.push([net.kind, data && !data.inForce ? 'expired' : 'missing']);
     }
-    this.net = { hour, version: bus.version, net: network(parts), expired: !bus.inForce, metro: !metro || metro.inForce && parts.length < 2 ? 'missing' : metro.inForce ? 'ok' : 'expired' };
+    this.net = { hour, version: bus.version, net: network(parts), expired: !bus.inForce, left };
     return this.net;
   }
   async #search() {
@@ -118,8 +121,8 @@ export class Trips {
       return;
     }
     const { way } = this;
-    // The vehicle to wait for next: of the first ride that has not left yet. The metro sends no positions.
-    const k = way.legs.findIndex((l) => l.board > this.app.now() - 300 && !isMetro(l.line));
+    // The vehicle to wait for next: of the first ride that has not left yet. Metro and ferries send no positions.
+    const k = way.legs.findIndex((l) => l.board > this.app.now() - 300 && !timetabled(l.line));
     const leg = way.legs[k];
     if (!leg) { trip.live = null; return; }
     try {
@@ -149,11 +152,11 @@ export class Trips {
     map.addLayer({ id: 'trip', type: 'line', source: 'trip', filter: ['!', ['get', 'walk']], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': width } }, before);
     map.addLayer({ id: 'trip-walk', type: 'line', source: 'trip', filter: ['get', 'walk'], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': 4, 'line-dasharray': [0.2, 1.8] } }, before);
   }
-  #colour(line) { return this.app.metro.colours.get(line) ?? (this.app.badge(line).classList.contains('tram') ? '#c98a00' : '#1558c0'); }
+  #colour(line) { return this.app.netOf(line)?.colours.get(line) ?? (this.app.badge(line).classList.contains('tram') ? '#c98a00' : '#1558c0'); }
 
   /** The part of a line's path between two stops, or straight from stop to stop when it has none. */
   #path(leg) {
-    const own = (isMetro(leg.line) ? this.app.metro.api : this.app.api).shapes.get(bare(leg.shape));
+    const own = (this.app.netOf(leg.line)?.api ?? this.app.api).shapes.get(bare(leg.shape));
     const at = own && stopPositions(own, leg.all);
     if (!at) return leg.stops.map((s) => [s.lon, s.lat]);
     const [a, b] = [at[leg.i], at[leg.j]];
@@ -163,8 +166,8 @@ export class Trips {
     return [end(a), ...between, end(b)];
   }
   async #needPaths(way) {
-    const ids = (metro) => way.legs.filter((l) => l.shape && isMetro(l.line) === metro).map((l) => bare(l.shape));
-    await Promise.all([this.app.api.needShapes(ids(false)), this.app.metro.api.needShapes(ids(true))]);
+    await Promise.all([undefined, ...this.app.nets.values()].map((net) => (net?.api ?? this.app.api)
+      .needShapes(way.legs.filter((l) => l.shape && this.app.netOf(l.line) === net).map((l) => bare(l.shape)))));
   }
   draw() {
     const { map } = this.app;
@@ -204,7 +207,7 @@ export class Trips {
 
   // --- In the panel ---
 
-  #badge(line) { return isMetro(line) ? this.app.metroBadge(line) : this.app.badge(line); }
+  #badge(line) { return timetabled(line) ? this.app.netBadge(line) : this.app.badge(line); }
   #leave(way) {
     const s = t();
     const left = way.leave - this.app.now();
@@ -241,12 +244,12 @@ export class Trips {
   }
   #again() { return this.app.el('div', { class: 'actions' }, this.app.el('button', { type: 'button', textContent: t().again, onclick: () => { Object.assign(this.trip, { chosen: null, live: null }); this.#search(); } })); }
   #warnings(ways) {
-    const buses = ways.some((w) => w.legs.some((l) => !isMetro(l.line)));
+    const buses = ways.some((w) => w.legs.some((l) => !timetabled(l.line)));
     const s = t();
     const notice = (textContent) => this.app.el('p', { class: 'notice', textContent });
     return [
       this.net.expired ? notice(s.expired) : buses && !this.app.fits() && notice(s.misfit),
-      this.net.metro !== 'ok' && this.app.muted(this.net.metro === 'expired' ? s.metroExpired : s.metroMissing),
+      ...this.net.left.map(([kind, why]) => this.app.muted(s[kind + (why === 'expired' ? 'Expired' : 'Missing')])),
     ];
   }
   #option(way, i) {
@@ -278,7 +281,9 @@ export class Trips {
     };
     way.walks.forEach((w, k) => {
       const leg = way.legs[k];
-      foot(w, leg ? leg.stops[0].name : trip.to.name ?? s.pin.toLowerCase());
+      const ferry = leg && timetabled(leg.line) === 'ferry';
+      const nameAt = (stop) => (ferry ? s.terminal(stop.name) : stop.name); // stations nearby have the same names
+      foot(w, leg ? nameAt(leg.stops[0]) : trip.to.name ?? s.pin.toLowerCase());
       if (!leg) return;
       const live = trip.live?.leg === leg ? trip.live : null;
       const wait = live && (live.eta - now()) / 60;
@@ -289,7 +294,7 @@ export class Trips {
           s.liveAt(live.line, Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })),
         tight ? el('small', { textContent: s.tight }) : null,
         live && this.app.fits() && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
-      steps.push(step(this.#badge(leg.line), s.towards(leg.dest ?? ''), s.boardAt(leg.stops[0].name, leg.j - leg.i), clock(leg.board), more));
+      steps.push(step(this.#badge(leg.line), s.towards((ferry ? leg.stops[leg.stops.length - 1].name : leg.dest) ?? ''), s.boardAt(nameAt(leg.stops[0]), leg.j - leg.i), clock(leg.board), more));
       steps.push(step(el('span', { class: 'pin' }), s.getOff(leg.stops[leg.stops.length - 1].name), null, clock(leg.alight)));
     });
     const gone = way.legs.length && way.leave < now() - 60;

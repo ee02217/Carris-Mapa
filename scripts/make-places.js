@@ -4,10 +4,11 @@
 import { writeFile } from 'node:fs/promises';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { southBank } from '../core/planner.js';
 
 const ZOOM = 14;
 const AREAS = { // west, south, east, north: where the stops are, and a little more
-  lisboa: [-9.26, 38.68, -9.08, 38.83],
+  lisboa: [-9.27, 38.62, -8.97, 38.83],
   porto: [-8.75, 41.06, -8.48, 41.27],
 };
 // The map's classes, in the few kinds the page names. The rest is left out: nobody looks for a bench.
@@ -22,9 +23,12 @@ const KINDS = {
   food: ['restaurant', 'cafe', 'fast_food', 'bar', 'beer', 'ice_cream'],
   police: ['police'],
 };
+// South of the Tagus the app has only the ferries and line 753, so only places one can walk to from there.
+const SOUTH = [[38.6741, -9.1737], [38.6679, -9.1641], [38.6779, -9.2067], [38.7002, -9.006], [38.6476, -9.0958], [38.688, -9.148], [38.6742, -9.231], [38.6518, -9.0784]];
 const SHOPS = new Set(['mall', 'department_store', 'marketplace', 'supermarket']); // not every corner shop: the page has to download this
 const kindOf = Object.fromEntries(Object.entries(KINDS).flatMap(([kind, all]) => all.map((c) => [c, kind])));
 
+const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111_000, (a[1] - b[1]) * 86_000);
 const column = (lon) => Math.floor(((lon + 180) / 360) * 2 ** ZOOM);
 const row = (lat) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * 2 ** ZOOM); };
 
@@ -44,7 +48,8 @@ async function collect([west, south, east, north]) {
   for (let x = column(west); x <= column(east); x++) for (let y = row(north); y <= row(south); y++) jobs.push([x, y]);
   const found = [];
   const streets = new Map();
-  const inside = (lon, lat) => lon >= west && lon <= east && lat >= south && lat <= north;
+  const inside = (lon, lat) => lon >= west && lon <= east && lat >= south && lat <= north
+    && (southBank({ lat, lon }) ? SOUTH.some((p) => metres(p, [lat, lon]) < 2500) : lat > 40 || lon < -9.08);
   const work = async () => {
     for (let job = jobs.pop(); job; job = jobs.pop()) {
       const [x, y] = job;
@@ -84,7 +89,6 @@ async function collect([west, south, east, north]) {
   return { found, streets };
 }
 
-const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111_000, (a[1] - b[1]) * 86_000);
 /** A name can be several streets, in different towns: points further apart than this are another one. */
 function groups(points, gap = 400) {
   const left = new Set(points);

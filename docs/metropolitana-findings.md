@@ -13,7 +13,7 @@ Measured on 30 December 2026, from about 16:05 to 16:25, on the operator's own d
 | New position of a bus | Every 19 s as a rule, 30 s for 9 in 10. It is 34 to 52 s old by then |
 | Direction and speed | Given |
 | Number plate, notes such as "full" | Not given |
-| Alerts | `https://api.carrismetropolitana.pt/v2/alerts`, 69 that day, in Portuguese. Not used yet |
+| Alerts | `https://api.carrismetropolitana.pt/v2/alerts`, 69 that day, in Portuguese. See [below](#alerts) |
 
 **One thing to know about the licence.** The statement names the "GO Hub API", whose first version is still being finished. The [same documentation](https://go.tmlmobilidade.pt/hub/docs/api/versions) sends people to the v2 address used here for now. We read the licence as covering both.
 
@@ -45,6 +45,24 @@ A 10 minute recording, about 900 buses, with `check-now.js`:
 ## On time
 
 837 of 901 buses could be compared with their timetable: 57% on time (from 1 minute early to 5 late), 16% earlier and 27% later. This is one afternoon between Christmas and New Year.
+
+## Alerts
+
+All 69 of 30 December 2026, 17:54:
+
+| Question | Answer |
+|---|---|
+| Size | 75 KB of JSON. We send 12 KB, once a page and again every 5 minutes |
+| In force then, or later | 45 and 24 |
+| Lines and stops | All 480 route IDs and all 190 stop IDs are in the timetable. 276 of the 712 lines have at least one alert |
+| Fields | Title, text, one period, cause and effect in all. An image in 14. No ID |
+| Language | Portuguese only |
+| Length of the text | Half are under 270 characters. The longest, about the São Silvestre race, has 2,218 |
+
+- **The list of lines can be incomplete.** One title names 1513 and 1717, but its list does not. So we take the lines of both.
+- **One alert names no line**, only an area of the operator. It is shown on all the lines of that area, after the others.
+- **The cause is not shown.** The race is filed under "demonstration", which would mislead.
+- **The images are not shown or linked.** They are maps of detours on another server, which we could not reach to check.
 
 ## Not checked
 

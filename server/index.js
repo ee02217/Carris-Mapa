@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip, gzipSync } from 'node:zlib';
 import { halted } from '../core/notices.js';
+import { Alerts } from './alerts.js';
 import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
@@ -39,10 +40,10 @@ async function open(city) {
   const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
   // The other buses around Lisbon: a second operator with a feed of its own.
-  const polled = (dir, { timetable, live, every, ahead, spacing, ...reading }) => {
+  const polled = (dir, { timetable, live, every, ahead, spacing, alerts, ...reading }) => {
     const store = new TimetableStore(dir, timetable, reading);
     const state = new LiveState({ ahead, spacing });
-    return { store, state, poller: new LivePoller({ store, state, source: live, every }) };
+    return { store, state, poller: new LivePoller({ store, state, source: live, every }), alerts: alerts && new Alerts(alerts) };
   };
   // The metro, the ferries, CP's trains and the trams of Porto have a timetable only, so there is nothing to poll.
   const byTimetable = (dir, source) => ({
@@ -149,6 +150,7 @@ const TRAINS = { keep: 60_000, cache: 'public, max-age=60' };
 const NOW = { keep: 3000, cache: 'public, max-age=3' };
 const SLOT = 900; // seconds, as in web/metro.js
 const PLAN = { keep: 600_000, cache: 'public, max-age=600' };
+const ALERTS = { keep: 60_000, cache: 'public, max-age=60' };
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
 const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
 const shared = new Map(); // what was asked -> { until, body, zipped }
@@ -163,13 +165,13 @@ function share(req, res, key, { keep, cache }, make) {
   return send(req, res, 200, 'application/json', known.body, cache, known.zipped);
 }
 
-async function answer(req, res, url, { store, state, poller, timetableOnly }, [what, version, id], { place, city, kind }) {
+async function answer(req, res, url, { store, state, poller, alerts, timetableOnly }, [what, version, id], { place, city, kind }) {
   const told = () => noticesOf(city, kind === 'demo');
   const trainsNow = liveOf(city, kind);
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
-      live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size,
+      live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size, ...(alerts && { alerts: alerts.known() ? alerts.list.length : null, alertsError: alerts.error }),
       process: { cpu: process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6, memory: Math.round(process.memoryUsage().rss / 2 ** 20) }, // seconds, MB
     });
   }
@@ -213,6 +215,12 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
       notices: told(), metroState: city === 'lisboa' && metroState.known(), // false: closed metro lines are not known
       version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
     }));
+  }
+  if (what === 'alerts' && alerts) {
+    const tt = store.current;
+    if (!tt) return json(req, res, 503, { error: 'no timetable yet' });
+    await alerts.watch();
+    return share(req, res, `${place} alerts ${tt.version}`, ALERTS, () => alerts.of(tt));
   }
   const tt = store.current;
   if (!tt || tt.version !== version) return json(req, res, 404, { error: 'unknown timetable version' });

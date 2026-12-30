@@ -7,6 +7,9 @@ export const RED = '#c61d23'; // of nearly all its lines, and unlike anything of
 export const suburban = (key) => String(key ?? '').startsWith('cm:');
 const keyOf = (id) => (id == null ? null : `cm:${id}`);
 
+const ALERTS = 5 * 60_000; // milliseconds between looks at the operator's alerts,
+const RETRY = 60_000; // and after a failure
+
 /** The usual questions, with the prefix on everything that comes back. */
 class SuburbApi extends Api {
   async stop(id) {
@@ -27,7 +30,7 @@ export class Suburb {
     this.api = this.fresh();
     this.#empty();
   }
-  #empty() { Object.assign(this, { lines: new Map(), stops: new Map(), feed: null, fits: true, last: 0 }); }
+  #empty() { Object.assign(this, { lines: new Map(), stops: new Map(), feed: null, fits: true, last: 0, alerts: [], alertsKnown: true, alertsNext: 0 }); }
 
   set(on) {
     if (on === this.on) return;
@@ -58,5 +61,17 @@ export class Suburb {
     const resumed = Date.now() - this.last > 25_000;
     this.last = Date.now();
     this.use(data, resumed);
+    if (Date.now() >= this.alertsNext) this.#look(api, wanted);
+  }
+
+  /** The operator's alerts. Vehicles do not wait for them, and an earlier answer stays when one fails. */
+  async #look(api, wanted) {
+    this.alertsNext = Date.now() + RETRY;
+    const got = await api.get('/alerts').catch((e) => { console.warn(`Alerts: ${e.message}`); return null; });
+    if (!wanted()) return;
+    this.alertsKnown = got?.known === true;
+    if (!this.alertsKnown) return;
+    this.alerts = got.alerts;
+    this.alertsNext = Date.now() + ALERTS;
   }
 }

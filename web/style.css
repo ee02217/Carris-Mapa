@@ -72,6 +72,14 @@ span.star { flex: none; width: 46px; text-align: center; color: #c98a00; font-si
 #panel .links { margin: 4px 0 0; }
 #panel .links li { padding: 5px 6px; }
 #panel .notice { padding: 8px 10px; border-left: 4px solid #d9822b; background: color-mix(in srgb, #d9822b 14%, var(--paper)); }
+.alert { margin: 6px 0 0; border-left: 4px solid #d9822b; border-radius: 0 6px 6px 0; background: color-mix(in srgb, #d9822b 14%, var(--paper)); }
+.alert.later { border-left: 4px dashed var(--muted); background: color-mix(in srgb, var(--ink) 6%, var(--paper)); } /* not yet */
+.alert button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; background: none; text-align: left; }
+.alert .text { flex: 1; min-width: 0; }
+.alert button strong { font-weight: 600; }
+.alert small { display: block; }
+#panel .alert > p { margin: 0; padding: 0 10px 8px; }
+.alert .words { white-space: pre-line; }
 #panel .muted { color: var(--muted); font-size: 13px; }
 #panel .close { flex: none; width: 44px; height: 44px; margin: -8px -10px -8px 0; border: 0; background: none; font-size: 24px; }
 #panel ul { list-style: none; margin: 0 -6px; padding: 0; }

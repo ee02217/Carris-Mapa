@@ -56,10 +56,12 @@ export class LiveState {
         state.legs.push(leg);
       }
       const m = leg.matcher?.push({ lat, lon, t });
-      leg.fixes.push({
+      const fix = {
         seq, t, s: m?.mode === 'shape' ? +m.s.toFixed(1) : null, lat: +lat.toFixed(6), lon: +lon.toFixed(6),
         stop: timetable.stops.has(v.stopId) ? v.stopId : null,
-      });
+      };
+      fix.next = towardsNextStop(timetable, leg, fix);
+      leg.fixes.push(fix);
       state.t = t;
       state.seq = seq;
       this.seq = seq;
@@ -79,7 +81,7 @@ export class LiveState {
       const fresh = [];
       for (const { trip, line, dest, shape, fixes } of legs) {
         const f = fixes.filter((x) => x.seq > after);
-        if (f.length) fresh.push({ trip, line, dest, shape, fixes: f.map((x) => [x.t, x.s, x.lat, x.lon, x.stop]) });
+        if (f.length) fresh.push({ trip, line, dest, shape, fixes: f.map((x) => [x.t, x.s, x.lat, x.lon, x.stop, ...(x.next ?? [])]) });
       }
       out.push({ id, legs: fresh });
     }
@@ -107,15 +109,37 @@ export class LiveState {
   }
 }
 
-const ARRIVED = 15; // metres past which a stop counts as reached
+const ARRIVED = 15; // a stop counts as reached from this many metres before it
+const AT_START = 60; // metres from the first stop within which a vehicle has not left yet
+
+function lastReached(at, s) {
+  let passed = -1;
+  while (passed + 1 < at.length && at[passed + 1] <= s + ARRIVED) passed++;
+  return passed;
+}
+
+/** For the estimate of where it is now: [metres of the next stop, seconds to get there, seconds until it leaves], or null. */
+export function towardsNextStop(timetable, leg, fix) {
+  const at = leg.pattern?.at;
+  if (fix.s == null || !at) return null;
+  const index = lastReached(at, fix.s) + 1;
+  if (index >= at.length) return null; // end of the trip
+  const seconds = runSeconds(timetable, leg, fix, index, fix.t);
+  if (seconds == null) return null;
+  let wait = 0;
+  if (index <= 1 && fix.s < at[0] + AT_START && leg.first != null) {
+    // Still at the first stop: it leaves at its timetabled time, not before.
+    const early = timetable.times[leg.first] - lisbonSeconds(fix.t);
+    wait = Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);
+  }
+  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds)), Math.round(wait)];
+}
 
 /** Which visit to the stop comes next, and how many stops away it is. */
 export function nextVisit({ stops, at }, fix, stopId) {
   let passed; // index of the last stop already reached
-  if (fix.s != null && at) {
-    passed = -1;
-    while (passed + 1 < at.length && at[passed + 1] <= fix.s + ARRIVED) passed++;
-  } else {
+  if (fix.s != null && at) passed = lastReached(at, fix.s);
+  else {
     passed = stops.indexOf(fix.stop); // no usable path: rely on the stop Carris says was passed
     if (passed < 0) return null;
   }

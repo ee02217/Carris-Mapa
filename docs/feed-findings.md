@@ -73,6 +73,25 @@ From 25 minutes of recordings, comparing about 21,000 estimates with when the ve
 
 Late evening traffic is light, so expect larger errors in the rush hour.
 
+## Estimated now
+
+`scripts/check-now.js` compares each vehicle on screen with where it really was at that moment, worked out from the real positions before and after.
+Late evening of 29 December and just after midnight, vehicles on their route only:
+
+| Recording | Vehicles | Usual error, estimated now | 9 in 10 within | Usual error, 2 min behind |
+|---|---|---|---|---|
+| 23:06 to 23:38 | Buses | 102 m | 315 m | 580 m |
+| | 15E | 66 m | 192 m | 556 m |
+| | 28E | 68 m | 189 m | 366 m |
+| 22:43 and 00:26, 9 minutes each | Buses | 191 m | 521 m | 642 m |
+| | 15E | 94 m | 399 m | 540 m |
+| | 28E | 123 m | 319 m | 358 m |
+
+The estimate gets worse when Carris delivers positions later: they were typically 41 s old in the first recording and 67 s in the 22:43 one.
+No vehicle ever moved backwards. Vehicles stand still 29 to 63% of the time, partly at stops they have really left already.
+Letting them go two stops ahead lowers the error when positions are old (from 144 m to 92 m at 22:43), but more vehicles are then
+drawn too far ahead (30% instead of 12% by over 50 m) and have to wait for reality.
+
 ## Trips after midnight
 
 Trips that start at 00:xx to 03:xx belong to the end of their service day, although Carris writes them as 00:xx, not 24:xx.

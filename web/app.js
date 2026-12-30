@@ -1,5 +1,6 @@
 import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
+import { EstimatedTrack } from '../core/estimate.js';
 import { VehicleTrack } from '../core/playback.js';
 import { duration, htmlLang, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
@@ -29,6 +30,7 @@ let lastUpdate = 0;
 let group = 'all';
 let line = null;
 let picked = null; // { type: 'vehicle' | 'stop' | 'line', id }
+let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let camera = null; // null, 'follow' or 'ride'
 
 const phone = () => innerWidth < 760;
@@ -36,6 +38,7 @@ const stored = (key) => { try { return localStorage.getItem(key); } catch { retu
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } };
 let dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+live = stored('view') !== 'gps';
 let favourites = new Set();
 try { favourites = new Set(JSON.parse(stored('stops') ?? '[]')); } catch { /* damaged: start again */ }
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
@@ -163,13 +166,15 @@ async function update(data) {
   for (const v of data.vehicles) {
     let entry = vehicles.get(v.id);
     const arrival = entry && !resumed ? now() : undefined;
-    if (!entry) vehicles.set(v.id, (entry = { track: new VehicleTrack({ delay: DELAY }), heading: null, previous: null, drawn: null }));
+    if (!entry) vehicles.set(v.id, (entry = { track: new VehicleTrack({ delay: DELAY }), guess: new EstimatedTrack(), heading: null, previous: null, drawn: null }));
     for (const leg of v.legs) {
       entry.line = leg.line;
       const shape = api.shapes.get(leg.shape) ?? null;
-      for (const [time, s, lat, lon, stop] of leg.fixes) {
+      for (const [time, s, lat, lon, stop, nextS, seconds, wait] of leg.fixes) {
         const [x, y] = toMetres(lat, lon);
-        entry.track.push(leg, shape, { mode: s != null && shape ? 'shape' : 'raw', t: time, s, x, y, stop }, arrival);
+        const fix = { mode: s != null && shape ? 'shape' : 'raw', t: time, s, x, y, stop };
+        entry.track.push(leg, shape, fix, arrival);
+        entry.guess.push(leg, shape, { ...fix, next: nextS == null ? null : { s: nextS, seconds, wait } });
       }
     }
   }
@@ -177,6 +182,8 @@ async function update(data) {
 }
 
 // --- Drawing ---
+
+const place = (v, time) => (live ? v.guess : v.track).at(time);
 
 const visible = (name) => (line ? name === line : group === 'all' || (group === 'tram') === isTram(name));
 const detailFrom = () => (line ? 12.8 : 14); // dots below this zoom, models and badges above
@@ -208,7 +215,7 @@ function frame(zoom, metresPerPixel) {
   const [west, south] = toMetres(view.getSouth(), view.getWest());
   const [east, north] = toMetres(view.getNorth(), view.getEast());
   for (const [id, v] of vehicles) {
-    const p = v.track.at(time);
+    const p = place(v, time);
     if (!p || p.opacity === 0) {
       vehicles.delete(id);
       if (picked?.id === id) open(null);
@@ -243,6 +250,7 @@ function frame(zoom, metresPerPixel) {
         models.push({ model: part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen });
       }
     }
+    if (chosen && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
     if (camera === 'ride' && chosen) continue; // the badge would sit in front of the view
     signs[chosen ? 'unshift' : 'push']({ x, y, z: detail ? height * scale : 0, text: p.info.line, style, width: 50, lift: 17, opacity });
   }
@@ -369,7 +377,7 @@ function openVehicle(id, mode = null) {
   const v = vehicles.get(id);
   if (!v?.track.legs.length) return;
   if (line && v.line !== line) { line = null; showGroups(); filterStops(); }
-  v.drawn ??= v.track.at(now());
+  v.drawn ??= place(v, now());
   open({ type: 'vehicle', id });
   if (mode) setCamera(mode);
 }
@@ -512,13 +520,14 @@ function vehiclePanel(id) {
   if (!p) return null;
   const s = t();
   const lost = p.mode === 'raw' && p.shape && offsetFrom(p.shape, p.x, p.y) > 50;
-  const note = !p.info.shape ? s.noShape : lost ? s.offRoute : p.waiting ? s.waiting : null;
+  const note = !p.info.shape ? s.noShape : lost ? s.offRoute : p.held ? s.held : p.waiting ? s.waiting : null;
   const stop = stops.get(p.stop);
   const button = (mode) => el('button', { type: 'button', textContent: s[mode], pressed: camera === mode, onclick: () => setCamera(camera === mode ? null : mode) });
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
     el('p', { textContent: (demo ? s.simAge : s.age)(duration(p.age)) }),
+    live && muted(s.guess),
     note && muted(note),
     el('div', { class: 'actions' }, button('follow'), button('ride')),
   ];
@@ -601,7 +610,7 @@ function showStatus() {
   else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, '/?demo=1'));
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
-  else out.textContent = n ? s.live(n, DELAY, Math.max(0, Math.round(now() - newest))) : s.none;
+  else out.textContent = n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none;
 }
 function showLang() {
   const s = t();
@@ -610,6 +619,9 @@ function showLang() {
   $('lang').setAttribute('aria-label', s.otherLabel);
   $('theme').textContent = dark ? '☀' : '☾';
   $('theme').setAttribute('aria-label', dark ? s.light : s.dark);
+  $('view').textContent = `${live ? s.viewNow : s.viewGps(DELAY / 60)} ⇄`;
+  $('view').title = live ? s.toGps : s.toNow;
+  $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
   $('search').placeholder = s.search;
   $('search').setAttribute('aria-label', s.search);
   $('demo-banner').hidden = !demo;
@@ -623,6 +635,11 @@ $('theme').onclick = () => {
   store('theme', dark ? 'dark' : 'light');
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   if (started) applyLook(map, dark);
+  showLang();
+};
+$('view').onclick = () => {
+  live = !live;
+  store('view', live ? 'now' : 'gps');
   showLang();
 };
 $('lang').onclick = () => { switchLang(); showLang(); };

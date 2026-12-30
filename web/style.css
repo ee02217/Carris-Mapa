@@ -25,6 +25,8 @@ header > * { pointer-events: auto; }
 #results li.none { padding: 10px; color: var(--muted); }
 #status { width: fit-content; max-width: 100%; padding: 3px 10px; font-size: 13px; background: var(--paper); border-radius: 8px; }
 #status a { color: inherit; }
+#state { flex-wrap: wrap; align-items: flex-start; }
+#view { min-height: 32px; padding: 3px 12px; font-size: 13px; font-weight: 600; background: var(--ink); color: var(--paper); border: 0; border-radius: 8px; }
 #light { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #9aa4ad; margin-right: 7px; }
 #light.ok { background: #1e9e5a; }
 #light.bad { background: #c62828; }

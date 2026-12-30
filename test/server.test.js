@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { buildShape, offsetFrom, packPoints, pointAt, simplify, stopPositions, toLatLon, toMetres, unpackPoints } from '../core/shape.js';
 import { DemoFeed, readBundled } from '../server/demo.js';
-import { LivePoller, LiveState, nextVisit, runSeconds } from '../server/live.js';
+import { LivePoller, LiveState, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
 import { departures, lisbonSeconds, runsOn, upcoming } from '../server/schedule.js';
 import { patternFor } from '../server/timetable.js';
 
@@ -82,6 +82,18 @@ test('a stop visited twice counts the next visit; without a path the last stop i
   assert.equal(nextVisit(p, { s: 1100 }, 'A'), null);
   assert.deepEqual(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: 'A' }, 'C'), { index: 2, stopsAway: 2 });
   assert.equal(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: null }, 'C'), null);
+});
+
+test('towards the next stop: distance, pace, and waiting for departure', () => {
+  const tt = world();
+  const leg = { pattern: tt.byDirection.get('R|0')[0], first: 0 };
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 250, t: winter(10, 1) }), [500, 60, 0]);
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 495, t: winter(10, 2) }), [1000, 121, 0]); // B counts as reached
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 5, t: winter(9, 57) }), [500, 119, 180]); // leaves at 10:00
+  assert.equal(towardsNextStop(tt, leg, { s: 1990, t: winter(10, 9) }), null); // end of the trip
+  // The 23:58 trip, still at its first stop just before and just after midnight.
+  assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(23, 57) })[2], 60);
+  assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(24, 1) })[2], 0);
 });
 
 test('no estimate where the timetable has no real times', () => {

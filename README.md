@@ -5,7 +5,8 @@ All Carris lines move live, except the funiculars and the Santa Justa lift.
 
 - Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
-- Tap a vehicle for its destination, last stop and data age. Follow it, or ride along.
+- Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
+- Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
 - Find the stops nearest to you, and save stops with the star. Your location never leaves the browser.
 - A line lists its vehicles by direction, and says when several are off the planned route.
 - Day and night maps, Portuguese and English.
@@ -56,6 +57,7 @@ The same two commands work on a paid server later. See `docs/hosting.md`.
 npm test                                    # decoding, snapping, loops, playback, server
 npm run inspect -- --minutes 10 --every 3   # measures the real feeds
 node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
+node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
 ```
 
@@ -63,9 +65,10 @@ node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # mea
 
 1. The server polls Carris every 5 seconds for everybody, and only while someone has the page open.
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
-3. The page plays movement 120 seconds behind real time, between two positions that were both really received. It never guesses ahead: with no newer position, the vehicle waits.
-4. More than 75 m from its path, a vehicle is shown at its raw GPS position.
-5. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
+3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. Corrections make it wait or catch up, never drive backwards.
+4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
+5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
+6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
 
 ## How arrival estimates work
 

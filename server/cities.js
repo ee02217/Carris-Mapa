@@ -13,8 +13,8 @@ const METRO_LISBOA = 'https://www.metrolisboa.pt/google_transit/googleTransit.zi
 const METRO_LISBOA_COPY = 'https://files.mobilitydatabase.org/tld-716/latest.zip'; // the same file, kept by the Mobility Database
 const METRO_PORTO = 'https://www.metrodoporto.pt/metrodoporto/uploads/document/file/794/google_transit.zip';
 // The ferries of Transtejo Soflusa are the same case: a timetable, no positions. See docs/ferry-findings.md.
-const FERRY = 'https://api.transtejo.pt/files/GTFS.zip';
-const FERRY_COPY = 'https://files.mobilitydatabase.org/mdb-2921/latest.zip';
+const FERRY = 'https://api.ttsl.pt/files/GTFS.zip'; // api.transtejo.pt, still listed elsewhere, has no valid certificate any more
+const FERRY_COPY = 'https://files.mobilitydatabase.org/mdb-2921/latest.zip'; // of August 2026: older, but better than no boats
 // The timetable ends each crossing at the terminal building. These are places on the water in front
 // of it, measured on the water and piers of the base map, so boats do not lie on the roof.
 const BERTHS = {

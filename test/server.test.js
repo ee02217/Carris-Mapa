@@ -193,6 +193,7 @@ test('the timetable list leaves out what live data already covers', () => {
   const tt = world();
   const now = winter(9, 50);
   assert.equal(upcoming(tt, 'B', [], now).length, 1);
+  assert.equal(upcoming(tt, 'B', [], now, { halted: (line) => line === '28E' }).length, 0); // on strike
   assert.equal(upcoming(tt, 'B', [{ trip: 'T1', line: '28E', dest: 'Dee', eta: now + 60 }], now).length, 0);
   assert.equal(upcoming(tt, 'B', [{ trip: 'unknown', line: '28E', dest: 'Dee', eta: winter(10, 3) }], now).length, 0);
 });

@@ -1,5 +1,6 @@
 import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
+import { halted, noticesFor } from '../core/notices.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { AGEING, VehicleTrack } from '../core/playback.js';
 import { isDark, isNight, nextTurn } from '../core/sun.js';
@@ -7,7 +8,7 @@ import { about } from './about.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
-import { Metro, bare, inkOn, stopsLeft, timetabled, tintOf } from './metro.js';
+import { Metro, bare, inkOn, isMetro, stopsLeft, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Places } from './places.js';
 import { Saved } from './saved.js';
@@ -37,7 +38,7 @@ let road = { lines, stops }; // only what is live
 const nets = new Map(['metro', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
 const netOf = (key) => nets.get(timetabled(key)); // undefined for what is live
 const sourceOf = (key) => netOf(key)?.api ?? api;
-const words = (key, what) => t()[timetabled(key) + what]; // such as metroNote or ferryNote
+const words = (key, what) => (what === 'Times' && isMetro(key) && metroState ? t().metroTimesKnown : t()[timetabled(key) + what]); // such as metroNote or ferryNote
 const rough = (key) => city.rough?.includes(key) && muted(t().tramRough); // a line with some times worked out by us
 const label = bare; // what a badge says
 const nameOf = (key) => {
@@ -57,6 +58,8 @@ let line = null;
 let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'saved', id }
 let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
+let notices = []; // of strikes and disruptions, see core/notices.js
+let metroState = false; // true while the metro tells us which of its lines have trouble
 let camera = null; // null, 'follow' or 'ride'
 
 const phone = () => innerWidth < 760;
@@ -202,6 +205,8 @@ async function update(data) {
   }
   feed = data.feed;
   fits = data.fits !== false;
+  metroState = data.metroState === true;
+  if (JSON.stringify(data.notices ?? []) !== JSON.stringify(notices)) { notices = data.notices ?? []; addTrains(); showPanel(); }
   // Network delay can only make the server clock look slow, so keep the highest reading.
   const reading = data.now - Date.now() / 1000;
   if (skew == null || reading > skew || skew - reading > 10) skew = reading;
@@ -275,7 +280,39 @@ function netChanged(net, fresh) {
   addTrains();
   showStatus();
 }
-function addTrains() { for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id)) vehicles.set(id, train); }
+function addTrains() {
+  for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id) && !haltedNow(train.line)) vehicles.set(id, train);
+  for (const [id, v] of vehicles) {
+    if (!v.train || !haltedNow(v.line)) continue; // what sends GPS is really there
+    vehicles.delete(id);
+    if (picked?.id === id) open(null);
+  }
+}
+
+// --- Strikes and disruptions ---
+
+const kindFor = (key) => timetabled(key) ?? 'live';
+const haltedNow = (key) => halted(notices, kindFor(key), bare(key), now());
+/** What a notice says: why, until when, and about whom. */
+function noticeWords(n) {
+  const s = t();
+  const day = (time) => new Date(time * 1000).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long' });
+  const at = (time) => (day(time) === day(now()) ? hhmm.format(time * 1000) : s.dayAt(day(time), hhmm.format(time * 1000)));
+  if (n.reason === 'operator') return `${n.lines.map((l) => nameOf(`${n.kind}:${l}`)).join(', ')}: “${n.text}” (${s.saysMetro}).${n.warn ? '' : ` ${s.noTrains}`}`;
+  const names = n.lines?.map((l) => (n.kind === 'live' ? l : nameOf(`${n.kind}:${l}`) || l)).join(', ');
+  const who = names ? s.noticeLines[n.kind](names) : s.noticeWho[n.kind];
+  return `${s.reasons[n.reason]} ${n.from > now() ? s.fromUntil(at(n.from), at(n.until)) : s.until(at(n.until))}. ${who}: ${n.warn ? s.mayDelay : s.notSure}.`;
+}
+const noticeBox = (n, more = '') => el('p', { class: 'notice', textContent: noticeWords(n) + (more && !n.warn ? ` ${more}` : '') });
+/** The notices about a line, now or within the hour that the times at a stop cover. */
+const noticesOf = (key, within = 0) => noticesFor(notices, kindFor(key), bare(key), now(), now() + within);
+const noticesAt = (stop) => [...new Set(stop.lines.flatMap((key) => noticesOf(key, 3600)))];
+function showNotices() {
+  const active = notices.filter((n) => n.from <= now() && now() < n.until);
+  const words = active.map(noticeWords);
+  $('notices').hidden = !active.length || trips.active || Boolean(phone() && picked && !folded); // an open panel says what concerns it, and the map needs the room
+  if ($('notices').textContent !== words.join('')) $('notices').replaceChildren(...words.map((textContent) => el('p', { textContent })));
+}
 
 // --- On time or late ---
 
@@ -578,12 +615,12 @@ function openPlace(place, fly = true) {
 const places = new Places(city.places);
 const trips = new Trips({
   map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
-  fits: () => fits, picked: () => picked, nets, netOf, netBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
+  fits: () => fits, notices: () => notices, noticeBox, picked: () => picked, nets, netOf, netBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
 const saved = new Saved({
-  text: stored(city.saved), keep: (text) => store(city.saved, text), stops: () => stops, sourceOf, demo, el, t, now, nameOf, openStop,
+  text: stored(city.saved), keep: (text) => store(city.saved, text), stops: () => stops, sourceOf, demo, el, t, now, nameOf, openStop, noticesAt, noticeBox,
   loaded: (id) => Boolean(timetabled(id) ? netOf(id)?.api.version : road.stops.size), keyOf: (id, name) => netOf(id)?.keyOf(name) ?? name, clock: (time) => hhmm.format(time * 1000),
   badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), changed: () => { showSavedButton(); if (picked?.type === 'saved') showPanel(); },
 });
@@ -790,6 +827,7 @@ function showPanel() {
     }
     panelKey = key;
   } else panelKey = '';
+  showNotices();
   document.documentElement.style.setProperty('--sheet', `${body && phone() ? panel.offsetHeight : 0}px`);
 }
 const heading = (...children) => el('div', { class: 'top' }, ...children,
@@ -896,7 +934,8 @@ function linePanel(name) {
   }
   return [
     heading(badge(name), el('h1', { textContent: nameOf(name) })),
-    el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? words(name, 'Count')(own.length) : netWords(netOf(name)) }),
+    el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? words(name, 'Count')(own.length) : netWords(netOf(name), name) }),
+    ...noticesOf(name).map((n) => noticeBox(n)),
     timetabled(name) && own.length > 0 && muted(words(name, 'Note')),
     rough(name),
     away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
@@ -933,7 +972,7 @@ function stopPanel(id) {
     saved.toggle(stop);
     showPanel();
   } });
-  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop))];
+  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown))];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;
@@ -942,7 +981,7 @@ function stopPanel(id) {
   if (timetabled(id)) {
     return [
       ...top, el('h2', { textContent: s.scheduled }),
-      scheduled.length ? el('ul', {}, ...scheduled.map((d) => row({}, netOf(id).keyOf(d.line), d.dest, null, hhmm.format(d.t * 1000)))) : muted(words(id, netOf(id).state === 'ended' ? 'Ended' : 'None')),
+      scheduled.length ? el('ul', {}, ...scheduled.map((d) => row({}, netOf(id).keyOf(d.line), d.dest, null, hhmm.format(d.t * 1000)))) : muted(noticesAt(stop).some((n) => !n.warn) ? s.noneLeft : words(id, netOf(id).state === 'ended' ? 'Ended' : 'None')),
       scheduled.length ? muted(words(id, 'Times')) : null,
       ...stop.lines.map(rough),
     ];
@@ -965,23 +1004,26 @@ function stopPanel(id) {
 }
 
 /** What there is to say about the metro, the ferries or the trams as a whole, or about the chosen line. */
-function netWords(net) {
+function netWords(net, key = line) {
   const say = (what) => t()[net.kind + what];
   if (net.state !== 'ok') return say({ loading: 'Loading', down: 'Down', ended: 'Ended' }[net.state]);
   const n = [...vehicles.values()].filter((v) => v.metro === net && visible(v.line)).length;
-  return n ? say('Status')(n) : say('None');
+  if (n) return say('Status')(n);
+  const own = key ? [key] : [...net.lines.keys()];
+  return own.some(haltedNow) ? t().notShown : say('None');
 }
 
 const link = (textContent, href) => el('a', { textContent, href });
 function showStatus() {
   const s = t();
+  showNotices();
   const out = $('status-text');
   const only = line ? netOf(line) : nets.get(group);
   $('view').hidden = Boolean(only); // there are no positions to choose between
   if (only) { $('light').className = ''; out.textContent = netWords(only); return; }
   if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
   $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
-  const running = line || group !== 'all' ? [] : [...nets.values()].filter((net) => net.state === 'ok').map((net) => net.kind);
+  const running = line || group !== 'all' ? [] : [...nets.values()].filter((net) => net.state === 'ok' && ![...net.lines.keys()].every(haltedNow)).map((net) => net.kind);
   let n = 0;
   let newest = 0;
   for (const v of vehicles.values()) if (!v.train && (trips.active || visible(v.line))) { n++; newest = Math.max(newest, v.track.newest); }

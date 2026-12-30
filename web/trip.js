@@ -2,12 +2,14 @@
 // The ways are worked out here in the page. The start and the destination are not sent
 // anywhere. To show the coming bus, the page asks about the stop where one gets on.
 import maplibregl from './maplibre.js';
+import { noticesFor, withoutHalted } from '../core/notices.js';
 import { network, plan } from '../core/planner.js';
 import { pointAt, stopPositions, toLatLon, toMetres } from '../core/shape.js';
 import { t } from './i18n.js';
 import { bare, timetabled } from './metro.js';
 
 const FRESH = 120_000; // milliseconds a known position of the person is good for
+const SOON = 3 * 3600; // seconds ahead: notices that begin by then are shown with the ways
 const REDO = 60; // seconds after which the list of ways is worked out again
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 const clock = (unix) => hhmm.format(unix * 1000);
@@ -68,22 +70,23 @@ export class Trips {
   async #network() {
     const { api, now, stop, nets } = this.app;
     const hour = Math.floor(now() / 3600);
-    if (this.net?.hour === hour && this.net.version === api.version && !this.net.left.some(([, why]) => why === 'missing')) return this.net;
+    const notices = this.app.notices();
+    if (this.net?.hour === hour && this.net.notices === notices && this.net.version === api.version && !this.net.left.some(([, why]) => why === 'missing')) return this.net;
     const [bus, ...others] = await Promise.all([api.plan(hour), ...[...nets.values()].map((n) => n.api.plan(hour).catch(() => null))]);
     // Right after opening the page its stops may still be on their way.
     for (let i = 0; bus.stops.length && !(api.version === bus.version && stop(bus.stops[0])); i++) {
       if (i === 60) throw new Error('the page has no stops yet');
       await new Promise((r) => setTimeout(r, 250));
     }
-    const parts = [{ data: bus, stopOf: stop }];
+    const parts = [{ data: withoutHalted(bus, 'live', notices), stopOf: stop }];
     const left = []; // what cannot be part of the ways, and why
     for (const [i, net] of [...nets.values()].entries()) {
       const data = others[i];
       if (data?.inForce && net.api.version !== data.version) await net.look().catch(() => {}); // its stations are not loaded yet
-      if (data?.inForce && net.api.version === data.version) parts.push({ data, stopOf: (id) => net.stops.get(id), prefix: net.keyOf('') });
+      if (data?.inForce && net.api.version === data.version) parts.push({ data: withoutHalted(data, net.kind, notices), stopOf: (id) => net.stops.get(id), prefix: net.keyOf('') });
       else left.push([net.kind, data && !data.inForce ? 'expired' : 'missing']);
     }
-    this.net = { hour, version: bus.version, net: network(parts), expired: !bus.inForce, left };
+    this.net = { hour, notices, version: bus.version, net: network(parts), expired: !bus.inForce, left };
     return this.net;
   }
   async #search() {
@@ -272,8 +275,16 @@ export class Trips {
     const notice = (textContent) => this.app.el('p', { class: 'notice', textContent });
     return [
       this.net.expired ? notice(s.expired) : buses && !this.app.fits() && notice(s.misfit),
+      ...this.#told(ways).map((n) => this.app.noticeBox(n, this.way ? '' : s.leftOut)),
       ...this.net.left.map(([kind, why]) => this.app.muted(s[kind + (why === 'expired' ? 'Expired' : 'Missing')])),
     ];
+  }
+  /** Notices to show: about the chosen way if it uses such a line, and before choosing about all that was left out. */
+  #told(ways) {
+    const { now } = this.app;
+    const all = this.app.notices();
+    const used = (n) => ways.some((w) => w.legs.some((l) => noticesFor([n], timetabled(l.line) ?? 'live', bare(l.line), l.board, l.alight).length));
+    return all.filter((n) => used(n) || (!this.way && !n.warn && n.from < now() + SOON && now() < n.until));
   }
   #option(way, i) {
     const { el } = this.app;

@@ -1,0 +1,72 @@
+# Strikes and disruptions
+
+The metros, the ferries and Porto's trams are shown by timetable, and a timetable knows nothing of a strike. Two things correct it:
+
+1. **A notice switched on by hand**, for any operator.
+2. **The Lisbon metro's own service**, which says by itself when a line has trouble. It needs a free key.
+
+## Switch a notice on and off
+
+On the computer that runs the app. Open maps change within about 15 seconds, with no restart.
+
+```sh
+docker exec ola-bus node scripts/notice.js on ferries --until "2026-12-31 23:59"
+docker exec ola-bus node scripts/notice.js list
+docker exec ola-bus node scripts/notice.js off ferries
+```
+
+Without Docker, leave out `docker exec ola-bus`.
+
+| Part | Meaning |
+|---|---|
+| Who | `carris`, `metro-lisboa`, `ferries`, `stcp`, `metro-porto` or `trams-porto` |
+| `--until` | When it ends, in Lisbon time. `23:59` alone means today. Always needed, and at most 31 days after it begins, so a forgotten notice ends by itself |
+| `--from` | When it begins, to prepare it the day before. Now, if left out |
+| `--lines` | Only some lines, such as `28E,15E`, or `CA` for the Cacilhas ferry. A wrong name is refused, with the list of right ones |
+| `--reason` | `strike`, if left out, or `disruption` |
+| `--warn` | Only show the notice, and leave vehicles and times as they are. For delays, or a strike with much of the service running |
+
+While a notice is on:
+
+- The map says so in Portuguese or English, with its end. So do the cards of the lines and stops, the saved stops and "Go here".
+- Vehicles drawn by timetable disappear. **Buses and Lisbon's trams stay**, because each one sends GPS and is really there.
+- Planned times are left out at stops and in "Go here". Estimates from GPS stay.
+- A trip that would run into the notice is left out too.
+
+The notices are in `notices.json` in the data folder. No address of the site can change them. If the file is damaged, the notices already known stay, and the log says so.
+
+## The Lisbon metro's own service
+
+1. Create a free account in the [metro's API store](https://api.metrolisboa.pt/store/), subscribe to **EstadoServicoML**, and generate the key and the secret.
+2. On the computer that runs the app, make a file for them that only you can read:
+
+   ```sh
+   (umask 077; touch ~/ola-bus.env)
+   nano ~/ola-bus.env
+   ```
+
+   with these two lines, without quotes:
+
+   ```
+   METRO_LISBOA_KEY=your consumer key
+   METRO_LISBOA_SECRET=your consumer secret
+   ```
+
+3. Start the container again with the same `docker run` command as always, plus `--env-file ~/ola-bus.env` right after `docker run -d`.
+4. Check it. This never shows the key:
+
+   ```sh
+   docker exec ola-bus node scripts/check-metro.js
+   ```
+
+Never put the key in the repository or in a chat. The server sends it only to the metro, and neither to a page nor to the log.
+
+The server then asks once a minute, for everybody, and only while somebody has the map open:
+
+- **A line is not normal:** the page shows the metro's own words, in Portuguese.
+- **Its trains disappear** only if, in two looks in a row, no platform of that line expects a train either. Planned times of the next hour are then left out, and return when the line does.
+- **The service fails:** what it last said counts for 5 minutes. After that the metro is shown by its timetable alone, and the page says that closures do not show.
+
+**What is assumed:** on 30 December 2026 all lines were normal, so how the service describes a stopped line has not been seen yet. We take anything other than "Ok" and "normal" as trouble,
+and `--` in place of a waiting time as no train, as at three unused platforms that day. If a stopped line keeps old numbers instead, its trains stay on the map beside the metro's message: then switch on a notice by hand.
+When a line has trouble, `check-metro.js` also prints the answer as it came. Keep it: it settles this.

@@ -14,6 +14,8 @@ about the saved stops that are on screen, exactly as when somebody taps a stop, 
 | One visitor asking far too much | Each visitor has a budget: 600 at once, then 30 a second, and large answers cost more. An open page needs about 0.3 a second |
 | One visitor running up the visit count | At most 100 open pages count for one address at a time. The addresses are forgotten about two minutes after a page's last call |
 | Made-up questions that each need a new answer | Only what a page can really have had from us is answered separately. The memory for shared answers is limited |
+| Somebody putting up a false strike notice | Notices come from a file in the data folder. No address can write it, and the words of our own notices are fixed in the page |
+| The key of the Lisbon metro's service | It is a setting of the server, sent only to the metro over a secure connection, and never to a page or the log |
 | A data source sending something huge | Downloads stop at 250 MB, live data at 20 MB |
 
 The code is in `server/protect.js`.
@@ -44,7 +46,7 @@ Under Settings, Rules, Rulesets, a branch ruleset for `main` with **Require a pu
    GitHub starts the app with these same limits on every pull request. Memory reached about 400 MB in a test with both cities.
    With `127.0.0.1`, other devices at home can no longer open it by the computer's own address.
 3. **Keep it up to date.** Turn on automatic security updates of the system, update `cloudflared`, and build again with `--pull` once a month, which also brings a patched Node.
-4. **Keep the tunnel token secret.** Never put it in the repository. If it was ever shown somewhere, make a new one in the Cloudflare dashboard.
+4. **Keep the tunnel token and the metro key secret.** Never put them in the repository. If one was ever shown somewhere, make a new one, in the Cloudflare dashboard or the metro's API store.
 5. **Close remote access.** No SSH from the internet, and SSH at home with keys instead of passwords.
 
 ## Checklist for Cloudflare

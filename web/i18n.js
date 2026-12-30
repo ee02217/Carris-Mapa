@@ -2,6 +2,11 @@ import { city } from './city.js';
 
 const TEXT = {
   pt: {
+    reasons: { strike: 'Greve', disruption: 'Perturbação' }, until: (a) => `até às ${a}`, fromUntil: (a, b) => `das ${a} às ${b}`, dayAt: (d, h) => `${h} de ${d}`,
+    noticeWho: { live: 'Carris', metro: 'Metro', ferry: 'Barcos', tram: 'Elétricos' },
+    noticeLines: { live: (l) => `Carris, ${l}`, metro: (l) => l, ferry: (l) => `Barcos, ${l}`, tram: (l) => `Elétricos, ${l}` },
+    notSure: 'serviço não garantido', mayDelay: 'possíveis atrasos e supressões', noTimesShown: 'As horas previstas não são mostradas.', noneLeft: 'Sem horas previstas para mostrar, por causa do aviso.',
+    notShown: 'Não mostrado no mapa, por causa do aviso.', leftOut: 'Fora destes caminhos.',
     here: (n) => `${n} a ver agora`, visits: (n, count) => (count === 1 ? '1 visita' : `${n} visitas`), aboutVisits: 'Como são contadas as visitas',
     other: 'EN', otherLabel: 'Switch to English', close: 'Fechar',
     demo: 'DEMO: veículos simulados.', leaveDemo: 'Ver em direto',
@@ -12,6 +17,8 @@ const TEXT = {
     metroNone: 'Não há comboios no horário a esta hora.', metroLoading: 'A carregar o horário do metro…', metroDown: 'Horário do metro indisponível.',
     metroEnded: 'O horário publicado do metro terminou. Ainda não há um novo.',
     metroNote: 'Posição segundo o horário, não em direto. O metro não divulga onde estão os comboios.',
+    metroTimesKnown: 'Partidas segundo o horário, não em direto. Se o metro comunicar uma perturbação na linha, aparece um aviso. Os atrasos não aparecem aqui.',
+    saysMetro: 'informação do Metro', noTrains: 'Sem chegadas anunciadas, por isso os comboios saíram do mapa.',
     metroTimes: 'Partidas segundo o horário, não em direto. Atrasos e interrupções não aparecem aqui.',
     ferryStatus: (n) => (n === 1 ? '1 barco pelo horário, não em direto' : `${n} barcos pelo horário, não em direto`),
     ferryNone: 'Não há barcos no horário a esta hora.', ferryLoading: 'A carregar o horário dos barcos…', ferryDown: 'Horário dos barcos indisponível.',
@@ -83,6 +90,11 @@ const TEXT = {
     ago: (s) => `GPS há ${s}`, failed: 'Não foi possível carregar. A tentar de novo.', stop: 'Paragem',
   },
   en: {
+    reasons: { strike: 'Strike', disruption: 'Disruption' }, until: (a) => `until ${a}`, fromUntil: (a, b) => `from ${a} to ${b}`, dayAt: (d, h) => `${d}, ${h}`,
+    noticeWho: { live: 'Carris', metro: 'Metro', ferry: 'Ferries', tram: 'Trams' },
+    noticeLines: { live: (l) => `Carris, ${l}`, metro: (l) => l, ferry: (l) => `Ferries, ${l}`, tram: (l) => `Trams, ${l}` },
+    notSure: 'service not guaranteed', mayDelay: 'delays and cancellations possible', noTimesShown: 'Planned times are not shown.', noneLeft: 'No planned times to show, because of the notice.',
+    notShown: 'Not shown on the map, because of the notice.', leftOut: 'Left out of these routes.',
     here: (n) => `${n} here now`, visits: (n, count) => (count === 1 ? '1 visit' : `${n} visits`), aboutVisits: 'How visits are counted',
     other: 'PT', otherLabel: 'Mudar para português', close: 'Close',
     demo: 'DEMO: simulated vehicles.', leaveDemo: 'See live',
@@ -93,6 +105,8 @@ const TEXT = {
     metroNone: 'No trains in the timetable at this hour.', metroLoading: 'Loading the metro timetable…', metroDown: 'Metro timetable unavailable.',
     metroEnded: 'The published metro timetable has ended. There is no new one yet.',
     metroNote: 'Position by the timetable, not live. The metro does not publish where its trains are.',
+    metroTimesKnown: 'Departures by the timetable, not live. If the metro reports trouble on the line, a notice shows. Delays do not show here.',
+    saysMetro: 'from the Metro, in Portuguese', noTrains: 'No arrivals are announced, so its trains were taken off the map.',
     metroTimes: 'Departures by the timetable, not live. Delays and closures do not show here.',
     ferryStatus: (n) => (n === 1 ? '1 ferry by timetable, not live' : `${n} ferries by timetable, not live`),
     ferryNone: 'No ferries in the timetable at this hour.', ferryLoading: 'Loading the ferry timetable…', ferryDown: 'Ferry timetable unavailable.',
@@ -168,6 +182,10 @@ const TEXT = {
 if (city.operator !== 'Carris') {
   for (const words of Object.values(TEXT)) {
     for (const [key, value] of Object.entries(words)) if (typeof value === 'string') words[key] = value.replaceAll('Carris', city.operator);
+  }
+  for (const words of Object.values(TEXT)) {
+    words.noticeWho.live = city.operator;
+    words.noticeLines.live = (l) => `${city.operator}, ${l}`;
   }
   // There a bus may be estimated two stops ahead, not one.
   TEXT.pt.held = 'Aguarda numa paragem até o GPS confirmar que avançou.';

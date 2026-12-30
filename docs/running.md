@@ -12,7 +12,8 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
-| `DATA_DIR` | `./data` | Where the timetables and the total of visits are kept |
+| `DATA_DIR` | `./data` | Where the timetables, the total of visits and the notices are kept |
+| `METRO_LISBOA_KEY`, `METRO_LISBOA_SECRET` | none | The key of the Lisbon metro's own service, see [notices.md](notices.md#the-lisbon-metros-own-service) |
 
 ## Run it all the time at home
 
@@ -30,6 +31,10 @@ The volume `ola-bus-data` also holds the total of visits, so keep it when you up
 Open to the internet? Use the stricter command and the checklist in [security.md](security.md).
 
 The same two commands work on a paid server later. See [hosting.md](hosting.md), which also covers how many people one server takes and the Cloudflare cache.
+
+## On a strike day
+
+Switch on a notice, such as `docker exec ola-bus node scripts/notice.js on ferries --until 23:59`. See [notices.md](notices.md).
 
 ## Porto's tram times
 

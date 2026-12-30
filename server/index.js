@@ -6,12 +6,15 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip, gzipSync } from 'node:zlib';
+import { halted } from '../core/notices.js';
 import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
 import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
+import { MetroState } from './metro-state.js';
+import { Notices } from './notices.js';
 import { TimetableStore } from './timetable.js';
 import { tramStore } from './trams.js';
 import { Visits } from './visits.js';
@@ -94,6 +97,16 @@ async function load(file, porto = false) {
 
 const budget = new Budget();
 const visits = new Visits(join(DATA, 'visits.json'));
+const notices = new Notices(join(DATA, 'notices.json'));
+const metroState = new MetroState();
+/** What a city's pages are told: what was switched on by hand, and in Lisbon what the metro says of its lines. */
+function noticesOf(city, demo) {
+  const byHand = notices.of(city, { demo });
+  const timetable = city === 'lisboa' && cities['']?.metro.store.current;
+  if (!timetable) return byHand;
+  metroState.watch(timetable);
+  return [...byHand, ...metroState.notices(timetable)];
+}
 function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
     'content-type': type, 'cache-control': cache, vary: 'accept-encoding', ...(/^(?:text|image\/svg)/.test(type) ? pageHeaders() : DATA_HEADERS),
@@ -135,7 +148,8 @@ function share(req, res, key, { keep, cache }, make) {
   return send(req, res, 200, 'application/json', known.body, cache, known.zipped);
 }
 
-async function answer(req, res, url, { store, state, poller, timetableOnly }, [what, version, id], place) {
+async function answer(req, res, url, { store, state, poller, timetableOnly }, [what, version, id], { place, city, kind }) {
+  const told = () => noticesOf(city, kind === 'demo');
   if (what === 'health') {
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
@@ -174,6 +188,7 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     const usable = version === state.version;
     return share(req, res, `${place} live ${state.epoch} ${after}`, LIVE, () => ({
       now: Date.now() / 1000, feed: poller.status, fits: !store.current || state.timetableFits(store.current), every: poller.every, // milliseconds between looks at the feed
+      notices: told(), metroState: city === 'lisboa' && metroState.known(), // false: closed metro lines are not known
       version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
     }));
   }
@@ -206,9 +221,10 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     return share(req, res, `${place} stop ${version} ${id}`, STOP, () => {
       const now = Date.now() / 1000;
       const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
+      const halts = told();
       const order = new Intl.Collator('pt', { numeric: true }).compare;
       return {
-        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
+        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now, { halted: (line, t) => halted(halts, timetableOnly ? kind : 'live', line, t) }),
         lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
       };
     });
@@ -245,9 +261,10 @@ async function handle(req, res) {
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
-    const source = city[api[2]?.slice(0, -1) ?? 'live'];
+    const kind = api[2]?.slice(0, -1) ?? 'live';
+    const source = city[kind];
     if (!source) return json(req, res, 404, { error: 'not found' }); // Porto has no ferries, and the trams of Lisbon are live
-    return answer(req, res, url, source, api[3].split('/'), `${api[1] ?? ''}${api[2] ?? ''}`);
+    return answer(req, res, url, source, api[3].split('/'), { place: `${api[1] ?? ''}${api[2] ?? ''}`, city: api[1] ? 'porto' : 'lisboa', kind });
   }
   if (path === '/porto/') { res.writeHead(301, { location: `/porto${url.search}` }); return res.end(); }
 

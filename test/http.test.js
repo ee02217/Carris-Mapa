@@ -1,11 +1,12 @@
 // The web server itself, running the bundled demo with the network turned off.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const PORT = 18_000 + (process.pid % 10_000);
@@ -147,4 +148,26 @@ test('a page that says it is open is a visit, and only once', async () => {
   assert.equal((await say('?page=abcdefgh1&first=1'))[2].total, 1);
   assert.equal((await say('?page=abcdefgh2'))[2].total, 1); // a reload in the same tab
   for (const wrong of ['', '?page=x', '?page=a%20b%20c%20d%20e']) assert.equal((await say(wrong))[0], 400);
+});
+
+test('a notice is switched on and off by a command while the server runs, and by no address', async () => {
+  const run = (...args) => promisify(execFile)(process.execPath, [fileURLToPath(new URL('../scripts/notice.js', import.meta.url)), ...args], { env: { ...process.env, PORT, DATA_DIR: data } });
+  const told = async (path) => (await (await fetch(`${base}${path}/live?after=`)).json()).notices;
+  const later = new Date(Date.now() + 5 * 86400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' });
+  assert.deepEqual(await told('/api/porto'), []);
+  await run('on', 'trams-porto', '--until', `${later} 12:00`, '--lines', '1,22');
+  await new Promise((r) => setTimeout(r, 2100));
+  for (const path of ['/api/porto', '/api/porto/demo']) {
+    const [n, ...more] = await told(path);
+    assert.deepEqual([n.kind, n.lines, n.reason, n.warn, more.length], ['tram', ['1', '22'], 'strike', false, 0]);
+  }
+  assert.deepEqual(await told('/api'), []);
+  assert.match((await run('list')).stdout, /trams-porto \(1, 22\): strike/);
+  // The running server knows its lines, so a wrong one is caught.
+  await assert.rejects(run('on', 'trams-porto', '--until', `${later} 12:00`, '--lines', '99'), (e) => /Unknown line: 99/.test(e.stderr));
+  for (const wrong of [['on', 'trams-porto'], ['on', 'nobody', '--until', '23:59'], ['on', 'stcp', '--until', '2020-01-01 10:00'], []]) await assert.rejects(run(...wrong));
+  assert.equal((await fetch(`${base}/api/notices`, { method: 'POST', body: '[]' })).status, 405);
+  await run('off', 'all');
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.deepEqual(await told('/api/porto'), []);
 });

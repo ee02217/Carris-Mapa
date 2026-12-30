@@ -94,7 +94,7 @@ async function load(file, porto = false) {
 const budget = new Budget();
 function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
-    'content-type': type, 'cache-control': cache, vary: 'accept-encoding', ...(/^text|svg/.test(type) ? pageHeaders() : DATA_HEADERS),
+    'content-type': type, 'cache-control': cache, vary: 'accept-encoding', ...(/^(?:text|image\/svg)/.test(type) ? pageHeaders() : DATA_HEADERS),
   };
   let out = Buffer.from(body);
   if (out.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {

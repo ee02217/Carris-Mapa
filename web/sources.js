@@ -3,7 +3,10 @@
 import { buildShape, unpackPoints } from '../core/shape.js';
 
 export class Api {
-  constructor(demo, base = '/api') {
+  /** @param {boolean} whole ask for all paths at once, which pays off when most are needed anyway */
+  constructor(demo, base = '/api', whole = false) {
+    this.whole = whole;
+    this.packed = {}; // shape id -> points as sent, or a promise of all of them
     this.base = demo ? `${base}/demo` : base;
     this.version = null;
     this.cursor = '';
@@ -44,24 +47,28 @@ export class Api {
   }
 
   async loadNetwork(version) {
+    // The paths come at the same time. If they fail, needShapes asks for those it needs.
+    const packed = this.whole ? this.get(`/shapes/${encodeURIComponent(version)}`).catch(() => ({})) : {};
     const net = await this.get(`/network/${encodeURIComponent(version)}`);
+    this.packed = packed;
     this.version = version;
     this.shapes.clear();
     this.lines.clear();
     return net;
   }
 
-  /** Fetches the paths we do not have yet, together. */
+  /** Fetches the paths we do not have yet, all groups at the same time. */
   async needShapes(ids) {
+    const packed = await this.packed;
+    const add = (id, points) => this.shapes.set(id, points ? Object.assign(buildShape(points), { points }) : null);
     const missing = [...new Set(ids)].filter((id) => id && !this.shapes.has(id)).sort();
-    for (let i = 0; i < missing.length; i += 60) {
-      const part = missing.slice(i, i + 60);
+    for (const id of missing) if (packed[id]) add(id, unpackPoints(packed[id]));
+    const rest = missing.filter((id) => !packed[id]);
+    await Promise.all(Array.from({ length: Math.ceil(rest.length / 60) }, async (_, i) => {
+      const part = rest.slice(i * 60, (i + 1) * 60);
       const got = await this.get(`/shapes/${encodeURIComponent(this.version)}?ids=${part.map(encodeURIComponent).join()}`);
-      for (const id of part) {
-        const points = got[id] && unpackPoints(got[id]);
-        this.shapes.set(id, points ? Object.assign(buildShape(points), { points }) : null);
-      }
-    }
+      for (const id of part) add(id, got[id] && unpackPoints(got[id]));
+    }));
   }
 
   async line(name) {

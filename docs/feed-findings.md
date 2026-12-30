@@ -79,6 +79,9 @@ Trips that start at 00:xx to 03:xx belong to the end of their service day, altho
 On Saturdays, Sundays and working days alike they continue the late evening pattern of the same kind of day: 42 line directions
 fit that reading, 8 fit the other, and the rest cannot tell.
 
+Checked live at 00:26 on 30 December: 68 of 71 vehicles had a known trip, typically 1 minute behind schedule.
+A 9 minute recording from then gave arrival estimates as good as those above, and no jumps.
+
 ## Terms of use
 
 We found no terms written for the Carris feeds. The [website terms](https://www.carris.pt/media/w4ipycyi/terms-of-use.pdf) allow

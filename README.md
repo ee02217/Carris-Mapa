@@ -29,7 +29,7 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 | Plan a trip | Check a stop | Follow a tram | Switch to Porto |
 |:---:|:---:|:---:|:---:|
 | ![Three ways to get to Torre de Belém, with times](docs/images/trip.jpg) | ![A stop with its lines and the vehicles on the way](docs/images/stop.jpg) | ![A 28E tram on the night map](docs/images/tram-night.jpg) | ![Blue STCP buses and the metro in the centre of Porto](docs/images/porto.jpg) |
-| Up to three ways to get there, with walking and changes | What is coming, in about how many minutes, and if it is late | See its route and last stop, or ride along | Every STCP bus, and the metro |
+| Up to three ways to get there, with walking and changes | What is coming, in about how many minutes, and if it is late | See its route and last stop, or ride along | Every STCP bus, the metro and the historic trams |
 
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
@@ -44,12 +44,12 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 | | Lisbon | Porto |
 |---|---|---|
 | Buses | **Live**, Carris | **Live**, STCP |
-| Trams | **Live**, Carris | Not shown, not in STCP's data |
+| Trams | **Live**, Carris | By timetable, lines 1, 18 and 22 |
 | Metro | By timetable | By timetable |
 | Ferries | By timetable, Transtejo Soflusa | |
 
 - **Live** vehicles are shown at an estimate of where they are now, from their last GPS position. A button switches to real GPS positions, 2 minutes behind. Tap a vehicle to see how old its data is.
-- **By timetable** means where the timetable puts them, not where they really are. We found no public data on where the trains and ferries are, and the page says so.
+- **By timetable** means where the timetable puts them, not where they really are. We found no public data on where the trains, ferries and Porto trams are, and the page says so.
 - Carris's funiculars and the Santa Justa lift are not shown.
 
 ## Run your own
@@ -83,13 +83,14 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 | [How it works](docs/how-it-works.md) | Movement, arrival estimates, delays, trip planning, and what happens when a source fails |
 | [Running it](docs/running.md) | Settings, Docker, tests and measurements |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
-| What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |
+| What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |
 
 ## Inside the code
 
 | Path | Purpose |
 |---|---|
-| `server/tracks/` | The metro tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
+| `server/tracks/` | The metro and Porto tram tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
+| `server/trams/` | Stops and times of the Porto trams, copied by hand |
 | `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
@@ -107,9 +108,9 @@ Transit data:
 
 - Lisbon: [Carris](https://www.carris.pt), and [Metropolitano de Lisboa](https://www.metrolisboa.pt/dados-abertos/) (timetable, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). If the metro's site does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716).
 - Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
-- Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page).
+- Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page). The trams: times and stops from the [STCP website](https://stcp.pt/pt/linhas), copied by hand.
 
-Metro tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
+Metro and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 
 Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
 Vehicle models are original. This is not an official product of Carris, STCP, Transtejo Soflusa or either metro.

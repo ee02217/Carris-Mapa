@@ -22,7 +22,7 @@ forbid copying the website's own content and say nothing about these feeds, so w
 | Direction and speed | Both sent. The direction agrees with the route within 7 degrees in the middle case while moving | Never sent |
 | Last stop | Not sent. We work it out from the place on the route | Sent |
 | Vehicle type | Always "bus" | Never sent |
-| Trams | **None**, in the timetable or live | Yes |
+| Trams | **None**, in the timetable or live. They are copied by hand, see `porto-trams.md` | Yes |
 | Destination | In the timetable | Blank, so we use the last stop |
 | Every trip has a path | Yes | No |
 

@@ -27,6 +27,11 @@ If it already runs under its earlier name, first remove that with `docker rm -f 
 
 The same two commands work on a paid server later. See [hosting.md](hosting.md), which also covers how many people one server takes and the Cloudflare cache.
 
+## Porto's tram times
+
+STCP leaves its trams out of its data, so their times are copied by hand from its website into `server/trams/porto.json`.
+**Check them when STCP changes its times**, first in late March 2027. See [porto-trams.md](porto-trams.md).
+
 ## Check
 
 ```sh

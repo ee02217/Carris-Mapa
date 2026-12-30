@@ -1,17 +1,17 @@
-// The metro of the city, and the ferries of Lisbon. No operator says where its trains or
+// The metro of the city, the ferries of Lisbon and the trams of Porto. No operator says where its trains or
 // boats are, so they are drawn where the timetable puts them, and never called live. Lines,
-// stations and trains carry the prefix "metro:" or "ferry:" in the page, because buses may
-// use the same numbers. A boat is a train here, and its terminal a station.
+// stations and trains carry the prefix "metro:", "ferry:" or "tram:" in the page, because buses may
+// use the same numbers. A boat or a tram is a train here, and its terminal or stop a station.
 import { pointAt, toMetres } from '../core/shape.js';
 import { Api } from './sources.js';
 
 const SLOT = 900; // seconds, as in server/index.js
 // Seconds at the first and last station (the server allows for 60 at most), and at others
 // where the timetable gives one time only.
-const WAITS = { metro: { end: 30, stop: 20 }, ferry: { end: 60, stop: 60 } };
+const WAITS = { metro: { end: 30, stop: 20 }, ferry: { end: 60, stop: 60 }, tram: { end: 60, stop: 15 } };
 
-const KIND = /^(metro|ferry):/;
-/** 'metro' or 'ferry' for what is known by timetable only, null for the rest. */
+const KIND = /^(metro|ferry|tram):/;
+/** 'metro', 'ferry' or 'tram' for what is known by timetable only, null for the rest. */
 export const timetabled = (key) => KIND.exec(key)?.[1] ?? null;
 export const isMetro = (key) => timetabled(key) === 'metro';
 export const bare = (key) => String(key).replace(KIND, '');
@@ -40,13 +40,14 @@ export function placeOf({ at }, row, time, { end, stop } = WAITS.metro) {
   return { s: at[i] + (at[i + 1] - at[i]) * u * u * (3 - 2 * u), from: i, to: i + 1, moving: true }; // sets off and brakes gently
 }
 
-/** Paths as strokes without repeats: a ferry goes back the way it came, and round trips share stretches with others. */
-export function once(shapes) {
+/** Paths as strokes without repeats: a ferry or tram goes back the way it came, and round trips share stretches with others.
+ * `within`: metres between two strokes that count as one. Trams bend in short steps, so theirs must be small. */
+export function once(shapes, within = 30) {
   const seen = []; // drawn already, in metres
   const drawn = ([x, y]) => seen.some(([[ax, ay], [bx, by]]) => {
     const [dx, dy] = [bx - ax, by - ay];
     const f = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(x - ax - dx * f, y - ay - dy * f) < 30; // the same way may be published with other points
+    return Math.hypot(x - ax - dx * f, y - ay - dy * f) < within; // the same way may be published with other points
   });
   const out = [];
   for (const { points } of shapes) {
@@ -85,7 +86,7 @@ class Train {
 }
 
 export class Metro {
-  /** @param kind 'metro' or 'ferry'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */
+  /** @param kind 'metro', 'ferry' or 'tram'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */
   constructor({ kind, base, now, changed }) {
     this.api = new Api(false, `${base}/${kind}`);
     this.keyOf = (id) => `${kind}:${id}`;
@@ -134,7 +135,7 @@ export class Metro {
     this.colours = new Map(net.lines.map(([id, , colour]) => [keyOf(id), `#${/^[\da-f]{6}$/i.test(colour) ? colour : '777777'}`]));
     this.stops = new Map(net.stops.map(([id, name, lat, lon, at]) => [keyOf(id), { id: keyOf(id), name, lat, lon, lines: at.map((i) => keyOf(net.lines[i][0])) }]));
     const infos = await Promise.all(net.lines.map(([id]) => this.api.line(id)));
-    if (this.kind === 'ferry') { this.paths = infos.map(({ shapes }, i) => ({ line: keyOf(net.lines[i][0]), type: 'MultiLineString', coordinates: once(shapes.map((id) => this.api.shapes.get(id)).filter(Boolean)) })); return; }
+    if (this.kind !== 'metro') { this.paths = infos.map(({ shapes }, i) => ({ line: keyOf(net.lines[i][0]), type: 'MultiLineString', coordinates: once(shapes.map((id) => this.api.shapes.get(id)).filter(Boolean), this.kind === 'tram' ? 2 : 30) })); return; }
     // One path per line, all drawn outwards from the centre, so that lines side by side do not swap sides.
     this.paths = infos.map(({ shapes, stops }, i) => {
       const all = shapes.map((id) => this.api.shapes.get(id)).filter(Boolean);

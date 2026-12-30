@@ -6,8 +6,8 @@ import { toMetres, unpackPoints } from '../core/shape.js';
 const far = (a, b) => { const [p, q] = [toMetres(...a), toMetres(...b)]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
 const AT_STATION = 120; // metres
 
-/** The points of a path that are stations: [{ at: index in points, id }]. */
-export function stationsAlong(points, stops) {
+/** The points of a path that are stations: [{ at: index in points, id }]. `reach`: metres a point may be from its station. */
+export function stationsAlong(points, stops, reach = AT_STATION) {
   const places = stops.map((s) => ({ id: s.id, p: toMetres(s.lat, s.lon) }));
   const out = [];
   points.forEach(([lat, lon], at) => {
@@ -15,7 +15,7 @@ export function stationsAlong(points, stops) {
     let best = null;
     for (const { id, p } of places) {
       const d = Math.hypot(p[0] - x, p[1] - y);
-      if (d < AT_STATION && !(best?.d <= d)) best = { id, d }; // the first, so a station and not its platform
+      if (d < reach && !(best?.d <= d)) best = { id, d }; // the first, so a station and not its platform
     }
     if (best && out[out.length - 1]?.id !== best.id) out.push({ at, id: best.id });
   });
@@ -29,8 +29,8 @@ export const fromBerths = (points, stops, berths) => points.map((p) => {
 });
 
 /** The same path, along the tracks where those are known. `tracks`: "from|to" -> packed points. */
-export function alongTracks(points, stops, tracks) {
-  const hits = stationsAlong(points, stops);
+export function alongTracks(points, stops, tracks, reach = AT_STATION) {
+  const hits = stationsAlong(points, stops, reach);
   if (hits.length < 2) return points;
   const out = points.slice(0, hits[0].at);
   const add = (part) => {

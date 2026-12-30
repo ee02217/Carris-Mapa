@@ -20,6 +20,18 @@ The page marks them as estimates, gives the age of the GPS position, and keeps t
 
 Measurements behind these numbers are in [feed-findings.md](feed-findings.md).
 
+## On time, late or early
+
+The server compares the time of the last GPS position with when that trip's timetable puts the vehicle at the same place, interpolating between stops.
+On time is from 1 minute early to 5 minutes late, rounded to whole minutes. Nothing is shown, rather than a guess, when:
+
+- the trip is not in the published timetable, or does not run today
+- the vehicle is off its route, or waiting to leave
+- it would be more than an hour off, which means it is really running another trip
+- most vehicles do not follow the published timetable, as in Porto for now. It appears there by itself once they do
+
+The metros and ferries are drawn from the timetable, so they carry no such mark. In the demo it is made up, and says so.
+
 ## How trips are planned
 
 The page does it, not the server, so neither the start nor the destination is sent anywhere. The server only sends the timetable

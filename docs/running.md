@@ -36,6 +36,7 @@ node scripts/load.js 300                  # simulates 300 open pages against you
 node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
 node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
+node scripts/check-delays.js data/gtfs.zip data/inspect/live-<number>      # how many vehicles are late, and how many we can tell
 ```
 
 For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.

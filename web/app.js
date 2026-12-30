@@ -26,7 +26,7 @@ const api = new Api(demo, city.api);
 const now = () => Date.now() / 1000 + (skew ?? 0);
 const groupOf = (line) => { const k = kindOf(line); return ['metro', 'ferry', 'bus'].includes(k) ? k : 'tram'; };
 const isTram = (line) => groupOf(line) === 'tram';
-const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
@@ -81,7 +81,7 @@ const map = new maplibregl.Map({
   zoom: 14.3,
   pitch: 50,
   bearing: city.bearing,
-  minZoom: 10,
+  minZoom: 9, // a trip across the city has to fit above the panel of a phone
   maxPitch: 75,
   maxBounds: city.bounds,
   attributionControl: false,
@@ -222,6 +222,7 @@ async function update(data) {
     if (!entry) vehicles.set(v.id, (entry = { track: new VehicleTrack({ delay: DELAY }), guess: new EstimatedTrack(), heading: null, previous: null, drawn: null }));
     for (const leg of v.legs) {
       entry.line = leg.line;
+      entry.late = { trip: leg.trip, seconds: leg.late ?? null };
       const shape = api.shapes.get(leg.shape) ?? null;
       for (const [time, s, lat, lon, stop, nextS, seconds, wait] of leg.fixes) {
         const [x, y] = toMetres(lat, lon);
@@ -262,6 +263,19 @@ function netChanged(net, fresh) {
   showStatus();
 }
 function addTrains() { for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id)) vehicles.set(id, train); }
+
+// --- On time or late ---
+
+// The usual transport standard: on time is from 1 minute early to 5 minutes late.
+const punctuality = (seconds) => {
+  if (seconds == null || !fits) return null; // unknown, or the timetable is not the one being run
+  const minutes = Math.round(seconds / 60);
+  return { minutes, kind: minutes > 5 ? 'late' : minutes < -1 ? 'early' : 'ok' };
+};
+/** Of the trip on screen: with positions two minutes behind, a vehicle may have begun another since. */
+const punctualityOf = (v) => (v.late && v.late.trip === v.drawn?.info.trip ? punctuality(v.late.seconds) : null);
+const lateWords = ({ kind, minutes }) => (kind === 'ok' ? t().onTime : t()[kind](Math.abs(minutes)));
+const latePill = (p) => p && el('span', { class: `pill ${p.kind}`, textContent: lateWords(p) });
 
 // --- Drawing ---
 
@@ -337,7 +351,10 @@ function frame(zoom, metresPerPixel) {
     }
     if (chosen && p.gps && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
     if (camera === 'ride' && chosen) continue; // the badge would sit in front of the view
-    signs[chosen ? 'unshift' : 'push']({ x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity });
+    const late = punctualityOf(v);
+    signs[chosen ? 'unshift' : 'push']({
+      x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity, mark: late?.kind === 'late' ? `+${late.minutes}` : null,
+    });
   }
   return { models, signs };
 }
@@ -409,7 +426,8 @@ function filterStops() {
 
 // --- Camera ---
 
-const room = () => (phone() ? { top: 150, bottom: $('panel').offsetHeight, left: 0, right: 0 } : { top: 0, bottom: 0, left: 400, right: 0 });
+const top = () => $('results').hidden ? document.querySelector('header').offsetHeight : 150; // what covers the map from above, on a phone
+const room = () => (phone() ? { top: top(), bottom: $('panel').offsetHeight, left: 0, right: 0 } : { top: 0, bottom: 0, left: 400, right: 0 });
 let settled = 0; // when the first flight to the vehicle ends
 function setCamera(mode) {
   camera = mode;
@@ -442,6 +460,7 @@ for (const event of ['dragstart', 'wheel']) map.on(event, (e) => { if (camera &&
 // --- Choosing things ---
 
 function open(next) {
+  if (next?.type !== 'trip' || picked?.type !== 'trip') folded = false;
   if (!next || ['line', 'place'].includes(next.type)) trips.end(); // a vehicle or stop is only looked at on the way
   picked = next;
   if (camera) setCamera(null);
@@ -526,7 +545,7 @@ map.on('click', (e) => {
   }
   if (best?.stop) openStop(best.stop, false);
   else if (best) openVehicle(best.id);
-  else if (trips.active) open({ type: 'trip' });
+  else if (trips.active) { if (picked?.type !== 'trip') open({ type: 'trip' }); else if (trips.way && !folded) fold(true); }
   else if (line) openLine(line, false);
   else if (picked) open(null);
   else openPlace({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }, false);
@@ -541,7 +560,7 @@ function openPlace(place, fly = true) {
 const places = new Places(city.places);
 const trips = new Trips({
   map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
-  fits: () => fits, picked: () => picked, nets, netOf, netBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => $('panel').offsetHeight,
+  fits: () => fits, picked: () => picked, nets, netOf, netBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
@@ -581,17 +600,17 @@ function showGroups() {
 
 const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(nameOf).join(', ')}` : s.lines.join(', '));
 function search() {
-  const q = fold($('search').value.trim());
+  const q = plain($('search').value.trim());
   const list = $('results');
   list.hidden = false;
   const compare = new Intl.Collator('pt', { numeric: true }).compare;
   const pick = (action) => () => { list.hidden = true; $('search').value = ''; $('search').blur(); action(); };
   const near = q ? null : trips.choosing ? el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(() => trips.locate()) }, el('span', { class: 'star', textContent: '◎' }), el('span', { class: 'text', textContent: t().useMe }))) : nearButton();
-  const foundLines = !q || trips.choosing ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[timetabled(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => fold(label(n)).startsWith(q) || (q.length > 2 && fold(words).includes(q)))
-    .sort((a, b) => (fold(label(b[0])) === q) - (fold(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 5);
+  const foundLines = !q || trips.choosing ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[timetabled(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => plain(label(n)).startsWith(q) || (q.length > 2 && plain(words).includes(q)))
+    .sort((a, b) => (plain(label(b[0])) === q) - (plain(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 5);
   places.load().then((fresh) => { if (fresh && !list.hidden && $('search').value) search(); });
   const foundPlaces = q.length < 2 ? [] : places.find(q, 6);
-  const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => fold(s.id) === q || fold(s.name).includes(q))
+  const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => plain(s.id) === q || plain(s.name).includes(q))
     .sort((a, b) => Boolean(timetabled(b.id)) - Boolean(timetabled(a.id)) || compare(a.name, b.name)).slice(0, 10);
   const title = (textContent) => el('li', { class: 'title', textContent });
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
@@ -645,12 +664,54 @@ async function loadStop() {
 }
 setInterval(() => { if (!document.hidden) loadStop(); }, 7000);
 
+// On a phone every panel can be folded to a slim bar, to see the map: with its handle, or by swiping it.
+let folded = false;
+function fold(on) {
+  if (!phone() || !picked) return;
+  folded = on;
+  $('panel').scrollTop = 0;
+  showPanel();
+  if (camera) setCamera(camera);
+  else if (on && picked.type === 'trip') trips.fit();
+}
+{
+  const panel = $('panel');
+  let drag = null; // { y, bar: began on the handle or title, moved }
+  panel.addEventListener('touchstart', (e) => {
+    drag = phone() && e.touches.length === 1 ? { y: e.touches[0].clientY, bar: folded || Boolean(e.target.closest('.handle, .top')), moved: 0 } : null;
+  }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (!drag) return;
+    const moved = e.touches[0].clientY - drag.y;
+    // Elsewhere in the panel a finger scrolls the text, unless it pulls down from the very top.
+    if (!drag.moved && !drag.bar && (panel.scrollTop > 0 || moved < 0)) { drag = null; return; }
+    if (!drag.moved && Math.abs(moved) < 8) return;
+    e.preventDefault();
+    drag.moved = moved;
+    panel.style.transform = moved > 0 && !folded ? `translateY(${moved}px)` : '';
+  }, { passive: false });
+  const drop = (e) => {
+    panel.style.transform = '';
+    const moved = drag?.moved ?? 0;
+    drag = null;
+    if (e.type === 'touchend' && Math.abs(moved) > 40 && moved > 0 !== folded) fold(moved > 0);
+  };
+  panel.addEventListener('touchend', drop);
+  panel.addEventListener('touchcancel', drop);
+  panel.addEventListener('click', (e) => { if (folded && e.target.closest('.top') && !e.target.closest('button')) fold(false); });
+}
+
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  const body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel() }[picked.type](picked.id);
+  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel() }[picked.type](picked.id);
   panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
+  if (body && phone()) {
+    const handle = el('button', { type: 'button', class: 'handle', ariaLabel: folded ? t().unfold : t().fold, ariaExpanded: String(!folded), onclick: () => fold(!folded) });
+    body = [handle, ...(folded ? [picked.type === 'trip' && trips.bar(() => fold(false)) || body[0]] : body)];
+  }
+  document.body.classList.toggle('on-trip', trips.active);
   if (body) {
     // Rebuild only when something changed, so taps and screen readers are not disturbed.
     const key = body.map((e) => e?.outerHTML ?? '').join('');
@@ -694,8 +755,10 @@ function vehiclePanel(id) {
   const lost = p.mode === 'raw' && p.shape && offsetFrom(p.shape, p.x, p.y) > 50;
   const note = !p.info.shape ? s.noShape : lost ? s.offRoute : p.held ? s.held : p.waiting ? s.waiting : null;
   const stop = stops.get(p.stop);
+  const late = punctualityOf(vehicles.get(id));
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
+    late && el('p', {}, latePill(late), el('span', { class: 'muted', textContent: ` ${demo ? s.lateDemo : s.lateNote}` })),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
     el('p', { textContent: (demo ? s.simAge : s.age)(duration(p.age)) }),
     live && muted(s.guess),
@@ -731,7 +794,7 @@ function linePanel(name) {
       el('h2', { textContent: dest ? s.towards(dest) : s.unknownWay }),
       el('ul', {}, ...list.sort(([, a], [, b]) => (b.drawn.s ?? 0) - (a.drawn.s ?? 0)).map(([id, v]) => el('li', {}, el('button', {
         type: 'button', class: 'item', onclick: () => openVehicle(id, 'follow'),
-      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, v.train ? null : el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })))))),
+      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, v.train ? null : el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })), latePill(punctualityOf(v)))))),
     ]),
   ];
 }
@@ -765,8 +828,8 @@ function stopPanel(id) {
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;
-  const row = (props, name, dest, detail, when) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
-    badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when', textContent: when })));
+  const row = (props, name, dest, detail, when, late = null) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
+    badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when' }, when, latePill(late))));
   if (timetabled(id)) {
     return [
       ...top, el('h2', { textContent: s.scheduled }),
@@ -780,7 +843,7 @@ function stopPanel(id) {
     coming.length ? el('ul', {}, ...coming.map((c) => row(
       { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.ends ? s.ends : c.dest,
       `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}`,
-      c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)),
+      c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)), timetableFits === false ? null : punctuality(c.late),
     ))) : muted(feed === 'down' ? s.down : feed === 'frozen' ? s.frozen : s.nobody),
     coming.length ? muted(demo ? s.demoNote : s.comingNote) : null,
     ...(scheduled.length ? [

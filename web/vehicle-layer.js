@@ -48,7 +48,7 @@ void main() { colour = texture(u_atlas, v_uv) * v_opacity; }`;
 const CELL_W = 128;
 const CELL_H = 64;
 const COLS = 8;
-const ROWS = 48; // room for every line in every style
+const ROWS = 56; // room for every line in every style, and the minutes late
 
 /** Badges and dots, drawn on demand into one texture. */
 class Atlas {
@@ -66,7 +66,7 @@ class Atlas {
     const x = (n % COLS) * CELL_W;
     const y = Math.floor(n / COLS) * CELL_H;
     const c = this.ctx;
-    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'] }[style] ?? [style, inkOn(style)]; // a metro line is its own colour
+    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'], late: ['#b3261e', '#fff'] }[style] ?? [style, inkOn(style)]; // a metro line is its own colour
     c.fillStyle = fill;
     c.strokeStyle = edge;
     c.lineWidth = 5;
@@ -226,6 +226,7 @@ export class VehicleLayer {
         taken.push([sx, sy]);
       }
       data.push(px, py, s.z * unit, ...this.atlas.get(s.text, s.style), s.width, s.width / 2, s.lift, s.opacity);
+      if (s.mark) data.push(px, py, s.z * unit, ...this.atlas.get(s.mark, 'late'), 42, 21, s.lift + 21, s.opacity); // above its badge
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);

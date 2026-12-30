@@ -37,6 +37,11 @@ export class Trips {
 
   goTo(place) {
     this.app.clearLine();
+    if (this.app.phone()) { // as when the map is dragged: the credits fold to their button, to leave room for the route
+      const credits = this.app.map.getContainer().querySelector('.maplibregl-compact-show');
+      credits?.classList.remove('maplibregl-compact-show');
+      credits?.removeAttribute('open');
+    }
     this.trip = { to: place, from: null, ask: 'locating', ways: null, state: null, chosen: null, live: null };
     this.app.open({ type: 'trip' });
     if (this.me && Date.now() - this.me.t < FRESH) this.#fromMe(); else this.locate();
@@ -138,6 +143,7 @@ export class Trips {
   #choose(i) {
     Object.assign(this.trip, { chosen: i, live: null });
     this.app.changed();
+    this.app.toTop();
     if (i != null) { this.#fit(this.way); this.#refresh(); }
   }
 
@@ -194,15 +200,22 @@ export class Trips {
     };
     this.#needPaths(way).then(() => { if (this.drawn === key) paint(); }, (e) => { console.warn(e.message); this.drawn = null; });
   }
+  fit() { this.#fit(this.way ?? this.trip?.ways?.[0]); }
   #fit(way) {
     if (!way || this.app.picked()?.type !== 'trip') return;
     const bounds = new maplibregl.LngLatBounds();
     for (const w of way.walks) for (const p of [w.from, w.to]) bounds.extend([p.lon, p.lat]);
     for (const l of way.legs) for (const s of l.stops) bounds.extend([s.lon, s.lat]);
-    this.app.map.fitBounds(bounds, {
-      pitch: 30, maxZoom: 16,
-      padding: this.app.phone() ? { top: 170, bottom: this.app.room() + 75, left: 40, right: 60 } : { top: 60, bottom: 60, left: 450, right: 60 },
-    });
+    const { map } = this.app;
+    if (!this.app.phone()) { map.fitBounds(bounds, { pitch: 30, maxZoom: 16, padding: { top: 60, bottom: 60, left: 450, right: 60 } }); return; }
+    // Between the search box and the panel, seen from straight above so that all of it is really in view.
+    const { top, bottom } = this.app.room();
+    const credits = map.getContainer().querySelector('.maplibregl-compact-show') ? 60 : 10;
+    const height = map.getContainer().clientHeight;
+    const padding = { top: top + 20, bottom: bottom + credits + 15, left: 30, right: 60 };
+    const over = padding.top + padding.bottom + 90 - height; // a very low screen: let the search box cover some
+    if (over > 0) { padding.top = Math.max(15, padding.top - over); padding.bottom = Math.min(padding.bottom, Math.max(0, height - padding.top - 60)); }
+    map.fitBounds(bounds, { pitch: 0, maxZoom: 16, padding });
   }
 
   // --- In the panel ---
@@ -239,8 +252,24 @@ export class Trips {
     return [
       top, start, ...this.#warnings(trip.ways),
       !trip.ways.length && !this.net.expired && muted(s.noWay),
+      trip.ways.length > 0 && el('h2', { textContent: s.pick }),
       el('ul', { class: 'ways' }, ...trip.ways.map((w, i) => el('li', {}, this.#option(w, i)))),
     ];
+  }
+  /** The folded panel of a chosen way: what to do next. */
+  bar(unfold) {
+    const { way } = this;
+    if (!way) return null;
+    const { el, now } = this.app;
+    const s = t();
+    const leg = way.legs.find((l) => l.alight > now());
+    const on = leg && leg.board <= now(); // by the timetable
+    const last = leg?.stops[leg.stops.length - 1].name;
+    return el('button', { type: 'button', class: 'item bar', onclick: unfold },
+      leg ? this.#badge(leg.line) : el('span', { class: 'foot' }),
+      el('span', { class: 'text' }, leg ? (on ? s.getOff(last) : leg.stops[0].name) : s.walkTo(this.trip.to.name ?? s.pin.toLowerCase()),
+        el('small', { textContent: `${on || !leg ? '' : `${this.#leave(way)}, `}${s.arrives(clock(way.arrive))}` })),
+      leg && el('span', { class: 'when', textContent: clock(on ? leg.alight : leg.board) }));
   }
   #again() { return this.app.el('div', { class: 'actions' }, this.app.el('button', { type: 'button', textContent: t().again, onclick: () => { Object.assign(this.trip, { chosen: null, live: null }); this.#search(); } })); }
   #warnings(ways) {
@@ -266,7 +295,7 @@ export class Trips {
         way.tags.length ? el('span', { class: 'tags' }, ...way.tags.map((x) => el('span', { class: 'tag', textContent: s[x] }))) : null,
         el('span', { class: 'chain' }, ...chain),
         el('small', { textContent: `${this.#leave(way)}, ${s.arrives(clock(way.arrive))}` })),
-      el('span', { class: 'when', textContent: s.total(minutes(way.arrive - way.leave)) }));
+      el('span', { class: 'when', textContent: s.total(minutes(way.arrive - way.leave)) }), el('span', { class: 'more', textContent: '›', ariaHidden: 'true' }));
   }
   #steps(top) {
     const { el, muted, now, duration } = this.app;
@@ -301,6 +330,7 @@ export class Trips {
     return [
       top,
       el('p', {}, el('strong', { textContent: `${this.#leave(way)}, ${s.arrives(clock(way.arrive))}` }), ` (${s.total(minutes(way.arrive - way.leave))})`),
+      this.app.phone() && el('div', { class: 'actions' }, el('button', { type: 'button', class: 'go', textContent: s.seeMap, onclick: () => this.app.fold() })),
       ...this.#warnings([way]),
       el('ul', { class: 'steps' }, ...steps),
       muted(s.planNote),

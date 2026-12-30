@@ -29,11 +29,13 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 | Plan a trip | Check a stop | Follow a tram | Switch to Porto |
 |:---:|:---:|:---:|:---:|
 | ![Three ways to get to Torre de Belém, with times](docs/images/trip.jpg) | ![A stop with its lines and the vehicles on the way](docs/images/stop.jpg) | ![A 28E tram on the night map](docs/images/tram-night.jpg) | ![Blue STCP buses and the metro in the centre of Porto](docs/images/porto.jpg) |
-| Up to three ways to get there, with walking and changes | What is coming, and in about how many minutes | See its route and last stop, or ride along | Every STCP bus, and the metro |
+| Up to three ways to get there, with walking and changes | What is coming, in about how many minutes, and if it is late | See its route and last stop, or ride along | Every STCP bus, and the metro |
 
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
+- **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
 - **Filter** by trams, buses, metro or ferries, or search for a line.
 - **Find the stops near you**, and save the ones you use with the star.
+- **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
 - **Private:** your location and your searches never leave the browser.
 
@@ -78,7 +80,7 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 
 | Guide | What is in it |
 |---|---|
-| [How it works](docs/how-it-works.md) | Movement, arrival estimates, trip planning, and what happens when a source fails |
+| [How it works](docs/how-it-works.md) | Movement, arrival estimates, delays, trip planning, and what happens when a source fails |
 | [Running it](docs/running.md) | Settings, Docker, tests and measurements |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
 | What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |

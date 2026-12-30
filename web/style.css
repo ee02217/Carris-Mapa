@@ -43,6 +43,10 @@ button.item:hover { background: color-mix(in srgb, var(--ink) 8%, var(--paper));
 .item .text { flex: 1; min-width: 0; }
 .item small { display: block; color: var(--muted); }
 .item .when { text-align: right; font-weight: 600; white-space: nowrap; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, #1e9e5a 18%, var(--paper)); }
+.pill.late { background: #b3261e; color: #fff; }
+.pill.early { background: color-mix(in srgb, #2a6fdb 20%, var(--paper)); }
+.when .pill { display: block; width: fit-content; margin: 2px 0 0 auto; font-size: 12px; }
 .badge { flex: none; border: 0; min-width: 46px; padding: 2px 7px; border-radius: 5px; font-weight: 700; text-align: center; background: #1d2329; color: #fff; }
 :root[data-theme="dark"] .badge { background: #dfe4e8; color: #1d2329; }
 :root .badge.tram { background: var(--tram); color: #1d2329; }
@@ -50,7 +54,7 @@ span.star { flex: none; width: 46px; text-align: center; color: #c98a00; font-si
 #panel .close.star { margin-right: -6px; color: #c98a00; }
 .pin { flex: none; width: 14px; height: 14px; margin: 0 16px; border: 3px solid var(--ink); border-radius: 50%; }
 
-#panel { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; max-height: 40vh; overflow: auto; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+#panel { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; max-height: 40vh; max-height: 40dvh; overflow: auto; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
 #panel .top { display: flex; align-items: flex-start; gap: 10px; }
 #panel h1 { flex: 1; min-width: 0; margin: 0; padding-top: 1px; font-size: 18px; line-height: 1.3; }
 #panel h2 { margin: 14px 0 2px; font-size: 14px; }
@@ -70,7 +74,15 @@ span.star { flex: none; width: 46px; text-align: center; color: #c98a00; font-si
 #results li.title { padding: 8px 6px 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .spot { flex: none; width: 14px; height: 14px; margin: 0 16px; border-radius: 50% 50% 50% 0; rotate: -45deg; background: var(--picked); }
 .actions .go { background: var(--picked); border-color: var(--picked); color: #fff; font-weight: 600; padding: 0 20px; }
-#panel.tall { max-height: 52vh; }
+#panel.tall { max-height: 52vh; max-height: 52dvh; }
+.handle { position: sticky; top: -12px; z-index: 1; display: block; width: calc(100% + 28px); height: 26px; margin: -12px -14px 0; padding: 0; border: 0; background: var(--paper); border-radius: 12px 12px 0 0; }
+.handle::before { content: ''; display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 3px; background: color-mix(in srgb, var(--muted) 60%, var(--paper)); }
+.handle, #panel .top { touch-action: none; }
+#panel { overscroll-behavior: contain; }
+.bar { font-weight: 600; }
+.bar small { font-weight: 400; }
+.more { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
+@media (max-width: 759px) { .on-trip #groups { display: none; } } /* filters do not apply to a trip, and the map needs the room */
 .start { margin-top: 8px; border: 1px solid var(--line); padding: 6px 12px; }
 .start .when { font-size: 13px; color: var(--link); }
 .way { border-top: 1px solid var(--line); border-radius: 0; padding: 10px 6px; }

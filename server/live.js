@@ -2,7 +2,7 @@
 import { Matcher } from '../core/matcher.js';
 import { PathChooser } from '../core/paths.js';
 import { AGEING } from '../core/playback.js';
-import { lisbonSeconds } from './schedule.js';
+import { lisbonSeconds, runsOn, serviceDays } from './schedule.js';
 import { patternFor, possiblePatterns } from './timetable.js';
 
 const HISTORY = 300; // seconds of positions kept, so a new visitor sees movement at once
@@ -87,6 +87,10 @@ export class LiveState {
       // STCP does not send the last stop, so take it from the place on the route.
       if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
       fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line) });
+      // The demo makes up its own delays, because its trips run at any hour.
+      if (v.demoLate !== undefined) leg.late = v.demoLate;
+      else if (fix.s != null) leg.late = lateness(timetable, leg, fix);
+      else if (leg.matcher || leg.paths) leg.late = null; // off its route: nothing to compare with
       leg.fixes.push(fix);
       state.t = t;
       state.seq = seq;
@@ -105,9 +109,9 @@ export class LiveState {
     for (const { id, legs, seq } of this.vehicles.values()) {
       if (seq <= after) continue;
       const fresh = [];
-      for (const { trip, line, dest, shape, fixes } of legs) {
+      for (const { trip, line, dest, shape, late, fixes } of legs) {
         const f = fixes.filter((x) => x.seq > after);
-        if (f.length) fresh.push({ trip, line, dest, shape, fixes: f.map((x) => [x.t, x.s, x.lat, x.lon, x.stop, ...(x.next ?? [])]) });
+        if (f.length) fresh.push({ trip, line, dest, shape, late: late ?? null, fixes: f.map((x) => [x.t, x.s, x.lat, x.lon, x.stop, ...(x.next ?? [])]) });
       }
       out.push({ id, legs: fresh });
     }
@@ -135,7 +139,7 @@ export class LiveState {
       const planned = runSeconds(timetable, leg, fix, next.index, now);
       const run = planned == null ? null : planned * this.pace.of(leg.line);
       out.push({
-        id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t,
+        id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t, late: leg.late ?? null,
         ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
         eta: run == null ? null : Math.round(fix.t + run),
       });
@@ -158,6 +162,30 @@ function expectedAt({ times }, { pattern, first }, t) {
   while (i + 1 < at.length && times[first + i + 1] <= clock) i++;
   if (i + 1 === at.length) return at[i];
   return at[i] + ((at[i + 1] - at[i]) * (clock - times[first + i])) / (times[first + i + 1] - times[first + i]);
+}
+
+const BELIEVABLE = 3600; // seconds; further off than this it is running some other trip than it says
+
+/**
+ * Seconds behind its own timetable at its last GPS position, negative when ahead, or null when
+ * that cannot be known. Measured at the time of the position, never at the estimated place.
+ */
+export function lateness(timetable, leg, fix) {
+  const at = leg.pattern?.at;
+  if (!at || leg.first == null || fix.s == null) return null;
+  const { times } = timetable;
+  const reached = lastReached(at, fix.s);
+  if (reached === at.length - 1) return leg.late ?? null; // arrived: standing there makes it no later
+  const left = runSeconds(timetable, leg, fix, at.length - 1, fix.t);
+  if (left == null) return null;
+  // Its service day is today's or, after midnight, yesterday's.
+  const service = timetable.services.get(timetable.trips.get(leg.of ?? leg.trip)?.service);
+  const due = times[leg.first + at.length - 1] - left;
+  const late = serviceDays(fix.t).filter(({ date }) => runsOn(service, date)).map(({ start }) => fix.t - start - due)
+    .reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a), Infinity);
+  if (Math.abs(late) > BELIEVABLE) return null;
+  if (late < 0 && reached < 1) return null; // waiting to leave, maybe a little way from the first stop
+  return Math.round(late);
 }
 
 const HALF_LIFE = 1200; // seconds after which what we learnt counts half

@@ -59,6 +59,8 @@ Time until the first live vehicles are on the map, on a first visit, with the pr
 
 The new features had made it about a second slower. Now the page names all its code at the start, so the browser need not find it file by file, and live vehicles load before the metros, ferries and trams.
 
+With the browser protections and visitor limit of PR 18, merged in the meantime, it was 3.8 s in Lisbon and 3.7 s in Porto (two visits each). The server test for Lisbon stayed at 13% of one core, with 2.1 ms for the slowest 1% of live answers.
+
 Smoothness is about the same. While the map moves, both versions managed 4 to 8 frames a second here, because the processor has to do the work of the graphics chip.
 Working out where to draw everything takes up to 0.8 ms per picture, against 0.3 ms before, of the 45 ms there is for each.
 

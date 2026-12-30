@@ -5,7 +5,7 @@
   "description": "Live 3D map of Lisbon's buses and trams and Porto's buses",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.22.3"
   },
   "license": "MIT",
   "scripts": {
@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
-    "gtfs-realtime-bindings": "^2.2.0",
+    "gtfs-realtime-bindings": "^3.0.0",
     "pbf": "^5.2.1"
   }
 }

@@ -55,7 +55,7 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 
 ## Run your own
 
-Needs Node 22 or later.
+Needs Node 24.22.3 or later.
 
 ```sh
 git clone https://github.com/ee02217/ola-bus.git

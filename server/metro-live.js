@@ -11,7 +11,11 @@ const VALID = 60; // seconds the trains are shown without a new answer
 const LOST = 45; // seconds a train is kept when no platform expects it any more, half way along its line
 const END = 30; // seconds a train stays at its last station, as in web/metro.js
 const AHEAD = 90; // seconds before it leaves its first station that a train is sent to the page
-const ENOUGH = 0.25; // share of a line's platforms with a recent reading, below which its trains are not believed
+const APART = 75; // seconds by which two stations may disagree about one train. At most 47 when all was well, minutes on 30 December at 17:21
+const ROUND = 900; // seconds from which it is no disagreement, but the next round of the train
+const ODD = 0.05; // share of such disagreements at which nothing on the line is believed
+const CALM = 60; // seconds without them before the line is believed again
+const ENOUGH = 0.5; // share of a line's platforms with a recent reading, below which its trains are not believed
 const DWELL = 10; // seconds at a station at least
 
 // The last letter of the number of a train -> our line, as in the sample of 30 December 2026.
@@ -90,6 +94,7 @@ function tripsOf(rows, ways) {
     }
   }
   const out = new Map();
+  const checks = new Map(); // line -> { pairs, odd }: how often two stations in a row agree about a train
   for (const [id, own] of seen) {
     const trips = [];
     for (const [way, etas] of own) {
@@ -98,14 +103,22 @@ function tripsOf(rows, ways) {
       for (const [at, eta] of [...etas].sort((a, b) => a[0] - b[0])) {
         // Stations behind the train may expect it too: on its next round.
         const usual = before && way.between(before[0], at);
+        const off = before && Math.abs(eta - before[1] - usual);
+        const odd = off > APART && off < ROUND;
+        if (off < ROUND && before) {
+          if (!checks.has(way.line)) checks.set(way.line, { pairs: 0, odd: 0 });
+          checks.get(way.line).pairs++;
+          if (odd) checks.get(way.line).odd++;
+        }
         if (!trip || eta <= before[1] || eta - before[1] > 2 * usual + 300) trips.push(trip = { way, first: at, etas: new Map() });
         trip.etas.set(at, eta);
+        if (odd) for (const t of trips.slice(trip.etas.size === 1 ? -2 : -1)) t.odd = true;
         before = [at, eta];
       }
     }
     out.set(id, trips.sort((a, b) => a.etas.get(a.first) - b.etas.get(b.first)));
   }
-  return out;
+  return { trips: out, checks };
 }
 
 export class MetroLive {
@@ -117,8 +130,10 @@ export class MetroLive {
   forget() {
     this.version = null;
     this.t = 0; // time of the newest reading
+    this.rows = new Map();
     this.trips = new Map();
     this.enough = new Set(); // lines with enough readings
+    this.doubted = new Map(); // line -> when its stations last contradicted each other
     this.legs = new Map(); // number -> where the train is: see #follow
     this.past = new Map(); // number -> the trip it has just ended
   }
@@ -148,6 +163,7 @@ export class MetroLive {
     this.version = timetable.version;
     const ways = waysOf(timetable, now);
     this.t = rows.reduce((a, r) => Math.max(a, r.t), this.t);
+    const old = this.rows;
     this.rows = new Map(); // "line station direction" -> reading
     for (const r of rows) {
       for (const line of new Set(r.trains.map(([id]) => LINES[id.at(-1)]))) {
@@ -160,8 +176,30 @@ export class MetroLive {
       const all = list.reduce((n, { last }) => n + last, 0);
       if ([...this.rows.keys()].filter((k) => k.startsWith(`${line} `)).length < ENOUGH * all) ways.delete(line);
     }
-    this.enough = new Set(ways.keys());
-    this.trips = tripsOf(rows, ways);
+    const { trips, checks } = tripsOf(rows, ways);
+    // The same station should not change its mind about a train by minutes either.
+    for (const [key, { t, trains }] of this.rows) {
+      const earlier = old.get(key);
+      const check = checks.get(key.split(' ')[0]);
+      if (!check || !earlier || earlier.t === t) continue;
+      for (const [id, eta] of trains) {
+        const known = earlier.trains.find(([other]) => other === id);
+        const off = known && Math.abs(eta - known[1]);
+        if (!known || off >= ROUND) continue;
+        check.pairs++;
+        if (off > APART) check.odd++;
+      }
+    }
+    for (const [line, { pairs, odd }] of checks) if (odd > 1 && odd > pairs * ODD) this.doubted.set(line, now);
+    this.enough = new Set([...ways.keys()].filter((line) => !(now - this.doubted.get(line) < CALM)));
+    this.trips = trips;
+    for (const id of [...trips.keys(), ...this.legs.keys()]) {
+      // Nothing placed by times that contradict each other is kept for later either.
+      if (this.enough.has(LINES[id.at(-1)])) continue;
+      trips.delete(id);
+      this.legs.delete(id);
+      this.past.delete(id);
+    }
     for (const trips of this.trips.values()) trips.forEach((trip, i) => { trip.end = this.#endOf(trip, trips[i + 1]); });
     for (const id of new Set([...this.legs.keys(), ...this.trips.keys()])) this.#follow(id, this.trips.get(id)?.[0], now);
     for (const [id, leg] of this.past) if (leg.until < now) this.past.delete(id);
@@ -189,7 +227,7 @@ export class MetroLive {
   /** Brings the place of one train up to date with the trip it is on now, or without any. */
   #follow(id, trip, now) {
     const before = this.legs.get(id);
-    if (!trip) {
+    if (!trip || trip.odd) { // not expected anywhere, or stations disagree about this one
       if (!before) return;
       // The last station does not announce arrivals, so on the way there no platform expects it.
       const until = before.next >= before.end - 1 ? before.arrive[before.end] + END : before.seen + LOST;
@@ -204,12 +242,13 @@ export class MetroLive {
     }
     const eta = etas.get(next);
     // It begins here if it has just turned round, or if it would have to be at an earlier station that does not expect it.
-    const begins = next === 0 || (way.begins.has(next) && (before ? !same : eta - now > way.run[next - 1] + 60));
+    const seen = this.#reading(way, next - 1)?.t; // when the station before was last heard of
+    const begins = next === 0 || (way.begins.has(next) && (before ? !same : seen && eta - now > way.run[next - 1] + 60));
     const start = same ? same.start : begins ? next : 0;
     const arrive = [];
     const leave = [];
     if (next > start) {
-      const known = same?.next === next ? same.leave[next - 1] : same ? this.#reading(way, next - 1)?.t ?? now : now;
+      const known = same?.next === next ? same.leave[next - 1] : seen ? (same ? seen : now) : Infinity; // without a reading there, it may be further back still
       leave[next - 1] = Math.min(known, eta - way.run[next - 1]);
       for (let i = next - 1; i >= start; i--) {
         arrive[i] = same?.arrive[i] <= leave[i] - DWELL ? same.arrive[i] : leave[i] - way.dwell[i];

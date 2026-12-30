@@ -61,7 +61,10 @@ The app uses the state of the lines for its notices, see [notices.md](notices.md
 - **On the map** a train waits rather than slide back when an estimate gets later, and catches up gently when it gets earlier.
 - **Station cards** show the announced times, then the timetable after the last of them. "Go here" still plans by timetable, and shows the announced train for the next metro ride.
 - **When it falls back to the timetable,** line by line: no new reading for 60 seconds, readings from fewer than half of its platforms, no train announced, or times that contradict each other. The page says which of the two it is showing.
-- **Contradicting times.** On 30 December at 17:21 one station's forecast for a train moved by minutes, back and forth, and neighbouring stations disagreed as much, so trains raced and jumped. The cause is not known yet.
+- **Contradicting times.** On 30 December at 17:21 one station's forecast for a train moved by minutes, back and forth, and neighbouring stations disagreed as much, so trains raced and jumped. 
+  Twelve raw answers from 17:33 to 17:35 show that the metro's service itself sends them. Half of the readings were about 90 seconds old or more, against 3 to 7 seconds at 13:58, and readings came back in the wrong order:
+  Bela Vista expected train 2D at once, then in 162 seconds, then in 365. Train numbers stayed in order. The age a reading states does not explain the differences, and neither the earliest nor the middle forecast made stations agree.
+  So these answers cannot place trains. Whether this happens at every rush hour, or was a fault that day, is not known.
   At 13:58 neighbouring stations agreed within 47 seconds. So a difference over 75 seconds counts as a contradiction, between stations or between two readings of one station. When more than 1 in 20 comparisons on a line are contradictions, the line goes by timetable until they have stayed below that for a minute. One train with contradicting times on a good line is not moved by them, and leaves the map if they go on.
 - `sairServico` and `UT` were always 0 and 2. We do not know what they mean, and do not use them.
 

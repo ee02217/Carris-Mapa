@@ -2,29 +2,39 @@
 // and keeps them in server/tracks/. Run it again when a metro opens a new stretch:
 //   node scripts/make-tracks.js lisboa path/to/metro-gtfs.zip
 //   node scripts/make-tracks.js porto path/to/metro-gtfs.zip
-import { mkdir, writeFile } from 'node:fs/promises';
+// The trams of Porto have no timetable file. Their stops come from server/trams/porto.json:
+//   node scripts/make-tracks.js porto-trams server/trams/porto.json
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { PbfReader } from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
 import { packPoints, simplify, toLatLon, toMetres } from '../core/shape.js';
 import { openGtfs } from '../core/gtfs-static.js';
 import { stationsAlong } from '../server/tracks.js';
 
-const KINDS = { lisboa: ['subway'], porto: ['light_rail', 'subway', 'tram'] };
+const KINDS = { lisboa: ['subway'], porto: ['light_rail', 'subway', 'tram'], 'porto-trams': ['tram'] };
 const Z = 14;
-const NEAR = 750; // three times the metres a station may be from its track
-const [city, zip] = process.argv.slice(2);
-if (!KINDS[city] || !zip) throw new Error('Usage: node scripts/make-tracks.js lisboa|porto metro-gtfs.zip');
+const [city, file] = process.argv.slice(2);
+if (!KINDS[city] || !file) throw new Error('Usage: node scripts/make-tracks.js lisboa|porto|porto-trams metro-gtfs.zip|trams.json');
+const trams = city === 'porto-trams';
+const NEAR = trams ? 120 : 750; // three times the metres a station may be from its track
 
-const gtfs = await openGtfs(zip);
 const stops = [];
-for await (const r of gtfs.rows('stops.txt')) if (!r.parent_station) stops.push({ id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon });
-const shapes = new Map();
-for await (const p of gtfs.rows('shapes.txt')) {
-  if (!shapes.has(p.shape_id)) shapes.set(p.shape_id, []);
-  shapes.get(p.shape_id).push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
+const routes = []; // the stations of each, in order
+if (trams) {
+  const data = JSON.parse(await readFile(file, 'utf8'));
+  for (const [id, [name, lat, lon]] of Object.entries(data.stops)) stops.push({ id, name, lat, lon });
+  for (const { ways } of Object.values(data.lines)) for (const way of ways) routes.push(way.stops.map(([id]) => id));
+} else {
+  const gtfs = await openGtfs(file);
+  for await (const r of gtfs.rows('stops.txt')) if (!r.parent_station) stops.push({ id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon });
+  const shapes = new Map();
+  for await (const p of gtfs.rows('shapes.txt')) {
+    if (!shapes.has(p.shape_id)) shapes.set(p.shape_id, []);
+    shapes.get(p.shape_id).push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
+  }
+  gtfs.close();
+  routes.push(...[...shapes.values()].map((l) => stationsAlong(l.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]), stops).map((h) => h.id)));
 }
-gtfs.close();
-const routes = [...shapes.values()].map((l) => stationsAlong(l.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]), stops).map((h) => h.id));
 routes.sort((a, b) => b.length - a.length);
 
 // --- Tracks from the tiles, cut at each tile's edge so that neighbours meet exactly ---
@@ -149,30 +159,34 @@ function options(id) {
   for (const [n, d] of own) if (nodes[n].to.length > 2 || nodes[n].to.every(([m]) => away(id, m) >= d)) picked.push([n, d]);
   return picked.slice(0, 16);
 }
+/** Every place where the next station can be reached, from each of the places at the one before. */
+function onwards(before, last, id) {
+  const here = [];
+  const [a, b] = [station.get(last), station.get(id)];
+  const straight = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
+  const from = before.map((o) => ({ o, ways: reach(o.n, o.heading, straight * 1.8 + 600) }));
+  for (const [n, d] of options(id)) {
+    edges.forEach((edge, e) => { // arriving here by each possible track
+      if (edge.b !== n) return;
+      let best = null;
+      for (const { o, ways } of from) { const w = ways.get(e); if (w && o.cost + w.cost < (best?.cost ?? Infinity)) best = { cost: o.cost + w.cost, o, ways, heading: w.heading }; }
+      if (!best) return;
+      const way = [n];
+      for (let k = e; k != null; k = best.ways.get(k).via) way.unshift(edges[k].a);
+      here.push({ n, cost: best.cost + d, heading: best.heading, trail: [...best.o.trail, n], ways: [...best.o.ways, [`${last}|${id}`, way]] });
+    });
+  }
+  return here;
+}
 const tracks = {};
 const missing = new Set();
 for (const route of routes) {
   if (route.slice(1).every((id, i) => tracks[`${route[i]}|${id}`] || tracks[`${id}|${route[i]}`] || missing.has([route[i], id].sort().join('|')))) continue;
   let before = null; // [{ n, cost, path }]
   route.forEach((id, i) => {
-    const here = [];
-    if (!before) here.push(...options(id).map(([n, d]) => ({ n, cost: d, heading: null, trail: [n], ways: [] })));
-    else {
-      const [a, b] = [station.get(route[i - 1]), station.get(id)];
-      const straight = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
-      const from = before.map((o) => ({ o, ways: reach(o.n, o.heading, straight * 1.8 + 600) }));
-      for (const [n, d] of options(id)) {
-        edges.forEach((edge, e) => { // arriving here by each possible track
-          if (edge.b !== n) return;
-          let best = null;
-          for (const { o, ways } of from) { const w = ways.get(e); if (w && o.cost + w.cost < (best?.cost ?? Infinity)) best = { cost: o.cost + w.cost, o, ways, heading: w.heading }; }
-          if (!best) return;
-          const way = [n];
-          for (let k = e; k != null; k = best.ways.get(k).via) way.unshift(edges[k].a);
-          here.push({ n, cost: best.cost + d, heading: best.heading, trail: [...best.o.trail, n], ways: [...best.o.ways, [`${route[i - 1]}|${id}`, way]] });
-        });
-      }
-    }
+    let here = before ? onwards(before, route[i - 1], id) : options(id).map(([n, d]) => ({ n, cost: d, heading: null, trail: [n], ways: [] }));
+    // The trams of Porto have a cab at both ends, and turn back at a stop.
+    if (trams && before && !here.length) here = onwards(before.map((o) => ({ ...o, heading: null })), route[i - 1], id);
     if (before) {
       if (!here.length) { // a gap: finish what there is, and start afresh from here
         missing.add([route[i - 1], id].sort().join('|'));

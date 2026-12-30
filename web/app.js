@@ -31,11 +31,12 @@ const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
 let stops = new Map(); // stop id -> { id, name, lat, lon, lines }
-let road = { lines, stops }; // the same without the metro and ferries
-const nets = new Map(['metro', ...(city.ferries ? ['ferry'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
-const netOf = (key) => nets.get(timetabled(key)); // undefined for buses and trams
+let road = { lines, stops }; // only what is live
+const nets = new Map(['metro', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
+const netOf = (key) => nets.get(timetabled(key)); // undefined for what is live
 const sourceOf = (key) => netOf(key)?.api ?? api;
 const words = (key, what) => t()[timetabled(key) + what]; // such as metroNote or ferryNote
+const rough = (key) => city.rough?.includes(key) && muted(t().tramRough); // a line with some times worked out by us
 const label = bare; // what a badge says
 const nameOf = (key) => {
   const name = netOf(key)?.lines.get(key) ?? lines.get(key) ?? '';
@@ -141,6 +142,12 @@ map.on('style.load', () => {
     id: 'ferry', type: 'line', source: 'metro', layout: { 'line-join': 'round' },
     paint: { 'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 4], 'line-dasharray': [2.5, 1.5] },
   }, 'metro');
+  if (nets.has('tram')) {
+    map.addLayer({
+      id: 'tram', type: 'line', source: 'metro', layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 3.5] },
+    }, 'metro');
+  }
   trips.addLayers(labels);
   const circle = {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14.5, 3.5, 17, 7],
@@ -149,8 +156,10 @@ map.on('style.load', () => {
   map.setGlobalStateProperty('stop', '');
   map.addLayer({ id: 'stops', type: 'circle', source: 'stops', minzoom: 14.5, paint: circle });
   map.addLayer({ id: 'line-stops', type: 'circle', source: 'stops', minzoom: 11.5, paint: circle, layout: { visibility: 'none' } });
+  const small = ['==', ['get', 'kind'], 'tram']; // tram stops are many, and close together
   map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 11, paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 5, 17, 9], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 17, 3.5],
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', small, 1, 2.5], 14, ['case', small, 3, 5], 17, ['case', small, 7, 9]],
+    'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', small, 0.6, 1.2], 17, ['case', small, 2.5, 3.5]],
   } });
   const font = layers.find((l) => l.layout?.['text-font'])?.layout['text-font'];
   if (font) {
@@ -160,7 +169,7 @@ map.on('style.load', () => {
     });
     map.addLayer({
       id: 'station-names', type: 'symbol', source: 'stations', minzoom: 12.8, paint: { 'text-halo-width': 1.8 },
-      layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 13, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true },
+      layout: { 'text-field': ['step', ['zoom'], ['case', small, '', ['get', 'name']], 15.5, ['get', 'name']], 'text-font': font, 'text-size': 13, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true },
     });
   }
   map.addLayer(vehicleLayer);
@@ -359,7 +368,7 @@ function frame(zoom, metresPerPixel) {
   return { models, signs };
 }
 
-const ASIDE = { metro: 1.9, ferry: 8 }; // metres to the right of the line, so two can pass
+const ASIDE = { metro: 1.9, ferry: 8, tram: 0 }; // metres to the right of the line, so two can pass
 function aside(pose, d) {
   const h = (pose.heading * Math.PI) / 180;
   pose.x += Math.cos(h) * d;
@@ -412,7 +421,8 @@ function filterStops() {
     map.setLayoutProperty(id, 'visibility', [...nets.keys()].some(shows) ? 'visible' : 'none');
     map.setFilter(id, own ? ['in', ['get', 'id'], ['literal', own]] : onlyNet ? ['==', ['get', 'kind'], group] : null);
   }
-  for (const kind of ['metro', 'ferry']) {
+  for (const kind of ['metro', 'ferry', 'tram']) {
+    if (!map.getLayer(kind)) continue;
     map.setLayoutProperty(kind, 'visibility', shows(kind) ? 'visible' : 'none');
     map.setFilter(kind, line ? ['==', ['get', 'line'], line] : ['==', ['get', 'kind'], kind]);
     map.setPaintProperty(kind, 'line-opacity', line || group === kind ? 0.9 : 0.55);
@@ -566,7 +576,7 @@ const trips = new Trips({
 });
 function netBadge(key) {
   const colour = netOf(key).colours.get(key) ?? '#777777';
-  const e = el('span', { class: 'badge', textContent: timetabled(key) === 'ferry' ? t().boat : nameOf(key) });
+  const e = el('span', { class: 'badge', textContent: { ferry: t().boat, tram: label(key) }[timetabled(key)] ?? nameOf(key) });
   Object.assign(e.style, { background: colour, color: inkOn(colour) });
   return e;
 }
@@ -598,7 +608,7 @@ function showGroups() {
   })), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
 }
 
-const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(nameOf).join(', ')}` : s.lines.join(', '));
+const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(timetabled(s.id) === 'tram' ? label : nameOf).join(', ')}` : s.lines.join(', '));
 function search() {
   const q = plain($('search').value.trim());
   const list = $('results');
@@ -749,6 +759,7 @@ function vehiclePanel(id) {
       heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: s.towards(p.info.dest) })),
       el('p', { textContent: p.moving ? words(p.info.line, 'Next')(name, at) : p.last ? s.lastStation(name) : s.atStation(name, at) }),
       muted(words(p.info.line, 'Note')),
+      rough(p.info.line),
       el('div', { class: 'actions' }, button('follow'), button('ride')),
     ];
   }
@@ -789,6 +800,7 @@ function linePanel(name) {
     heading(badge(name), el('h1', { textContent: nameOf(name) })),
     el('p', { textContent: !timetabled(name) ? s.running(own.length) : own.length ? words(name, 'Count')(own.length) : netWords(netOf(name)) }),
     timetabled(name) && own.length > 0 && muted(words(name, 'Note')),
+    rough(name),
     away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
     ...[...ways].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).flatMap(([dest, list]) => [
       el('h2', { textContent: dest ? s.towards(dest) : s.unknownWay }),
@@ -835,6 +847,7 @@ function stopPanel(id) {
       ...top, el('h2', { textContent: s.scheduled }),
       scheduled.length ? el('ul', {}, ...scheduled.map((d) => row({}, netOf(id).keyOf(d.line), d.dest, null, hhmm.format(d.t * 1000)))) : muted(words(id, netOf(id).state === 'ended' ? 'Ended' : 'None')),
       scheduled.length ? muted(words(id, 'Times')) : null,
+      ...stop.lines.map(rough),
     ];
   }
   return [
@@ -854,7 +867,7 @@ function stopPanel(id) {
   ];
 }
 
-/** What there is to say about the metro or the ferries as a whole, or about the chosen line. */
+/** What there is to say about the metro, the ferries or the trams as a whole, or about the chosen line. */
 function netWords(net) {
   const say = (what) => t()[net.kind + what];
   if (net.state !== 'ok') return say({ loading: 'Loading', down: 'Down', ended: 'Ended' }[net.state]);

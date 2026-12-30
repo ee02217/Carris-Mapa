@@ -189,7 +189,7 @@ export class Trips {
       this.marks.push(new maplibregl.Marker({ element: e }).setLngLat([p.lon, p.lat]).addTo(map));
     };
     if (trip) { mark(trip.to, 'to'); if (trip.from) mark(trip.from, 'from'); }
-    if (map.getLayer('metro')) map.setPaintProperty('metro', 'line-opacity', way ? 0.25 : 1);
+    for (const id of ['metro', 'tram']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', way ? 0.25 : 1);
     if (!way) { map.getSource('trip').setData(empty); return; }
     const paint = () => {
       const line = (coordinates, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });

@@ -16,7 +16,8 @@ In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in it
 - Find the stops nearest to you, and save stops with the star. Your location never leaves the browser, and neither do your searches.
 - A line lists its vehicles by direction, and says when several are off the planned route.
 - The information button in the search bar says why the project exists, what it uses and what inspired it.
-- Day and night maps, Portuguese and English.
+- Day and night maps that change at the real sunrise and sunset of the city, also while the page is open. The ☾ or ☀ button overrides that until the next sunrise or sunset.
+- Portuguese and English.
 - `/?line=28E` and `/?stop=2110` open a line or a stop directly.
 
 | Phone | Desktop |

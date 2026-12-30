@@ -13,6 +13,7 @@ import { Places } from './places.js';
 import { Api } from './sources.js';
 import { Trips } from './trip.js';
 import { VehicleLayer } from './vehicle-layer.js';
+import { countVisits } from './visits.js';
 
 // Measured on the real feed: a new position comes about every 40 s, or 60 s on
 // many 28E trams, and is about 45 s old on arrival. At 120 s nearly all movement
@@ -85,14 +86,11 @@ const map = new maplibregl.Map({
   minZoom: 9, // a trip across the city has to fit above the panel of a phone
   maxPitch: 75,
   maxBounds: city.bounds,
-  attributionControl: false,
+  attributionControl: false, // our own, shorter one is in index.html
   // Three pixels per point costs a phone more than twice the work of two, for little gain.
   pixelRatio: Math.min(devicePixelRatio, 2),
   canvasContextAttributes: { antialias: devicePixelRatio < 2 },
 });
-map.addControl(new maplibregl.AttributionControl({
-  compact: true, customAttribution: city.credit,
-}), 'bottom-right');
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } });
 map.addControl(locate, 'bottom-right');
@@ -816,11 +814,11 @@ function linePanel(name) {
 }
 
 function aboutPanel() {
-  const { title, sections } = about(language(), city.about);
+  const { title, sections } = about(language(), city.about, visits);
   return [
     heading(el('h1', { textContent: title })),
     ...sections.flatMap((s) => [
-      el('h2', { textContent: s.title }),
+      el('h2', { textContent: s.title, id: s.id ?? '' }),
       s.text && el('p', { textContent: s.text }),
       s.links && el('ul', { class: 'links' }, ...s.links.map(([name, href, detail]) => el('li', {},
         el('a', { textContent: name, href, target: '_blank', rel: 'noopener' }), detail ? `: ${detail}` : ''))),
@@ -898,6 +896,21 @@ function showStatus() {
   else if (demo) out.textContent = s.demoStatus(n);
   else out.textContent = (n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none) + (running.length ? ` · ${s.byTimetable(running)}` : '');
 }
+let visits = null; // { here, total, since }, each null when it is not known
+function showVisits() {
+  const s = t();
+  const number = (n) => n.toLocaleString(htmlLang());
+  const parts = visits ? [visits.here && s.here(number(visits.here)), visits.total && s.visits(number(visits.total), visits.total)].filter(Boolean) : [];
+  $('visits').hidden = !parts.length;
+  $('visits').textContent = parts.join(' · ');
+  $('visits').title = s.aboutVisits;
+}
+$('visits').onclick = () => {
+  $('results').hidden = true;
+  open({ type: 'about' });
+  document.getElementById('about-visits')?.scrollIntoView();
+};
+countVisits((counts) => { visits = counts; showVisits(); });
 function showLang() {
   const s = t();
   document.documentElement.lang = htmlLang();
@@ -915,6 +928,7 @@ function showLang() {
   if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, city.path));
   showGroups();
   showStatus();
+  showVisits();
   showPanel();
 }
 $('theme').onclick = () => {

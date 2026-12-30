@@ -31,6 +31,7 @@
   <link rel="modulepreload" href="/sources.js">
   <link rel="modulepreload" href="/trip.js">
   <link rel="modulepreload" href="/vehicle-layer.js">
+  <link rel="modulepreload" href="/visits.js">
 </head>
 <body>
   <div id="map"></div>
@@ -51,6 +52,11 @@
       <button id="view" type="button"></button>
     </div>
   </header>
+  <footer>
+    <button id="visits" type="button" hidden></button>
+    <!-- The map data licences ask for these two on the map itself. All other sources are in the information panel. -->
+    <p id="credit"><a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>
+  </footer>
   <section id="panel" hidden></section>
   <script type="module" src="/app.js"></script>
 </body>

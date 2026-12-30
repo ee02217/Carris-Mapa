@@ -1,7 +1,7 @@
 // Simulates many open pages against a running server and reports what it costs.
 //   node scripts/load.js [pages=300] [seconds=40] [address=http://localhost:8080] [api=/api]
 // Each page asks for live data exactly as web/sources.js does, and for the metro, ferries and
-// trams as web/metro.js does. One in ten has a stop open, and one in ten plans a trip.
+// trams as web/metro.js does, and says once a minute that it is open, as web/visits.js does. One in ten has a stop open, and one in ten plans a trip.
 // Run it only against your own server, on the same computer, never against Carris or STCP.
 import { Agent, request } from 'node:http';
 import { gunzipSync } from 'node:zlib';
@@ -9,8 +9,8 @@ import { gunzipSync } from 'node:zlib';
 const [pages = 300, seconds = 40, base = 'http://localhost:8080', api = '/api'] = process.argv.slice(2);
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) throw new Error('Only a server on this computer');
 const agent = new Agent({ keepAlive: true, maxSockets: 256 }); // about what a tunnel keeps open
-const took = { first: [], live: [], stop: [], trains: [], plan: [] }; // first: all vehicles, when a page opens
-const sent = { first: 0, live: 0, stop: 0, trains: 0, plan: 0 };
+const took = { first: [], live: [], stop: [], trains: [], plan: [], here: [] }; // first: all vehicles, when a page opens
+const sent = { first: 0, live: 0, stop: 0, trains: 0, plan: 0, here: 0 };
 let errors = 0;
 
 // Most answers are the same for many pages. Unpacking each only once keeps this script from
@@ -66,6 +66,7 @@ const started = performance.now();
 await Promise.all(Array.from({ length: Number(pages) }, (_, i) => {
   let cursor = '';
   const work = [repeat(first.every ?? 5000, async () => { ({ cursor } = await get(`${api}/live?after=${cursor}`, cursor ? 'live' : 'first')); })];
+  work.push(repeat(60_000, () => get(`/api/here?page=loadtest${i}`, 'here'))); // without first=1, so the total stays true
   const stop = `${api}/stop/${encodeURIComponent(first.version)}/${encodeURIComponent(busy[i % busy.length])}`;
   if (i % 10 === 0) work.push(repeat(7000, () => get(stop, 'stop')));
   let known;

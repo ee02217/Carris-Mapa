@@ -2,6 +2,7 @@ import { city } from './city.js';
 
 const TEXT = {
   pt: {
+    here: (n) => `${n} a ver agora`, visits: (n, count) => (count === 1 ? '1 visita' : `${n} visitas`), aboutVisits: 'Como são contadas as visitas',
     other: 'EN', otherLabel: 'Switch to English', close: 'Fechar',
     demo: 'DEMO: veículos simulados.', leaveDemo: 'Ver em direto',
     search: 'Destino ou linha', noResults: 'Nada encontrado.',
@@ -76,6 +77,7 @@ const TEXT = {
     ago: (s) => `GPS há ${s}`, failed: 'Não foi possível carregar. A tentar de novo.', stop: 'Paragem',
   },
   en: {
+    here: (n) => `${n} here now`, visits: (n, count) => (count === 1 ? '1 visit' : `${n} visits`), aboutVisits: 'How visits are counted',
     other: 'PT', otherLabel: 'Mudar para português', close: 'Close',
     demo: 'DEMO: simulated vehicles.', leaveDemo: 'See live',
     search: 'Destination or line', noResults: 'Nothing found.',

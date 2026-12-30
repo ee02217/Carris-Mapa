@@ -12,7 +12,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
-| `DATA_DIR` | `./data` | Where the timetable is kept |
+| `DATA_DIR` | `./data` | Where the timetables and the total of visits are kept |
 
 ## Run it all the time at home
 
@@ -24,6 +24,8 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 ```
 
 If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
+
+The volume `ola-bus-data` also holds the total of visits, so keep it when you update.
 
 Open to the internet? Use the stricter command and the checklist in [security.md](security.md).
 

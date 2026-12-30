@@ -43,6 +43,18 @@ where you get on, as when you tap a stop.
 - Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known. It never walks across the Tagus.
 - Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 350 KB for Lisbon). House numbers are not included. Refresh them with `node scripts/make-places.js`.
 
+## How visits are counted
+
+- **Here now** is the number of maps on a screen in Lisbon and Porto together. Each page calls the server once a minute while it is visible, and once more when it is closed or put in the background. A page that goes silent is forgotten after about two minutes. After a restart the number stays hidden for about a minute, until every open page has called again.
+- **Visits** is the total since the day shown in the information panel. A visit is opening the site in a tab. Reloading, or changing city, in the same tab does not count again. It counts visits, not different people: the same person tomorrow is another visit.
+- There are no cookies. A page stands for itself with a random number made up at each load. The tab remembers only that it was counted.
+- The total is in `visits.json` in the data folder, saved every 30 seconds and when the server stops, so it survives restarts and updates as long as that folder does. If the file is damaged, no total is shown and the file is left alone.
+- Automatic programs that run the whole page are counted too.
+
+## Credits on the map
+
+The map always shows "© OpenMapTiles © OpenStreetMap", because their licences ask for a credit on the map that does not start hidden ([OpenStreetMap](https://osmfoundation.org/wiki/Attribution), [OpenMapTiles](https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md)). All sources, with their links, are in the information panel.
+
 ## When something fails
 
 - **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.

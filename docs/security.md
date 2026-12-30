@@ -1,6 +1,6 @@
 # Security
 
-There are no accounts, passwords, cookies or personal data on the server. Where somebody is and where they want to go
+There are no accounts, passwords or cookies, and no personal data is stored. Visitors' addresses are only in memory, for the limits below. Where somebody is and where they want to go
 never leaves their browser. What is left to protect is the visitor's browser, the server's time, and the home network behind it.
 
 ## What the app does
@@ -11,6 +11,7 @@ never leaves their browser. What is left to protect is the visitor's browser, th
 | Another site showing the map inside its own page | Framing is refused |
 | Reading files of the server | Only `web/`, `core/` and the map library are served, checked by tests |
 | One visitor asking far too much | Each visitor has a budget: 600 at once, then 30 a second, and large answers cost more. An open page needs about 0.3 a second |
+| One visitor running up the visit count | At most 100 open pages count for one address at a time. The addresses are forgotten about two minutes after a page's last call |
 | Made-up questions that each need a new answer | Only what a page can really have had from us is answered separately. The memory for shared answers is limited |
 | A data source sending something huge | Downloads stop at 250 MB, live data at 20 MB |
 

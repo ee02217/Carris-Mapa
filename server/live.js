@@ -11,9 +11,13 @@ const GRACE = 30_000; // one failed download is no outage: the page still has tw
 const FROZEN = 180; // seconds without a single new position in the whole city (normally under 60 to 90)
 
 export class LiveState {
-  /** @param {Set<string>|null} only line numbers to follow, or null for all */
-  constructor({ only = null } = {}) {
+  /**
+   * @param {Set<string>|null} only line numbers to follow, or null for all
+   * @param {number} ahead how many stops past its last position a vehicle may be estimated to be
+   */
+  constructor({ only = null, ahead = 1 } = {}) {
     this.only = only;
+    this.ahead = ahead;
     this.vehicles = new Map();
     this.version = null;
     this.newest = 0; // time of the newest position from any vehicle
@@ -82,7 +86,7 @@ export class LiveState {
       this.pace.learn(timetable, leg, leg.fixes[leg.fixes.length - 1], fix);
       // STCP does not send the last stop, so take it from the place on the route.
       if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
-      fix.next = towardsNextStop(timetable, leg, fix, this.pace.of(line));
+      fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line) });
       leg.fixes.push(fix);
       state.t = t;
       state.seq = seq;
@@ -200,15 +204,16 @@ function lastReached(at, s) {
 }
 
 /** For the estimate of where it is now: [metres of the next stop, seconds to get there, seconds until it leaves], or null. */
-export function towardsNextStop(timetable, leg, fix, pace = 1) {
+export function towardsNextStop(timetable, leg, fix, { ahead = 1, pace = 1 } = {}) {
   const at = leg.pattern?.at;
   if (fix.s == null || !at) return null;
-  const index = lastReached(at, fix.s) + 1;
-  if (index >= at.length) return null; // end of the trip
+  const reached = lastReached(at, fix.s);
+  if (reached + 1 >= at.length) return null; // end of the trip
+  const index = Math.min(reached + ahead, at.length - 1);
   const seconds = runSeconds(timetable, leg, fix, index, fix.t);
   if (seconds == null) return null;
   let wait = 0;
-  if (index <= 1 && fix.s < at[0] + AT_START && leg.first != null) {
+  if (reached < 1 && fix.s < at[0] + AT_START && leg.first != null) {
     // Still at the first stop: it leaves at its timetabled time, not before.
     const early = timetable.times[leg.first] - lisbonSeconds(fix.t);
     wait = Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);

@@ -1,7 +1,7 @@
 # What the STCP feeds really contain
 
-Measured on Wednesday 30 December 2026, 08:02 to 08:09, about 205 buses in the morning rush.
-**This is seven minutes of one school holiday.** Repeat it on a normal working day: `node scripts/record-porto.js 30`.
+Measured on Wednesday 30 December 2026, 08:02 to 08:16, about 205 buses in the morning rush.
+**This is 14 minutes of one school holiday.** Repeat it on a normal working day: `node scripts/record-porto.js 30`.
 
 ## Sources
 
@@ -18,7 +18,7 @@ forbid copying the website's own content and say nothing about these feeds, so w
 | Question | STCP | Carris |
 |---|---|---|
 | New position per vehicle | Every 60 s in the middle case, all at about the same time | Every 38 s |
-| Age when we first see it | 37 s in the middle case, from 25 s to 48 s | 46 s |
+| Age when we first see it | 38 s in the middle case, from 23 s to 48 s | 46 s |
 | Direction and speed | Both sent. The direction agrees with the route within 7 degrees in the middle case while moving | Never sent |
 | Last stop | Not sent. We work it out from the place on the route | Sent |
 | Vehicle type | Always "bus" | Never sent |
@@ -35,7 +35,7 @@ So the app does not depend on the trip ID:
 
 - The line and direction are sent separately and always match. The start of the trip ID (such as `205_1_1`) names the variant.
 - Where a variant still has several paths, all are followed at once until the positions rule some out. Until then the page shows both destinations.
-- Buses were shown at raw GPS positions 0.8% of the time.
+- Buses were shown at raw GPS positions 1% of the time.
 - Arrival estimates use the running times of the nearest timetabled trip on the same path.
 - When most live trips are unknown, the timetabled departures carry a warning that they may not be today's.
 
@@ -45,12 +45,24 @@ The file ends on 1 January 2027. After that, live buses, routes and estimates go
 
 | Arrival estimate | Usual error | 9 in 10 within |
 |---|---|---|
-| Under 2 minutes | 24 s | 1 min 21 s |
-| 2 to 5 minutes | 52 s | 3 min 5 s |
-| 5 to 10 minutes (only 296 checks) | 1 min 10 s | 4 min 29 s |
+| Under 2 minutes | 22 s | 1 min 16 s |
+| 2 to 5 minutes | 51 s | 2 min 44 s |
+| 5 to 10 minutes | 1 min 22 s | 4 min 45 s |
+| 10 to 20 minutes (only 782 checks) | 1 min 58 s | 7 min 7 s |
 
-"Estimated now" was usually 192 m from the real place, and within 486 m 9 times in 10, against 558 m for the view 2 minutes behind.
-Buses stand still 52% of the time in it: with one position a minute, they often reach the next stop and wait there. No bus moved backwards or jumped.
+"Estimated now" lets a bus go two stops past its last position in Porto, not one as in Lisbon, because positions come only once a minute:
+
+| | Usual error | 9 in 10 within | Standing still | More than 50 m too far ahead |
+|---|---|---|---|---|
+| One stop | 221 m | 556 m | 54% of the time | 8% |
+| **Two stops** | 117 m | 336 m | 25% | 26% |
+| The view 2 minutes behind | 602 m | 938 m | | |
+
+The price is that a bus is more often drawn too far ahead, and then waits for the real one. None moved backwards or jumped.
+The setting is `ahead` in `server/cities.js`.
+
+In Lisbon the estimates also learn each line's real pace from the last 20 minutes. Trying the same in Porto made them worse
+(1 min 48 s instead of 1 min 22 s at 5 to 10 minutes), because the pace is measured against a guessed trip. So it stays off for trips that are not in the timetable.
 
 ## Not known
 

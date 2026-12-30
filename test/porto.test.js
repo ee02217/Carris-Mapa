@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { decodeEntities } from '../core/fiware.js';
+import { readableName } from '../core/names.js';
 import { PathChooser } from '../core/paths.js';
 import { buildShape, toLatLon, toMetres } from '../core/shape.js';
 import { newestTimetable } from '../server/cities.js';
 import { readBundled } from '../server/demo.js';
-import { LiveState } from '../server/live.js';
+import { LiveState, towardsNextStop } from '../server/live.js';
 
 const X = 1000;
 const Y = toMetres(41.15, -8.61)[1];
@@ -100,4 +101,34 @@ test('the bundled Porto demo holds real lines', async () => {
   const tt = await readBundled(fileURLToPath(new URL('../demo/porto.json', import.meta.url)));
   assert.deepEqual([...tt.lines.keys()].sort(), ['200', '500', '600']);
   for (const { lat, lon } of tt.stops.values()) assert.ok(lat > 41 && lat < 41.4 && lon > -8.8 && lon < -8.4);
+});
+
+test('names in capitals become readable, and nothing else changes', () => {
+  for (const [from, to] of [
+    ["AV.ALIADOS - VILA D'ESTE", "Av. Aliados - Vila d'Este"], ['PRAÇA LIBERDADE-MATOSINHOS (MERCADO)', 'Praça Liberdade - Matosinhos (Mercado)'],
+    ['H.S.JOÃO - ERMESINDE(EST)VIA MTE PENEDO', 'H.S. João - Ermesinde (Est) via Mte Penedo'], ['1º DE DEZEMBRO', '1º de Dezembro'],
+    ['CAMPANHÃ (TIC) - HOSP. S. JOÃO', 'Campanhã (TIC) - Hosp. S. João'], ['CAPELA S.RA SAÚDE', 'Capela S.ra Saúde'], ['D. MANUEL II', 'D. Manuel II'],
+    ['CORDOARIA-AEROPORTO (Via MAR Shopping)', 'Cordoaria - Aeroporto (Via Mar Shopping)'], ['Cast. Queijo', 'Cast. Queijo'],
+  ]) assert.equal(readableName(from), to);
+});
+
+test('how far ahead a vehicle may be estimated', () => {
+  const tt = world();
+  const pattern = tt.byDirection.get('200|0')[0];
+  const next = (s, ahead) => towardsNextStop(tt, { pattern, first: 0 }, { s, t: Date.parse('2026-12-30T10:01:00Z') / 1000 }, { ahead });
+  assert.deepEqual(next(450, 1), [900, 90, 0]);
+  assert.deepEqual(next(450, 2), [2500, 390, 0]);
+  assert.deepEqual(next(1000, 2)[0], 2500); // never past the last stop
+  assert.equal(next(2495, 2), null);
+});
+
+test('the information panel is about its own city', async () => {
+  const { about } = await import('../web/about.js');
+  for (const lang of ['pt', 'en']) {
+    const [lisbon, porto] = ['lisbon', 'porto'].map((c) => JSON.stringify(about(lang, c)));
+    assert.match(lisbon, /Carris Mapa/);
+    assert.doesNotMatch(lisbon, /STCP/);
+    assert.match(porto, /STCP Mapa.*dadosabertos/);
+    assert.doesNotMatch(porto.replaceAll('github.com/ee02217/Carris-Mapa', ''), /Carris/);
+  }
 });

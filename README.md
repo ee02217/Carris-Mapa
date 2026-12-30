@@ -66,13 +66,13 @@ node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # mea
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
 ```
 
-For Porto, `node scripts/record-porto.js 10` makes the recording and the timetable is `data/porto/gtfs.zip`.
+For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.
 
 ## How movement works
 
 1. The server polls Carris every 5 seconds and STCP every 10, for everybody, and only while someone has the page open.
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
-3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. Corrections make it wait or catch up, never drive backwards.
+3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
 4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
 5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
 6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
@@ -81,6 +81,7 @@ For Porto, `node scripts/record-porto.js 10` makes the recording and the timetab
 
 From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
 corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
+This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.

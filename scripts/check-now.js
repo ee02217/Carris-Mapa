@@ -9,6 +9,7 @@ import { readTimetable } from '../server/timetable.js';
 import { readRecording } from './recording.js';
 
 const DELAY = 120;
+const ahead = Number(process.env.AHEAD ?? 1); // stops, as `ahead` in server/cities.js
 const [zip, ...dirs] = process.argv.slice(2);
 const timetable = await readTimetable(zip);
 const out = {};
@@ -16,7 +17,7 @@ const row = (name) => (out[name] ??= { errors: [], frames: 0, waiting: 0, back: 
 
 for (const dir of dirs) {
   const snaps = await readRecording(dir);
-  const state = new LiveState();
+  const state = new LiveState({ ahead });
   const vehicles = new Map();
   let cursor = 0;
   let i = 0;

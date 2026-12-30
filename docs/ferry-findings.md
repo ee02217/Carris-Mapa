@@ -25,4 +25,6 @@ Checked on 30 December 2026, on the Mobility Database copy of Transtejo Soflusa'
 - A boat sets off and slows down gently. Its real speed is not known.
 - It appears a minute before leaving and stays a minute after arriving. At a terminal on the way with one time only, it stands up to a minute.
 - Boats keep to the right of the line, only so that two can pass.
+- The timetable places each terminal on its building, up to about 80 m from the water. Boats stop at a point on the water in front of it,
+  measured on the base map (`BERTHS` in `server/cities.js`). Algés was set by hand. The real berth may be another one of the same terminal.
 - The model is our own, in the style of the river's catamarans, 44 m long and without the operator's logo. Its roof stripe shows the line.

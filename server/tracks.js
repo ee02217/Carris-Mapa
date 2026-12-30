@@ -22,6 +22,12 @@ export function stationsAlong(points, stops) {
   return out;
 }
 
+/** The same path, with each terminal replaced by its berth on the water. `berths`: stop -> [lat, lon]. */
+export const fromBerths = (points, stops, berths) => points.map((p) => {
+  const stop = stops.find((s) => far(p, [s.lat, s.lon]) < 30);
+  return berths[stop?.id] ?? p;
+});
+
 /** The same path, along the tracks where those are known. `tracks`: "from|to" -> packed points. */
 export function alongTracks(points, stops, tracks) {
   const hits = stationsAlong(points, stops);

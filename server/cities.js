@@ -15,6 +15,12 @@ const METRO_PORTO = 'https://www.metrodoporto.pt/metrodoporto/uploads/document/f
 // The ferries of Transtejo Soflusa are the same case: a timetable, no positions. See docs/ferry-findings.md.
 const FERRY = 'https://api.transtejo.pt/files/GTFS.zip';
 const FERRY_COPY = 'https://files.mobilitydatabase.org/mdb-2921/latest.zip';
+// The timetable ends each crossing at the terminal building. These are places on the water in front
+// of it, measured on the water and piers of the base map, so boats do not lie on the roof.
+const BERTHS = {
+  2: [38.6998, -9.0067], 3: [38.64801, -9.09604], 5: [38.70429, -9.14501], 6: [38.68839, -9.14787], 8: [38.69423, -9.19862],
+  9: [38.67476, -9.23063], 10: [38.67814, -9.20757], 11: [38.694, -9.2264], 15: [38.7061, -9.13322], 16: [38.65143, -9.07945],
+};
 const tracks = (city) => JSON.parse(readFileSync(new URL(`./tracks/${city}.json`, import.meta.url), 'utf8'));
 
 async function get(url, timeout = 10_000) {
@@ -49,7 +55,7 @@ export const CITIES = {
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
-    ferry: { tracks: {}, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) }, // its paths across the river are good as published
+    ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },
   },
   porto: {
     prefix: 'porto/',

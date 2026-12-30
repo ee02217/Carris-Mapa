@@ -2,6 +2,7 @@ import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { VehicleTrack } from '../core/playback.js';
+import { isDark, isNight, nextTurn } from '../core/sun.js';
 import { about } from './about.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
@@ -58,7 +59,11 @@ let camera = null; // null, 'follow' or 'ride'
 const phone = () => innerWidth < 760;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private browsing */ } };
-let dark = (stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+const forget = (key) => { try { localStorage.removeItem(key); } catch { /* private browsing */ } };
+let look = null; // { dark, until }: chosen with the button, up to the next sunrise or sunset
+try { look = JSON.parse(stored('look')); } catch { /* damaged: follow the sun */ }
+forget('theme'); // the choice of earlier versions, which never ended
+let dark = isDark(now() * 1000, city.centre, look);
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 live = stored('view') !== 'gps';
 let favourites = new Set();
@@ -852,12 +857,21 @@ function showLang() {
   showPanel();
 }
 $('theme').onclick = () => {
-  dark = !dark;
-  store('theme', dark ? 'dark' : 'light');
+  const ms = now() * 1000;
+  // Back to what the sun has it: nothing to remember.
+  look = !dark === isNight(ms, city.centre) ? null : { dark: !dark, until: nextTurn(ms, city.centre) };
+  if (look) store('look', JSON.stringify(look)); else forget('look');
+  showLook();
+};
+/** Makes the page light or dark, when that has to change: at sunrise, at sunset or by the button. */
+function showLook() {
+  const wanted = isDark(now() * 1000, city.centre, look);
+  if (wanted === dark) return;
+  dark = wanted;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   if (started) { applyLook(map, dark); trips.drawn = null; drawPaths(); }
   showLang();
-};
+}
 $('view').onclick = () => {
   live = !live;
   store('view', live ? 'now' : 'gps');
@@ -865,5 +879,5 @@ $('view').onclick = () => {
 };
 $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
-setInterval(() => { addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
+setInterval(() => { showLook(); addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
 window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace }; // for browser checks

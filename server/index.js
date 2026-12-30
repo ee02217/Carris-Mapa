@@ -1,39 +1,62 @@
 // The whole backend: static files, route shapes on demand, and live positions.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzip, gzipSync } from 'node:zlib';
+import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
+import { upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
-const LINES = (process.env.LINES_SHOWN ?? '28E,15E,736').split(',').map((s) => s.trim()).filter(Boolean);
+const ONLY = (process.env.LINES_SHOWN ?? 'all').split(',').map((s) => s.trim()).filter(Boolean);
 
 const store = new TimetableStore(process.env.DATA_DIR ?? join(ROOT, 'data'));
-const state = new LiveState({ only: LINES[0] === 'all' ? null : new Set(LINES) });
-const poller = new LivePoller({ store, state });
+const state = new LiveState({ only: ONLY.includes('all') ? null : new Set(ONLY) });
+const live = { store, state, poller: new LivePoller({ store, state }) };
+
+// The demo uses today's network when we have it, and a small bundled one when we do not.
+const bundled = await readBundled(join(ROOT, 'demo/timetable.json'));
+const demoStore = { get current() { return store.current ?? bundled; } };
+const demoState = new LiveState();
+const demo = {
+  store: demoStore, state: demoState,
+  poller: new LivePoller({ store: demoStore, state: demoState, source: new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState) }),
+};
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
 };
 // Only these folders are served, and nothing outside them.
 const MOUNTS = [
   ['/vendor/maplibre/', join(ROOT, 'node_modules/maplibre-gl/dist')],
   ['/core/', join(ROOT, 'core')],
-  ['/demo/', join(ROOT, 'demo')],
   ['/', join(ROOT, 'web')],
 ];
 
-function send(req, res, status, type, body, cache) {
+// Files change only when the app is updated, so each is read and compressed once per change.
+const files = new Map();
+async function load(file) {
+  const { mtimeMs } = await stat(file);
+  let known = files.get(file);
+  if (known?.mtimeMs !== mtimeMs) {
+    const body = await readFile(file);
+    files.set(file, (known = { mtimeMs, body, zipped: await promisify(gzip)(body, { level: 9 }) }));
+  }
+  return known;
+}
+
+function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {
     'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff', vary: 'accept-encoding',
   };
   let out = Buffer.from(body);
   if (out.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
-    out = gzipSync(out);
+    out = zipped ?? gzipSync(out, { level: 4 }); // live data is new each time: be quick
     headers['content-encoding'] = 'gzip';
   }
   headers['content-length'] = out.length;
@@ -42,42 +65,86 @@ function send(req, res, status, type, body, cache) {
 }
 const json = (req, res, status, value, cache = 'no-store') => send(req, res, status, 'application/json', JSON.stringify(value), cache);
 
+const FOREVER = 'public, max-age=86400'; // the address holds the timetable version
+const network = new WeakMap(); // timetable -> stops and lines, worked out once
+
+async function answer(req, res, url, { store, state, poller }, [what, version, id]) {
+  if (what === 'health') {
+    return json(req, res, 200, {
+      timetable: store.current?.version ?? null, timetableError: store.error ?? null,
+      live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size,
+    });
+  }
+  if (what === 'live') {
+    await poller.watch();
+    // The page sends back what it last had, and gets only what is new since then.
+    const [epoch, seq] = (url.searchParams.get('after') ?? '').split('.');
+    const after = epoch === state.epoch ? Number(seq) || 0 : 0;
+    // Stops and timetables come from the timetable alone, so they work without live data.
+    // After a new timetable, positions placed on the old one are no use.
+    const version = store.current?.version ?? null;
+    const usable = version === state.version;
+    return json(req, res, 200, {
+      now: Date.now() / 1000, feed: poller.status,
+      version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
+    });
+  }
+  const tt = store.current;
+  if (!tt || tt.version !== version) return json(req, res, 404, { error: 'unknown timetable version' });
+  if (what === 'network') {
+    if (!network.has(tt)) {
+      const names = [...tt.lines.keys()];
+      const index = new Map(names.map((n, i) => [n, i]));
+      network.set(tt, {
+        lines: names.map((n) => [n, tt.lines.get(n).name]),
+        stops: [...tt.stops.values()].map((s) => [s.id, s.name, +s.lat.toFixed(6), +s.lon.toFixed(6), [...s.lines.keys()].map((l) => index.get(l))]),
+      });
+    }
+    return json(req, res, 200, network.get(tt), FOREVER);
+  }
+  if (what === 'shapes') {
+    const ids = (url.searchParams.get('ids') ?? '').split(',').slice(0, 100);
+    return json(req, res, 200, Object.fromEntries(ids.filter((i) => tt.shapes.has(i)).map((i) => [i, tt.shapes.get(i).packed])), FOREVER);
+  }
+  if (what === 'line' && tt.lines.has(id)) {
+    const { patterns } = tt.lines.get(id);
+    return json(req, res, 200, {
+      shapes: [...new Set(patterns.map((p) => p.shape).filter(Boolean))], stops: [...new Set(patterns.flatMap((p) => p.stops))],
+    }, FOREVER);
+  }
+  if (what === 'stop' && tt.stops.has(id)) {
+    await poller.watch();
+    const now = Date.now() / 1000;
+    const coming = state.version === tt.version ? state.approaching(tt, id, now) : [];
+    const order = new Intl.Collator('pt', { numeric: true }).compare;
+    return json(req, res, 200, {
+      now, coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now),
+      lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
+    });
+  }
+  return json(req, res, 404, { error: 'not found' });
+}
+
 async function handle(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(req, res, 405, { error: 'method not allowed' });
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const url = new URL(req.url, 'http://x');
+  const path = decodeURIComponent(url.pathname);
 
-  if (path === '/api/health') {
-    return json(req, res, 200, { timetable: store.current?.version ?? null, timetableError: store.error, liveError: poller.error, polling: poller.running });
-  }
-  if (path === '/api/live') {
-    await poller.watch();
-    return json(req, res, 200, {
-      now: Date.now() / 1000,
-      feedOk: !poller.error,
-      feedLastOk: poller.lastOk && poller.lastOk / 1000,
-      version: state.version,
-      vehicles: state.snapshot(),
-    }, 'public, max-age=2');
-  }
-  const shape = /^\/api\/shapes\/([^/]+)\/([^/]+)$/.exec(path);
-  if (shape) {
-    const found = store.current?.version === shape[1] && store.current.shapes.get(shape[2]);
-    if (!found) return json(req, res, 404, { error: 'unknown shape or timetable version' });
-    return json(req, res, 200, found.points, 'public, max-age=86400, immutable');
-  }
+  const api = /^\/api\/(demo\/)?(.+)$/.exec(path);
+  if (api) return answer(req, res, url, api[1] ? demo : live, api[2].split('/'));
 
   const [prefix, dir] = MOUNTS.find(([p]) => path.startsWith(p));
   const file = normalize(join(dir, path === '/' ? 'index.html' : path.slice(prefix.length)));
   if (!file.startsWith(dir + sep)) return json(req, res, 404, { error: 'not found' });
-  const body = await readFile(file).catch(() => null);
-  if (!body) return json(req, res, 404, { error: 'not found' });
-  return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', body,
-    prefix.startsWith('/vendor') ? 'public, max-age=86400' : 'no-cache');
+  const found = await load(file).catch(() => null);
+  if (!found) return json(req, res, 404, { error: 'not found' });
+  return send(req, res, 200, TYPES[extname(file)] ?? 'application/octet-stream', found.body,
+    prefix.startsWith('/vendor') ? FOREVER : 'no-cache', found.zipped);
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
-    const bad = e instanceof URIError;
+    const bad = e instanceof URIError || e.code === 'ERR_INVALID_URL';
     if (!bad) console.error(e);
     if (!res.headersSent) json(req, res, bad ? 400 : 500, { error: bad ? 'bad request' : 'internal error' });
     else res.destroy();
@@ -87,3 +154,5 @@ createServer((req, res) => {
 const refresh = () => store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
 refresh();
 setInterval(refresh, 3600 * 1000);
+// Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { server.close(); process.exit(0); });

@@ -20,6 +20,12 @@ Cloudflare can sit in front of it for caching and TLS. Prices and limits checked
 The timetable is the deciding factor. It is the largest job, it runs daily, and it does not fit comfortably in a Worker.
 A single process is also easier to follow, debug and change.
 
+## How much one server carries
+
+Measured on 29 December 2026 in a cloud container, late in the evening with about 95 vehicles running:
+300 simulated open pages plus 5 new visitors a second used about 10% of one processor core and 260 MB of memory.
+The slowest answer took 53 ms. Daytime updates are several times larger, so repeat this at rush hour. At home, your upload speed will be the limit long before the computer is.
+
 ## When to choose Cloudflare instead
 
 If you do not want to look after a server at all, or expect sudden large audiences.

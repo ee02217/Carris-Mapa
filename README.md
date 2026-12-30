@@ -1,7 +1,16 @@
 # Carris Mapa
 
 A live 3D map of Carris city buses and trams in Lisbon.
-**Stage 1:** lines 28E, 15E and 736, to prove that movement is smooth and honest.
+All Carris lines move live, except the funiculars and the Santa Justa lift.
+
+- Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
+- Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
+- Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
+- Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
+- Find the stops nearest to you, and save stops with the star. Your location never leaves the browser.
+- A line lists its vehicles by direction, and says when several are off the planned route.
+- Day and night maps, Portuguese and English.
+- `/?line=28E` and `/?stop=2110` open a line or a stop directly.
 
 | Phone | Desktop |
 |---|---|
@@ -27,7 +36,8 @@ On a new visit, vehicles stand still for up to a minute or so until each has sen
 | Setting | Default | Meaning |
 |---|---|---|
 | `PORT` | `8080` | Web port |
-| `LINES_SHOWN` | `28E,15E,736` | Lines the server follows. `all` works in the server, but the page is only tested with these three |
+| `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
+| `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetable is kept |
 
 ## Run it all the time at home
@@ -46,28 +56,43 @@ The same two commands work on a paid server later. See `docs/hosting.md`.
 ```sh
 npm test                                    # decoding, snapping, loops, playback, server
 npm run inspect -- --minutes 10 --every 3   # measures the real feeds
-node scripts/replay.js data/inspect/gtfs.zip data/inspect/live-<number>   # measures movement on that recording
+node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
+node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
+node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
 ```
 
 ## How movement works
 
 1. The server polls Carris every 5 seconds for everybody, and only while someone has the page open.
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
-3. The page plays movement 120 seconds behind real time, between two positions that were both really received. It never guesses ahead: with no newer position, the vehicle waits.
-4. More than 75 m from its path, a vehicle is shown at its raw GPS position.
-5. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
+3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. Corrections make it wait or catch up, never drive backwards.
+4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
+5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
+6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
+
+## How arrival estimates work
+
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop.
+The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.
+
+## When something fails
+
+- **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
+- **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
+- **The browser has no WebGL 2:** the page says what to turn on.
+- **The base map is down:** vehicles, routes and stops are shown on a plain background.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page |
+| `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
-| `demo/shapes.json` | Real paths of the three lines, used by demo mode |
-| `scripts/` | Feed measurement, movement replay, demo path extraction |
+| `demo/timetable.json` | Three real lines, so the demo works even when Carris cannot be reached |
+| `scripts/` | Feed measurement, movement replay, estimate check, demo data |
 
 ## Credits
 
@@ -76,3 +101,8 @@ The idea comes from [metropolitano.pt](https://metropolitano.pt), a live 3D map 
 
 Transit data: Carris. Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
 Vehicle models are original. This is not an official Carris product.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it freely, and keep the copyright notice in copies.
+It does not cover the Carris data, including the copy in `demo/timetable.json`, or the map data and style, which have their own terms.

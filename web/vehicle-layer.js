@@ -7,20 +7,26 @@ import { MODELS } from './models.js';
 const MODEL_VS = `#version 300 es
 in vec3 a_pos; in vec3 a_normal; in vec3 a_colour;
 in vec2 i_offset; in vec2 i_dir; in vec2 i_look; // look: metres to world units, opacity
-uniform mat4 u_matrix;
-out vec4 v_colour;
+uniform mat4 u_matrix; uniform float u_night;
+out vec4 v_colour; // already multiplied by its opacity
 void main() {
   // i_dir = (sin, cos) of the heading, clockwise from north. World y points south.
   vec2 east_north = a_pos.x * vec2(i_dir.y, -i_dir.x) + a_pos.y * i_dir;
   vec2 n = a_normal.x * vec2(i_dir.y, -i_dir.x) + a_normal.y * i_dir;
   float light = 0.62 + 0.38 * max(0.0, dot(vec3(n, a_normal.z), normalize(vec3(-0.45, -0.5, 0.9))));
-  v_colour = vec4(a_colour * light, i_look.y);
+  light *= mix(1.0, 0.72, u_night);
+  float r = a_colour.r; // see models.js for what the unusual values mean
+  if (r < -9.0) v_colour = vec4(1.0, 0.88, 0.6, 0.0) * (-10.0 - r) * 0.5 * u_night * i_look.y;
+  else if (r < 0.0) v_colour = vec4(0.0, 0.0, 0.0, -r * 0.32 * i_look.y);
+  else if (r >= 4.0) v_colour = vec4(vec3(r - 4.0, a_colour.gb), 1.0) * i_look.y;
+  else if (r >= 2.0) v_colour = vec4(mix(vec3(r - 2.0, a_colour.gb) * (light + 0.25 * max(0.0, n.x)), vec3(1.0, 0.83, 0.5) * 0.85, u_night), 1.0) * i_look.y;
+  else v_colour = vec4(a_colour * light, 1.0) * i_look.y;
   gl_Position = u_matrix * vec4(i_offset + vec2(east_north.x, -east_north.y) * i_look.x, a_pos.z * i_look.x, 1.0);
 }`;
 const MODEL_FS = `#version 300 es
 precision mediump float;
 in vec4 v_colour; out vec4 colour;
-void main() { colour = vec4(v_colour.rgb * v_colour.a, v_colour.a); }`;
+void main() { colour = v_colour; }`;
 
 const SIGN_VS = `#version 300 es
 in vec2 a_corner;
@@ -41,7 +47,7 @@ void main() { colour = texture(u_atlas, v_uv) * v_opacity; }`;
 const CELL_W = 128;
 const CELL_H = 64;
 const COLS = 8;
-const ROWS = 32;
+const ROWS = 48; // room for every line in every style
 
 /** Badges and dots, drawn on demand into one texture. */
 class Atlas {
@@ -59,9 +65,9 @@ class Atlas {
     const x = (n % COLS) * CELL_W;
     const y = Math.floor(n / COLS) * CELL_H;
     const c = this.ctx;
-    const [fill, ink] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], picked: ['#1558c0', '#fff'] }[style];
+    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], picked: ['#1558c0', '#fff'] }[style];
     c.fillStyle = fill;
-    c.strokeStyle = '#fff';
+    c.strokeStyle = edge;
     c.lineWidth = 5;
     c.beginPath();
     if (text) c.roundRect(x + 10, y + 8, CELL_W - 20, CELL_H - 16, 14);
@@ -127,7 +133,8 @@ function vertexArray(gl, prog, vertices, vertexAttrs, instanceAttrs) {
 
 export class VehicleLayer {
   /** @param frame called every frame with (zoom, metresPerPixel); returns {models, signs} */
-  constructor(frame) {
+  constructor(frame, night) {
+    this.night = night; // a function, because the look can change
     this.id = 'vehicles';
     this.type = 'custom';
     this.renderingMode = '3d';
@@ -148,6 +155,7 @@ export class VehicleLayer {
     this.texture = gl.createTexture();
     this.u = {
       model: gl.getUniformLocation(this.modelProgram, 'u_matrix'),
+      night: gl.getUniformLocation(this.modelProgram, 'u_night'),
       sign: gl.getUniformLocation(this.signProgram, 'u_matrix'),
       viewport: gl.getUniformLocation(this.signProgram, 'u_viewport'),
     };
@@ -180,14 +188,20 @@ export class VehicleLayer {
     gl.depthMask(true);
     gl.useProgram(this.modelProgram);
     gl.uniformMatrix4fv(this.u.model, false, matrix);
-    for (const [name, mesh] of Object.entries(this.models)) {
+    gl.uniform1f(this.u.night, this.night() ? 1 : 0);
+    const batch = (name, mesh, front) => {
       const data = [];
       for (const v of models) {
-        if (v.model !== name) continue;
+        if (v.model !== name || Boolean(v.front) !== front) continue;
         const h = (v.heading * Math.PI) / 180;
         data.push(...place(v.x, v.y), Math.sin(h), Math.cos(h), unit * v.scale, v.opacity);
       }
       this.draw(gl, mesh, data, gl.TRIANGLES);
+    };
+    for (const [name, mesh] of Object.entries(this.models)) batch(name, mesh, false);
+    if (models.some((v) => v.front)) {
+      gl.clear(gl.DEPTH_BUFFER_BIT); // the chosen vehicle is never hidden by a building
+      for (const [name, mesh] of Object.entries(this.models)) batch(name, mesh, true);
     }
 
     gl.disable(gl.DEPTH_TEST); // a badge stays readable in front of buildings
@@ -196,8 +210,21 @@ export class VehicleLayer {
     const canvas = map.getCanvas();
     gl.uniform2f(this.u.viewport, canvas.clientWidth, canvas.clientHeight);
     const data = [];
+    const { clientWidth: W, clientHeight: H } = canvas;
+    const taken = [];
     for (const s of signs) {
-      data.push(...place(s.x, s.y), s.z * unit, ...this.atlas.get(s.text, s.style), s.width, s.width / 2, s.lift, s.opacity);
+      const [px, py] = place(s.x, s.y);
+      if (s.text) {
+        // Where badges would pile up, show the first and leave out those mostly behind it.
+        const z = s.z * unit;
+        const at = (row) => matrix[row] * px + matrix[4 + row] * py + matrix[8 + row] * z + matrix[12 + row];
+        const w = at(3);
+        const sx = (at(0) / w / 2) * W;
+        const sy = (at(1) / w / 2) * H;
+        if (w <= 0 || taken.some(([a, b]) => Math.abs(a - sx) < s.width * 0.55 && Math.abs(b - sy) < 12)) continue;
+        taken.push([sx, sy]);
+      }
+      data.push(px, py, s.z * unit, ...this.atlas.get(s.text, s.style), s.width, s.width / 2, s.lift, s.opacity);
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -211,7 +238,6 @@ export class VehicleLayer {
     }
     this.draw(gl, this.signs, data, gl.TRIANGLE_STRIP);
     gl.bindVertexArray(null);
-    map.triggerRepaint();
   }
 
   draw(gl, mesh, data, mode) {

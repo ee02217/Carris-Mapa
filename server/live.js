@@ -1,76 +1,199 @@
-// Polls the live feed once for everybody, and only while somebody is watching.
+// Live vehicles: takes in the feed, snaps it, and answers what the page asks.
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { Matcher } from '../core/matcher.js';
 import { AGEING } from '../core/playback.js';
-import { pathFor } from './timetable.js';
+import { lisbonSeconds } from './schedule.js';
+import { patternFor } from './timetable.js';
 
-const URL_ = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions';
-export const NOT_IN_V1 = new Set(['51E', '52E', '53E', '54E', '55E']); // funiculars and the lift
-const HISTORY = 360; // seconds of fixes kept, so a new visitor sees movement at once
+const FEED = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions';
+const HISTORY = 300; // seconds of positions kept, so a new visitor sees movement at once
 const MAX_AHEAD = 30; // seconds a vehicle clock may run ahead of ours
+const GRACE = 30_000; // one failed download is no outage: the page still has two minutes to play
+const FROZEN = 180; // seconds without a single new position in all of Lisbon (normally under 60)
 
 export class LiveState {
+  /** @param {Set<string>|null} only line numbers to follow, or null for all */
   constructor({ only = null } = {}) {
     this.only = only;
     this.vehicles = new Map();
     this.version = null;
+    this.newest = 0; // time of the newest position from any vehicle
+    this.seq = 0; // grows with every feed that brought something new
+    this.epoch = Date.now().toString(36); // tells pages apart from an earlier run of the server
   }
 
   ingest(feed, timetable, now) {
     if (timetable.version !== this.version) {
       this.vehicles.clear();
       this.version = timetable.version;
+      this.epoch = `${Date.now().toString(36)}${this.seq}`;
     }
+    const seq = this.seq + 1;
     for (const v of feed.vehicles) {
-      const line = timetable.lines.get(v.trip?.routeId);
-      if (!line || NOT_IN_V1.has(line) || (this.only && !this.only.has(line))) continue;
+      if (v.timestamp && v.timestamp - now <= MAX_AHEAD) this.newest = Math.max(this.newest, v.timestamp);
+      const line = timetable.routes.get(v.trip?.routeId);
+      if (!line || (this.only && !this.only.has(line))) continue;
       const { latitude: lat, longitude: lon } = v.position ?? {};
       const t = v.timestamp;
       if (lat == null || lon == null || !t) continue;
       if (now - t > AGEING.removeAt || t - now > MAX_AHEAD) continue; // some entries are years old
       const id = v.vehicle?.id ?? v.entityId;
       let state = this.vehicles.get(id);
-      if (!state) this.vehicles.set(id, (state = { id, legs: [], t: 0 }));
+      if (!state) this.vehicles.set(id, (state = { id, legs: [], t: 0, seq: 0 }));
       if (t <= state.t) continue;
 
       let leg = state.legs[state.legs.length - 1];
-      if (!leg || leg.trip !== v.trip.tripId) {
-        const path = pathFor(timetable, v.trip);
-        const shape = timetable.shapes.get(path.shape);
+      if (!leg || leg.trip !== v.trip.tripId || leg.line !== line) {
+        const { pattern, first } = patternFor(timetable, v.trip) ?? { pattern: null, first: null };
+        const shape = pattern && timetable.shapes.get(pattern.shape);
         leg = {
-          trip: v.trip.tripId, line, headsign: path.headsign, exact: path.exact,
-          shape: shape ? path.shape : null,
+          trip: v.trip.tripId, line, pattern, first,
+          dest: pattern?.dest ?? null,
+          shape: shape ? pattern.shape : null,
           matcher: shape ? new Matcher(shape.geometry) : null,
           fixes: [],
         };
         state.legs.push(leg);
       }
       const m = leg.matcher?.push({ lat, lon, t });
-      leg.fixes.push([t, m?.mode === 'shape' ? +m.s.toFixed(1) : null, +lat.toFixed(6), +lon.toFixed(6)]);
+      const fix = {
+        seq, t, s: m?.mode === 'shape' ? +m.s.toFixed(1) : null, lat: +lat.toFixed(6), lon: +lon.toFixed(6),
+        stop: timetable.stops.has(v.stopId) ? v.stopId : null,
+      };
+      fix.next = towardsNextStop(timetable, leg, fix);
+      leg.fixes.push(fix);
       state.t = t;
+      state.seq = seq;
+      this.seq = seq;
     }
     for (const [id, state] of this.vehicles) {
       if (now - state.t > AGEING.removeAt) { this.vehicles.delete(id); continue; }
-      for (const leg of state.legs) leg.fixes = leg.fixes.filter((f) => now - f[0] < HISTORY);
+      for (const leg of state.legs) if (now - leg.fixes[0].t > HISTORY) leg.fixes = leg.fixes.filter((f) => now - f.t <= HISTORY);
       state.legs = state.legs.filter((l) => l.fixes.length);
     }
   }
 
-  snapshot() {
-    return [...this.vehicles.values()].map(({ id, legs }) => ({
-      id, legs: legs.map(({ trip, line, headsign, exact, shape, fixes }) => ({ trip, line, headsign, exact, shape, fixes })),
-    }));
+  /** Positions that arrived after `after`, or everything we hold when it is 0. */
+  snapshot(after = 0) {
+    const out = [];
+    for (const { id, legs, seq } of this.vehicles.values()) {
+      if (seq <= after) continue;
+      const fresh = [];
+      for (const { trip, line, dest, shape, fixes } of legs) {
+        const f = fixes.filter((x) => x.seq > after);
+        if (f.length) fresh.push({ trip, line, dest, shape, fixes: f.map((x) => [x.t, x.s, x.lat, x.lon, x.stop, ...(x.next ?? [])]) });
+      }
+      out.push({ id, legs: fresh });
+    }
+    return out;
+  }
+
+  /** Vehicles whose trip still has to reach this stop, nearest first. */
+  approaching(timetable, stopId, now) {
+    const out = [];
+    for (const { id, legs } of this.vehicles.values()) {
+      const leg = legs[legs.length - 1];
+      if (!leg?.pattern || !leg.pattern.stops.includes(stopId)) continue;
+      const fix = leg.fixes[leg.fixes.length - 1];
+      if (now - fix.t > AGEING.fadeTo) continue; // too old to promise anything
+      const next = nextVisit(leg.pattern, fix, stopId);
+      if (!next) continue;
+      const run = runSeconds(timetable, leg, fix, next.index, now);
+      out.push({
+        id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t,
+        ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
+        eta: run == null ? null : Math.round(fix.t + run),
+      });
+    }
+    return out.sort((a, b) => (a.eta ?? Infinity) - (b.eta ?? Infinity) || a.stopsAway - b.stopsAway);
   }
 }
 
+const ARRIVED = 15; // a stop counts as reached from this many metres before it
+const AT_START = 60; // metres from the first stop within which a vehicle has not left yet
+
+function lastReached(at, s) {
+  let passed = -1;
+  while (passed + 1 < at.length && at[passed + 1] <= s + ARRIVED) passed++;
+  return passed;
+}
+
+/** For the estimate of where it is now: [metres of the next stop, seconds to get there, seconds until it leaves], or null. */
+export function towardsNextStop(timetable, leg, fix) {
+  const at = leg.pattern?.at;
+  if (fix.s == null || !at) return null;
+  const index = lastReached(at, fix.s) + 1;
+  if (index >= at.length) return null; // end of the trip
+  const seconds = runSeconds(timetable, leg, fix, index, fix.t);
+  if (seconds == null) return null;
+  let wait = 0;
+  if (index <= 1 && fix.s < at[0] + AT_START && leg.first != null) {
+    // Still at the first stop: it leaves at its timetabled time, not before.
+    const early = timetable.times[leg.first] - lisbonSeconds(fix.t);
+    wait = Math.max(0, ((early % 86400) + 129600) % 86400 - 43200);
+  }
+  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds)), Math.round(wait)];
+}
+
+/** Which visit to the stop comes next, and how many stops away it is. */
+export function nextVisit({ stops, at }, fix, stopId) {
+  let passed; // index of the last stop already reached
+  if (fix.s != null && at) passed = lastReached(at, fix.s);
+  else {
+    passed = stops.indexOf(fix.stop); // no usable path: rely on the stop Carris says was passed
+    if (passed < 0) return null;
+  }
+  const index = stops.indexOf(stopId, passed + 1);
+  return index < 0 ? null : { index, stopsAway: index - passed };
+}
+
+/**
+ * Seconds from the vehicle's position to a stop, at the pace of the timetable for
+ * this trip, or for the same pattern at the nearest time of day. An estimate.
+ */
+export function runSeconds(timetable, leg, fix, index, now) {
+  const { at, stops, runs } = leg.pattern;
+  if (fix.s == null || !at || !runs.length) return null;
+  const { times } = timetable;
+  let first = leg.first;
+  if (first == null) {
+    const clock = lisbonSeconds(now);
+    const away = (r) => { const d = Math.abs((times[r.first] % 86400) - clock); return Math.min(d, 86400 - d); };
+    first = runs.reduce((a, b) => (away(b) < away(a) ? b : a)).first;
+  }
+  const n = stops.length;
+  if (n > 3 && times[first + n - 1] - times[first] < 60) return null; // line 770 has no real times
+  let i = 0;
+  while (i + 2 < n && at[i + 1] <= fix.s) i++;
+  const span = at[i + 1] - at[i];
+  const part = span > 0 ? Math.min(1, Math.max(0, (fix.s - at[i]) / span)) : 0;
+  const here = times[first + i] + (times[first + i + 1] - times[first + i]) * part;
+  return Math.max(0, times[first + index] - here);
+}
+
+export async function fetchFeed() {
+  const res = await fetch(FEED, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return decodeVehiclePositions(new Uint8Array(await res.arrayBuffer()));
+}
+
+/** Polls once for everybody, and only while somebody is watching. */
 export class LivePoller {
-  constructor({ store, state, every = 5000, idleAfter = 30_000, log = console }) {
-    Object.assign(this, { store, state, every, idleAfter, log });
+  constructor({ store, state, source = fetchFeed, every = 5000, idleAfter = 30_000, log = console }) {
+    Object.assign(this, { store, state, source, every, idleAfter, log });
     this.lastWatched = 0;
     this.running = false;
     this.lastOk = null;
     this.error = null;
     this.ready = null;
+    this.failures = 0;
+  }
+
+  /** 'starting' before the first answer, 'ok', 'down' when Carris cannot be read, or 'frozen' when it answers with old positions only. */
+  get status() {
+    if (!this.lastOk && !this.error) return 'starting';
+    if (!this.lastOk || (this.error && Date.now() - this.lastOk > GRACE)) return 'down';
+    return Date.now() / 1000 - this.state.newest > FROZEN ? 'frozen' : 'ok';
   }
 
   /** Call on every request for live data. Resolves once there is a first answer. */
@@ -86,8 +209,9 @@ export class LivePoller {
 
   async loop() {
     await this.ready;
-    while (Date.now() - this.lastWatched < this.idleAfter) {
-      await new Promise((r) => setTimeout(r, this.every));
+    while (Date.now() - this.lastWatched < Math.max(this.idleAfter, this.every)) {
+      // While Carris is failing, ask less and less often, up to once a minute.
+      await new Promise((r) => setTimeout(r, Math.min(60_000, this.every * 2 ** Math.min(this.failures, 6))));
       await this.poll();
     }
     this.running = false;
@@ -95,14 +219,17 @@ export class LivePoller {
 
   async poll() {
     try {
-      if (!this.store.current) throw new Error(this.store.error ?? 'Timetable is still loading');
-      const res = await fetch(URL_, { signal: AbortSignal.timeout(10_000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const feed = decodeVehiclePositions(new Uint8Array(await res.arrayBuffer()));
+      if (!this.store.current) {
+        if (!this.store.error) return; // still loading, which is no failure
+        throw new Error(this.store.error);
+      }
+      const feed = await this.source(this.store.current);
       this.state.ingest(feed, this.store.current, Date.now() / 1000);
       this.lastOk = Date.now();
       this.error = null;
+      this.failures = 0;
     } catch (e) {
+      this.failures++;
       this.error = e.cause?.message ?? e.message;
       this.log.error(`Live feed: ${this.error}`);
     }

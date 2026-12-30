@@ -1,6 +1,7 @@
 // Proof of movement: plays recorded live snapshots through the same server and
 // playback code the app uses, ten frames a second, and measures what is drawn.
 // Usage: node scripts/replay.js data/inspect/gtfs.zip data/inspect/live-... [delay ...]
+// Trams are listed by line and buses together.
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
@@ -14,8 +15,8 @@ const timetable = await readTimetable(zip);
 const files = (await readdir(dir)).filter((f) => /^\d+\.pb$/.test(f)).sort();
 const snaps = await Promise.all(files.map(async (f) => ({ at: parseInt(f, 10) / 1000, feed: decodeVehiclePositions(new Uint8Array(await readFile(join(dir, f)))) })));
 
-for (const delay of (delays.length ? delays : ['100']).map(Number)) {
-  const state = new LiveState({ only: new Set(['28E', '15E', '736']) });
+for (const delay of (delays.length ? delays : ['120']).map(Number)) {
+  const state = new LiveState();
   const tracks = new Map();
   const out = {};
   let i = 0;
@@ -35,7 +36,7 @@ for (const delay of (delays.length ? delays : ['100']).map(Number)) {
     }
     for (const [id, v] of tracks) {
       const p = v.track.at(now);
-      const o = (out[p.info.line] ??= { vehicles: new Set(), frames: 0, fixes: 0, waiting: 0, heldBack: 0, raw: 0, jumps: 0, biggestStep: 0, reversed: 0, metres: 0 });
+      const o = (out[/E$/.test(p.info.line) ? p.info.line : 'buses'] ??= { vehicles: new Set(), frames: 0, fixes: 0, waiting: 0, heldBack: 0, raw: 0, jumps: 0, biggestStep: 0, reversed: 0, metres: 0 });
       if (p.opacity === 0) { tracks.delete(id); continue; } // the app removes it too, and starts afresh
       // Count only once playback has two real fixes to move between.
       if (now - delay < v.track.legs[0].track.fixes[0].p) { v.previous = null; continue; }

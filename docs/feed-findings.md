@@ -32,7 +32,10 @@ Measured on 29 December 2026 from 22:43 to 22:52, Lisbon time: 180 live download
 - **Answers go back in time.** Consecutive downloads sometimes return older data, probably from servers slightly out of step. We ignore any position older than the one we have.
 - **Missing trip IDs are recoverable.** Each route and direction in this timetable has exactly one path, so we use that instead.
 - **Some lines have no path.** Lines 71B, 746, 783 and 799, and one variant of 758, can only be shown at raw GPS positions.
-- **Destinations are blank** in the timetable, so they will have to come from the last stop of each trip.
+- **Destinations are blank** in the timetable, so the app uses the last stop of each trip.
+- **Timetable rows are in random order**, 2.6 million of them, so they are gathered and sorted after download.
+- **Line 770 has no real times.** Every stop of a trip has the same time, so it gets no estimates or departures.
+- **No service alerts.** The likely addresses beside the live feed answer 404, and we found none documented.
 
 ## Snapping and movement
 
@@ -51,6 +54,52 @@ Positions are close to the paths: 2.7 m away in the middle case, 9.2 m or less f
 On the 28E, waiting of that kind takes 15.6% of the time at 100 s, 11% at 110 s, 8.3% at 120 s and 6.7% at 130 s.
 
 No detour or doubled-back stretch came up on these lines during the recording. Those cases are covered only by synthetic tests.
+
+## All lines
+
+Recordings of 9 and 16 minutes, about 110 vehicles each, played at 120 seconds' delay: no sudden jumps on any line.
+Buses were shown at raw GPS positions 8% of the time, on lines without a path or away from their route.
+
+## Arrival estimates
+
+From 25 minutes of recordings, comparing about 21,000 estimates with when the vehicle really passed:
+
+| Time to arrival | Usual error | 9 in 10 within |
+|---|---|---|
+| Under 2 minutes | 20 s | 58 s |
+| 2 to 5 minutes | 39 s | 1 min 42 s |
+| 5 to 10 minutes | 58 s | 2 min 34 s |
+| 10 to 20 minutes | 1 min 25 s | 4 min 6 s |
+
+Late evening traffic is light, so expect larger errors in the rush hour.
+
+## Estimated now
+
+`scripts/check-now.js` compares each vehicle on screen with where it really was at that moment, worked out from the real positions before and after.
+Late evening of 29 December and just after midnight, vehicles on their route only:
+
+| Recording | Vehicles | Usual error, estimated now | 9 in 10 within | Usual error, 2 min behind |
+|---|---|---|---|---|
+| 23:06 to 23:38 | Buses | 102 m | 315 m | 580 m |
+| | 15E | 66 m | 192 m | 556 m |
+| | 28E | 68 m | 189 m | 366 m |
+| 22:43 and 00:26, 9 minutes each | Buses | 191 m | 521 m | 642 m |
+| | 15E | 94 m | 399 m | 540 m |
+| | 28E | 123 m | 319 m | 358 m |
+
+The estimate gets worse when Carris delivers positions later: they were typically 41 s old in the first recording and 67 s in the 22:43 one.
+No vehicle ever moved backwards. Vehicles stand still 29 to 63% of the time, partly at stops they have really left already.
+Letting them go two stops ahead lowers the error when positions are old (from 144 m to 92 m at 22:43), but more vehicles are then
+drawn too far ahead (30% instead of 12% by over 50 m) and have to wait for reality.
+
+## Trips after midnight
+
+Trips that start at 00:xx to 03:xx belong to the end of their service day, although Carris writes them as 00:xx, not 24:xx.
+On Saturdays, Sundays and working days alike they continue the late evening pattern of the same kind of day: 42 line directions
+fit that reading, 8 fit the other, and the rest cannot tell.
+
+Checked live at 00:26 on 30 December: 68 of 71 vehicles had a known trip, typically 1 minute behind schedule.
+A 9 minute recording from then gave arrival estimates as good as those above, and no jumps.
 
 ## Terms of use
 

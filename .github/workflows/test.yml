@@ -1,0 +1,32 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t carris-mapa .
+      # The demo answers from the bundled lines at once, so this does not depend on Carris.
+      - run: |
+          docker run -d --name app -p 8080:8080 carris-mapa
+          for i in $(seq 20); do curl -fs localhost:8080/api/demo/live -o live.json && break; sleep 1; done
+          curl -fs localhost:8080/ | grep -q 'Carris Mapa'
+          curl -fs localhost:8080/vendor/maplibre/maplibre-gl.mjs -o /dev/null
+          node -e 'const d = JSON.parse(fs.readFileSync("live.json")); if (d.feed !== "ok" || !d.vehicles.length) process.exit(1); console.log(d.vehicles.length, "demo vehicles")'
+      - if: failure()
+        run: docker logs app

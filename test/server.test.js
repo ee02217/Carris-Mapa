@@ -1,50 +1,163 @@
+// The network here is synthetic. It is not Carris data, except where the bundled demo copy is named.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShape } from '../core/shape.js';
-import { LivePoller, LiveState } from '../server/live.js';
-import { pathFor } from '../server/timetable.js';
+import { fileURLToPath } from 'node:url';
+import { buildShape, offsetFrom, packPoints, pointAt, simplify, stopPositions, toLatLon, toMetres, unpackPoints } from '../core/shape.js';
+import { DemoFeed, readBundled } from '../server/demo.js';
+import { LivePoller, LiveState, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
+import { departures, lisbonSeconds, runsOn, upcoming } from '../server/schedule.js';
+import { patternFor } from '../server/timetable.js';
 
-const points = [[38.71, -9.14], [38.72, -9.14]];
-const timetable = {
-  version: 'v1',
-  lines: new Map([['R', '28E'], ['F', '51E'], ['X', '758']]),
-  trips: new Map([['T', { shape: 'P', headsign: 'H' }], ['N', { shape: null, headsign: '' }]]),
-  byDirection: new Map([['R|0', { shape: 'P', headsign: 'H' }], ['R|1', null]]),
-  shapes: new Map([['P', { points, geometry: buildShape(points) }]]),
+const ll = (x, y) => { const [lat, lon] = toLatLon(x, y); return { lat, lon }; };
+const geometry = buildShape([[0, 0], [0, 2000]].map(([x, y]) => toLatLon(x, y)));
+const every = { days: Array(7).fill(true), from: '20260101', to: '20271231', exceptions: new Map([['20261225', false]]) };
+function world() {
+  const pattern = { line: '28E', key: 'R|0', shape: 'P', stops: ['A', 'B', 'C', 'D'], at: [0, 500, 1000, 2000], dest: 'Dee', runs: [] };
+  // Two trips: 10:00 and 23:58, each taking 2, 2 and 6 minutes between stops.
+  const times = Int32Array.from([36000, 36120, 36240, 36600, 86280, 86400, 86520, 86880]);
+  const trips = new Map([['T1', { id: 'T1', pattern, first: 0, service: 'S' }], ['T2', { id: 'T2', pattern, first: 4, service: 'S' }]]);
+  pattern.runs.push(...trips.values());
+  return {
+    version: 'v1', times, trips, routes: new Map([['R', '28E']]), services: new Map([['S', every]]),
+    lines: new Map([['28E', { name: 'x', patterns: [pattern] }]]), byDirection: new Map([['R|0', [pattern]]]),
+    shapes: new Map([['P', { geometry }]]),
+    stops: new Map(pattern.stops.map((id, i) => [id, { id, name: id, ...ll(0, pattern.at[i]), lines: new Map([['28E', new Set(['Dee'])]]) }])),
+  };
+}
+const vehicle = (y, t, o = {}) => {
+  const { lat, lon } = ll(0, y);
+  return { entityId: 'e', trip: { tripId: 'T1', routeId: 'R', directionId: 0 }, position: { latitude: lat, longitude: lon }, timestamp: t, vehicle: { id: 'V' }, stopId: 'A', ...o };
 };
-const vehicle = (o = {}) => ({
-  entityId: 'e', trip: { tripId: 'T', routeId: 'R', directionId: 0 },
-  position: { latitude: 38.711, longitude: -9.14 }, timestamp: 1000, vehicle: { id: 'V' }, ...o,
+const winter = (h, m = 0, d = '2026-12-29') => Date.parse(`${d}T00:00:00Z`) / 1000 + h * 3600 + m * 60;
+
+test('unknown trips use only the facts all trips of that direction share', () => {
+  const tt = world();
+  assert.equal(patternFor(tt, { tripId: 'T1' }).first, 0);
+  assert.equal(patternFor(tt, { tripId: 'new', routeId: 'R', directionId: 0 }).pattern.dest, 'Dee');
+  tt.byDirection.get('R|0').push({ ...tt.byDirection.get('R|0')[0], dest: 'Elsewhere', runs: [] });
+  const { pattern } = patternFor(tt, { tripId: 'new', routeId: 'R', directionId: 0 });
+  assert.deepEqual([pattern.shape, pattern.dest, pattern.stops], ['P', null, []]);
+  assert.equal(patternFor(tt, { tripId: 'new', routeId: 'Q', directionId: 0 }), null);
 });
 
-test('unknown trips use route and direction only when that is unambiguous', () => {
-  assert.deepEqual(pathFor(timetable, { tripId: 'new', routeId: 'R', directionId: 0 }), { shape: 'P', headsign: 'H', exact: false });
-  assert.equal(pathFor(timetable, { tripId: 'new', routeId: 'R', directionId: 1 }).shape, null);
-});
-
-test('ghosts, funiculars and vehicles without a position are left out', () => {
+test('ghosts, unknown routes and vehicles without a position are left out', () => {
   const s = new LiveState();
   s.ingest({ vehicles: [
-    vehicle({ vehicle: { id: 'old' }, timestamp: 100 }),
-    vehicle({ vehicle: { id: 'lift' }, trip: { tripId: 'q', routeId: 'F' } }),
-    vehicle({ vehicle: { id: 'nowhere' }, position: undefined }),
-    vehicle(),
-  ] }, timetable, 1040);
+    vehicle(0, 100, { vehicle: { id: 'old' } }), vehicle(0, 1000, { vehicle: { id: 'lift' }, trip: { tripId: 'q', routeId: 'F' } }),
+    vehicle(0, 1000, { vehicle: { id: 'nowhere' }, position: undefined }), vehicle(0, 1000),
+  ] }, world(), 1040);
   assert.deepEqual(s.snapshot().map((v) => v.id), ['V']);
 });
 
-test('fixes accumulate, repeats do not, and a trip change starts a leg', () => {
+test('a page gets only what is new since its last visit', () => {
   const s = new LiveState();
-  s.ingest({ vehicles: [vehicle()] }, timetable, 1040);
-  s.ingest({ vehicles: [vehicle()] }, timetable, 1045);
-  s.ingest({ vehicles: [vehicle({ timestamp: 1040, position: { latitude: 38.712, longitude: -9.14 } })] }, timetable, 1080);
-  s.ingest({ vehicles: [vehicle({ timestamp: 1080, trip: { tripId: 'N', routeId: 'X', directionId: 0 } })] }, timetable, 1120);
-  const [v] = s.snapshot();
-  assert.deepEqual(v.legs.map((l) => [l.trip, l.shape, l.fixes.length]), [['T', 'P', 2], ['N', null, 1]]);
-  assert.ok(Math.abs(v.legs[0].fixes[1][1] - 222) < 1);
-  assert.equal(v.legs[1].fixes[0][1], null);
-  s.ingest({ vehicles: [] }, timetable, 1080 + 301);
+  const tt = world();
+  s.ingest({ vehicles: [vehicle(0, 1000)] }, tt, 1040);
+  const first = s.seq;
+  s.ingest({ vehicles: [vehicle(0, 1000)] }, tt, 1045);
+  assert.equal(s.seq, first);
+  assert.deepEqual(s.snapshot(first), []);
+  s.ingest({ vehicles: [vehicle(200, 1040), vehicle(0, 990)] }, tt, 1080);
+  const [v] = s.snapshot(first);
+  assert.deepEqual(v.legs[0].fixes.map((f) => [f[0], Math.round(f[1])]), [[1040, 200]]);
+  assert.equal(s.snapshot(0)[0].legs[0].fixes.length, 2);
+  s.ingest({ vehicles: [] }, tt, 1040 + 301);
   assert.equal(s.snapshot().length, 0);
+});
+
+test('vehicles heading to a stop: order, passed stops and estimates', () => {
+  const tt = world();
+  const s = new LiveState();
+  s.ingest({ vehicles: [vehicle(250, 1000), vehicle(700, 1000, { vehicle: { id: 'W' } })] }, tt, 1040);
+  const c = s.approaching(tt, 'C', 1040);
+  assert.deepEqual(c.map((v) => [v.id, v.stopsAway, v.eta]), [['W', 1, 1000 + 72], ['V', 2, 1000 + 60 + 120]]);
+  assert.deepEqual(s.approaching(tt, 'B', 1040).map((v) => v.id), ['V']);
+  assert.deepEqual([c[0].ends, s.approaching(tt, 'D', 1040)[0].ends], [false, true]);
+  assert.deepEqual(s.approaching(tt, 'C', 1000 + 241), []); // too old to promise anything
+});
+
+test('a stop visited twice counts the next visit; without a path the last stop is used', () => {
+  const p = { stops: ['A', 'B', 'A', 'C'], at: [0, 500, 1000, 2000] };
+  assert.deepEqual(nextVisit(p, { s: 600 }, 'A'), { index: 2, stopsAway: 1 });
+  assert.equal(nextVisit(p, { s: 1100 }, 'A'), null);
+  assert.deepEqual(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: 'A' }, 'C'), { index: 2, stopsAway: 2 });
+  assert.equal(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: null }, 'C'), null);
+});
+
+test('towards the next stop: distance, pace, and waiting for departure', () => {
+  const tt = world();
+  const leg = { pattern: tt.byDirection.get('R|0')[0], first: 0 };
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 250, t: winter(10, 1) }), [500, 60, 0]);
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 495, t: winter(10, 2) }), [1000, 121, 0]); // B counts as reached
+  assert.deepEqual(towardsNextStop(tt, leg, { s: 5, t: winter(9, 57) }), [500, 119, 180]); // leaves at 10:00
+  assert.equal(towardsNextStop(tt, leg, { s: 1990, t: winter(10, 9) }), null); // end of the trip
+  // The 23:58 trip, still at its first stop just before and just after midnight.
+  assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(23, 57) })[2], 60);
+  assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(24, 1) })[2], 0);
+});
+
+test('no estimate where the timetable has no real times', () => {
+  const tt = world();
+  tt.times.fill(33000);
+  const pattern = tt.byDirection.get('R|0')[0];
+  assert.equal(runSeconds(tt, { pattern, first: 0 }, { s: 100 }, 2, 0), null);
+});
+
+test('departures: calendar, exceptions, last stop, and trips running past midnight', () => {
+  const tt = world();
+  assert.equal(lisbonSeconds(winter(10)), 36000);
+  assert.equal(lisbonSeconds(Date.parse('2026-07-01T09:00:00Z') / 1000), 36000); // summer time
+  assert.deepEqual(departures(tt, 'B', winter(9, 50)).map((d) => d.t), [winter(10, 2)]);
+  assert.deepEqual(departures(tt, 'D', winter(9, 50)), []); // everybody gets off there
+  // At 00:01 on the 30th, the 23:58 trip of the 29th is still to reach C at 00:02.
+  assert.deepEqual(departures(tt, 'C', winter(24, 1)).map((d) => d.t), [winter(24, 2)]);
+  assert.deepEqual(departures(tt, 'B', winter(9, 50, '2026-12-25')), []);
+  assert.equal(runsOn({ ...every, days: Array(7).fill(false) }, '20261229'), false);
+});
+
+test('the timetable list leaves out what live data already covers', () => {
+  const tt = world();
+  const now = winter(9, 50);
+  assert.equal(upcoming(tt, 'B', [], now).length, 1);
+  assert.equal(upcoming(tt, 'B', [{ trip: 'T1', line: '28E', dest: 'Dee', eta: now + 60 }], now).length, 0);
+  assert.equal(upcoming(tt, 'B', [{ trip: 'unknown', line: '28E', dest: 'Dee', eta: winter(10, 3) }], now).length, 0);
+});
+
+test('stops are placed on the right pass of a street used both ways', () => {
+  const shape = buildShape([[0, 0], [1000, 0], [1000, 8], [0, 8]].map(([x, y]) => toLatLon(x, y)));
+  const at = stopPositions(shape, [ll(100, 2), ll(800, 3), ll(700, 5), ll(100, 5)]);
+  assert.deepEqual(at.map(Math.round), [100, 800, 1308, 1908]);
+  assert.equal(stopPositions(shape, [ll(0, 900)]), null);
+});
+
+test('simplifying moves the path by at most the tolerance, and packing is exact to 0.1 m', () => {
+  const points = Array.from({ length: 200 }, (_, i) => toLatLon(i * 10, 80 * Math.sin(i / 9)));
+  const fewer = simplify(points, 1);
+  assert.ok(fewer.length < 120);
+  const back = unpackPoints(packPoints(fewer));
+  const shape = buildShape(back);
+  for (const [lat, lon] of points) assert.ok(offsetFrom(shape, ...toMetres(lat, lon)) < 1.1);
+  back.forEach((p, i) => assert.ok(Math.abs(p[0] - fewer[i][0]) < 6e-7));
+});
+
+test('the bundled demo runs without Carris, on its routes, through the live code', async () => {
+  const tt = await readBundled(fileURLToPath(new URL('../demo/timetable.json', import.meta.url)));
+  assert.deepEqual([...tt.lines.keys()].sort(), ['15E', '28E', '736']);
+  const state = new LiveState();
+  const demo = new DemoFeed({ vehicles: 30 });
+  const real = Date.now;
+  let now = 1_800_000_000;
+  Date.now = () => now * 1000;
+  try {
+    const source = demo.source(state);
+    for (let i = 0; i < 60; i++, now += 20) state.ingest(source(tt), tt, now);
+  } finally { Date.now = real; }
+  assert.ok(state.vehicles.size >= 28);
+  const fixes = state.snapshot().flatMap((v) => v.legs.flatMap((l) => l.fixes));
+  assert.ok(fixes.filter((f) => f[1] != null).length / fixes.length > 0.9);
+  const near = [...tt.stops.keys()].some((id) => state.approaching(tt, id, now).length);
+  assert.ok(near);
+  assert.ok(pointAt(tt.shapes.values().next().value.geometry, 0));
 });
 
 test('polling is shared, and stops when nobody is watching', async () => {
@@ -58,4 +171,52 @@ test('polling is shared, and stops when nobody is watching', async () => {
   const stopped = polls;
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(polls, stopped);
+});
+
+test('departures follow the clock on the day the clocks change', () => {
+  const tt = world();
+  // 28 March 2027: 01:00 becomes 02:00, so 10:02 in Lisbon is 09:02 UTC.
+  const at = (time) => Date.parse(`2027-03-28T${time}Z`) / 1000;
+  assert.deepEqual(departures(tt, 'B', at('00:10:00'), 36000).map((d) => d.t).filter((x) => x > at('08:00:00')), [at('09:02:00')]);
+  assert.deepEqual(departures(tt, 'B', at('08:50:00')).map((d) => d.t), [at('09:02:00')]);
+});
+
+test('status: starting, one failure, a real outage, and a feed that stands still', async () => {
+  const store = { current: null, error: null };
+  const state = new LiveState();
+  let feed = { vehicles: [vehicle(100, Date.now() / 1000 - 30)] };
+  const p = new LivePoller({ store, state, log: { error() {} }, source: async () => { if (!feed) throw new Error('down'); return feed; } });
+  await p.poll();
+  assert.deepEqual([p.status, p.failures], ['starting', 0]);
+  store.current = world();
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  feed = null;
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  p.lastOk -= 31_000;
+  assert.equal(p.status, 'down');
+  feed = { vehicles: [] };
+  await p.poll();
+  assert.equal(p.status, 'ok');
+  state.newest -= 200;
+  assert.equal(p.status, 'frozen');
+});
+
+test('a failing feed is asked less often, and recovers', async () => {
+  let fail = true;
+  const p = new LivePoller({
+    store: { current: world() }, state: new LiveState(), every: 5, idleAfter: 150, log: { error() {} },
+    source: async () => { if (fail) throw new Error('down'); return { vehicles: [] }; },
+  });
+  let calls = 0;
+  const { source } = p;
+  p.source = () => { calls++; return source(); };
+  await p.watch();
+  assert.equal(p.error, 'down');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(calls <= 5, `${calls} calls`);
+  fail = false;
+  await p.poll();
+  assert.deepEqual([p.error, p.failures], [null, 0]);
 });

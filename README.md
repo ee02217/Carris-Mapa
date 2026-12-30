@@ -24,6 +24,14 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 
 </div>
 
+## See it move
+
+| Lisbon | Porto |
+|:---:|:---:|
+| <a href="https://olabus.sasnas.org/"><img src="docs/images/video-lisbon.webp" width="360" alt="Video of Lisbon: buses and trams in Baixa, riding along with tram 28E, a trip to Mosteiro dos Jerónimos, and a look at Porto"></a> | <a href="https://olabus.sasnas.org/porto"><img src="docs/images/video-porto.webp" width="360" alt="Video of Porto: buses and metro in the centre, riding along with bus 500, historic tram 1 by the river, and a metro trip to Casa da Música"></a> |
+
+Filmed in the app in Portuguese, at real speed, with data recorded on 30 December 2026. Tap one to open that city's map.
+
 ## What you can do
 
 | Plan a trip | Check a stop | Follow a tram | Switch to Porto |

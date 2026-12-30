@@ -31,6 +31,7 @@ From 5 minutes ahead each has a margin, such as ± 4 min, which held 9 in 10 of 
 The page asks the server only for the vehicle that is open, and again only once it has sent a new position: under half a kilobyte, about once a minute.
 
 - **May have passed:** by the estimate it reached the stop over half a minute ago, but no newer position has confirmed it. The stop itself still says "arriving".
+- **May not come here:** the line has several routes, some of which end or turn off before this stop, and the bus has not yet shown which it is on. This happens in Porto, where the live trips are not in the published timetable. The stops are those of the likeliest route. "Go here" and the saved stops leave these buses out.
 - **Without times:** vehicles off their route, on a line without a published path or real times, or silent for 4 minutes. The stops are listed on their own.
 - **Without stops:** vehicles whose route is not known, or that drive the opposite way of the trip they report. About 1 in 100 in Lisbon does, often to get to where its trip begins. No stop expects it until it is there.
 - **Lisbon's metro, with its key set:** the waiting times it announces at each platform, see [metro-findings.md](metro-findings.md#lisbons-trains). Estimated, and labelled so.

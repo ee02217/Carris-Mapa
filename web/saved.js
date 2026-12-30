@@ -38,7 +38,7 @@ export function findStop(saved, stops) {
 /** The next departures from the answer about a stop: estimates and timetable together, soonest first. */
 export function nextFrom({ coming, scheduled }, now, limit = ROWS) {
   return [
-    ...coming.filter((c) => !c.ends).map((c) => ({ line: c.line, dest: c.dest, t: c.eta, live: true, stopsAway: c.stopsAway })),
+    ...coming.filter((c) => !c.ends && !c.maybe).map((c) => ({ line: c.line, dest: c.dest, t: c.eta, live: true, stopsAway: c.stopsAway })),
     ...scheduled.filter((d) => d.t > now - 30).map((d) => ({ line: d.line, dest: d.dest, t: d.t, live: false })),
   ].sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity)).slice(0, limit);
 }

@@ -907,10 +907,10 @@ function placePanel() {
 
 const CHIPS = 11; // lines of a stop shown at first
 const FEW = 3; // stops ahead shown at first, so the panel leaves room for the map
-/** @param list [stop, what to say about when][] */
+/** @param list [stop, what to say about when, its margin, true when it may not come there][] */
 function aheadOf(title, list) {
-  const row = ([id, when, margin]) => {
-    const text = [el('span', { class: 'text', textContent: stops.get(id)?.name ?? '' }), when && el('span', { class: 'when' }, when, margin && el('small', { textContent: margin }))];
+  const row = ([id, when, margin, maybe]) => {
+    const text = [el('span', { class: 'text' }, stops.get(id)?.name ?? '', maybe && el('small', { textContent: t().maybe })), when && el('span', { class: 'when' }, when, margin && el('small', { textContent: margin }))];
     return el('li', {}, el('button', { type: 'button', class: 'item', value: id, onclick: () => openStop(id) }, el('span', { class: 'pin' }), ...text));
   };
   return [
@@ -935,10 +935,10 @@ function nextStops(p, lost) {
   if (!ahead.length) return p.shape && p.s > p.shape.length - 100 ? [] : [muted(s.noNext)];
   const timed = p.age < AGEING.fadeTo && ahead.some(([, eta]) => eta != null);
   return [
-    ...aheadOf(timed ? s.next : s.nextPlain, ahead.map(([id, eta]) => {
-      if (!timed || eta == null) return [id];
+    ...aheadOf(timed ? s.next : s.nextPlain, ahead.map(([id, eta, maybe]) => {
+      if (!timed || eta == null) return [id, null, null, maybe];
       const minutes = Math.round((eta - now()) / 60);
-      return [id, minutes < 0 ? s.passed : s.minutes(minutes), marginOf(minutes)]; // the next GPS will tell
+      return [id, minutes < 0 ? s.passed : s.minutes(minutes), marginOf(minutes), maybe]; // the next GPS will tell
     })),
     muted(timed ? (demo ? s.demoNote : suburban(p.info.line) ? s.cmNextNote : s.nextNote) : lost ? s.noTimesOff : s.noTimes),
   ];
@@ -1069,7 +1069,7 @@ function stopPanel(id) {
     el('h2', { textContent: s.coming }),
     coming.length ? el('ul', {}, ...coming.map((c) => row(
       { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.ends ? s.ends : c.dest,
-      `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}`,
+      `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}${c.maybe ? `, ${s.maybe}` : ''}`,
       c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)), punctuality(c.late, timetableFits !== false),
     ))) : muted({ down: suburban(id) ? s.cmDown : s.down, frozen: suburban(id) ? s.cmFrozen : s.frozen }[suburban(id) ? suburb.feed : feed] ?? s.nobody),
     coming.length ? muted(demo ? s.demoNote : s.comingNote) : null,

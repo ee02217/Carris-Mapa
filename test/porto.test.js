@@ -61,12 +61,28 @@ test('a trip missing from the timetable finds its path as it goes', () => {
   const first = at(0, 300, 1000);
   assert.deepEqual([first.shape, first.dest, first.fixes[0].stop], ['on', 'East / North', 'A']); // still either
   assert.deepEqual(s.approaching(tt, 'B', 1030).map((v) => v.stopsAway), [1]);
-  assert.deepEqual(s.approaching(tt, 'N', 1030), []); // not promised while it may turn off
+  assert.deepEqual(s.approaching(tt, 'N', 1030).map((v) => v.maybe), [true]); // not promised while it may turn off
+  assert.deepEqual(s.nextStops(tt, '1834', 1030).stops.map(([id, , maybe]) => [id, maybe]), [['B', undefined], ['N', 1]]);
   at(0, 950, 1060);
   at(500, 1000, 1120);
   const last = at(1100, 1000, 1180);
   assert.deepEqual([last.shape, last.dest, Math.round(last.fixes[0].s)], ['turn', 'East', 2100]);
   assert.deepEqual(s.approaching(tt, 'E', 1210).map((v) => [v.id, v.dest]), [['1834', 'East']]);
+});
+
+test('a loop keeps all its stops while a shorter path from the same first stop still fits', () => {
+  // Like line 301: it ends where it began, and some trips end halfway.
+  const tt = world();
+  const loop = path([0, 0], [0, 1000], [1000, 1000], [1000, 0], [0, 0]);
+  const pattern = (shape, dest, stops, at, runs) => ({ line: '200', key: '200|0', shape, dest, stops, at, runs: Array.from({ length: runs }, (_, i) => ({ id: `200_0_1|350|D1|${dest}${i}`, first: 0 })) });
+  const patterns = [pattern('loop', 'Home', ['A', 'B', 'N', 'A'], [0, 900, 2500, 4000], 5), pattern('half', 'Bee', ['A', 'B'], [0, 900], 1)];
+  Object.assign(tt, { shapes: new Map([['loop', { geometry: loop }], ['half', { geometry: path([0, 0], [0, 900]) }]]), times: Int32Array.from([36000, 36180, 36480, 36780]), trips: new Map(), byDirection: new Map([['200|0', patterns]]) });
+  const s = new LiveState();
+  const ahead = (x, y, t) => { s.ingest(decodeEntities([entity(x, y, t)]), tt, t + 30); return s.nextStops(tt, '1834', t + 30).stops.map(([id, , maybe]) => id + (maybe ? '?' : '')); };
+  ahead(0, 100, 940);
+  assert.deepEqual(ahead(0, 400, 1000), ['B', 'N?', 'A?']);
+  assert.deepEqual(s.approaching(tt, 'A', 1030).map((v) => v.maybe), [true]); // the other path only begins there
+  assert.deepEqual(ahead(300, 1000, 1060), ['N', 'A']); // past the end of the shorter one
 });
 
 test('off every path is a detour, and one bad position changes nothing', () => {

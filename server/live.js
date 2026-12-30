@@ -59,7 +59,7 @@ export class LiveState {
         // Not in the timetable, and its line has several paths: find out which fits.
         const paths = possible ? new PathChooser(possible.map((pattern) => ({ pattern, geometry: timetable.shapes.get(pattern.shape).geometry }))) : leg.paths;
         const { pattern, result, fitting } = paths.push(position);
-        const dests = [...new Set(fitting.map((p) => p.dest))];
+        const dests = [...new Set(fitting.map((o) => o.pattern.dest))];
         const dest = dests.length > 2 ? null : dests.sort().join(' / '); // both, while either is possible
         if (possible || leg.pattern !== pattern) {
           // A new trip, or it turns out to be on another path: go on as a new leg.
@@ -142,7 +142,6 @@ export class LiveState {
     for (const { id, legs } of this.vehicles.values()) {
       const leg = legs[legs.length - 1];
       if (!leg?.pattern || !leg.pattern.stops.includes(stopId) || leg.against > WRONG_WAY) continue;
-      if (leg.fitting?.some((p) => !p.stops.includes(stopId))) continue; // it may turn off before
       const fix = leg.fixes[leg.fixes.length - 1];
       if (now - fix.t > AGEING.fadeTo) continue; // too old to promise anything
       const next = nextVisit(leg.pattern, fix, stopId);
@@ -151,13 +150,15 @@ export class LiveState {
         id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t, late: leg.late ?? null,
         ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
         eta: arrival(timetable, leg, fix, next.index, this.pace.of(leg.line)),
+        ...(!surely(leg, stopId) && { maybe: true }),
       });
     }
     return out.sort((a, b) => (a.eta ?? Infinity) - (b.eta ?? Infinity) || a.stopsAway - b.stopsAway);
   }
 
   /**
-   * The stops a vehicle still has to reach, as [stop, estimated arrival or null], with the time
+   * The stops a vehicle still has to reach, as [stop, estimated arrival or null], and a third item,
+   * 1, where it may end or turn off before, with the time
    * of the position they are worked out from. The same estimates as in approaching(). About 1 in
    * 100 vehicles drives the opposite way of the trip it sends: then `against` is true, and no stops.
    */
@@ -174,11 +175,18 @@ export class LiveState {
     if (reached == null) return out;
     const pace = this.pace.of(leg.line);
     for (let i = reached + 1; i < stops.length; i++) {
-      if (leg.fitting?.some((p) => !p.stops.includes(stops[i]))) continue; // it may turn off before
-      out.stops.push([stops[i], old ? null : arrival(timetable, leg, fix, i, pace)]);
+      out.stops.push([stops[i], old ? null : arrival(timetable, leg, fix, i, pace), ...(surely(leg, stops[i]) ? [] : [1])]);
     }
     return out;
   }
+}
+
+/**
+ * False while the vehicle may still be on another path of its line that ends or turns off before this stop.
+ * The stop has to be ahead on that path too: a loop may begin at the stop where another path of it ends.
+ */
+function surely({ fitting }, stopId) {
+  return !fitting?.some(({ pattern: { stops, at }, s }) => stops.indexOf(stopId, s != null && at ? lastReached(at, s) + 1 : 0) < 0);
 }
 
 const WRONG_WAY = 150; // metres driven back along its path before we stop believing the trip a vehicle says it is on

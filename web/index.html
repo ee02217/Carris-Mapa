@@ -50,9 +50,13 @@
     <div class="row" id="state">
       <div id="status" role="status"><span id="light"></span><span id="status-text"></span></div>
       <button id="view" type="button"></button>
-      <button id="visits" type="button" hidden></button>
     </div>
   </header>
+  <footer>
+    <button id="visits" type="button" hidden></button>
+    <!-- The map data licences ask for these two on the map itself. All other sources are in the information panel. -->
+    <p id="credit"><a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>
+  </footer>
   <section id="panel" hidden></section>
   <script type="module" src="/app.js"></script>
 </body>

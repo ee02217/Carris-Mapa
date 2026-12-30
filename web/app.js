@@ -86,14 +86,11 @@ const map = new maplibregl.Map({
   minZoom: 9, // a trip across the city has to fit above the panel of a phone
   maxPitch: 75,
   maxBounds: city.bounds,
-  attributionControl: false,
+  attributionControl: false, // our own, shorter one is in index.html
   // Three pixels per point costs a phone more than twice the work of two, for little gain.
   pixelRatio: Math.min(devicePixelRatio, 2),
   canvasContextAttributes: { antialias: devicePixelRatio < 2 },
 });
-map.addControl(new maplibregl.AttributionControl({
-  compact: true, customAttribution: city.credit,
-}), 'bottom-right');
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } });
 map.addControl(locate, 'bottom-right');

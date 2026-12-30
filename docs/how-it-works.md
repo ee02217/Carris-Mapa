@@ -51,6 +51,10 @@ where you get on, as when you tap a stop.
 - The total is in `visits.json` in the data folder, saved every 30 seconds and when the server stops, so it survives restarts and updates as long as that folder does. If the file is damaged, no total is shown and the file is left alone.
 - Automatic programs that run the whole page are counted too.
 
+## Credits on the map
+
+The map always shows "© OpenMapTiles © OpenStreetMap", because their licences ask for a credit on the map that does not start hidden ([OpenStreetMap](https://osmfoundation.org/wiki/Attribution), [OpenMapTiles](https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md)). All sources, with their links, are in the information panel.
+
 ## When something fails
 
 - **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.

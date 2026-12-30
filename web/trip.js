@@ -37,11 +37,6 @@ export class Trips {
 
   goTo(place) {
     this.app.clearLine();
-    if (this.app.phone()) { // as when the map is dragged: the credits fold to their button, to leave room for the route
-      const credits = this.app.map.getContainer().querySelector('.maplibregl-compact-show');
-      credits?.classList.remove('maplibregl-compact-show');
-      credits?.removeAttribute('open');
-    }
     this.trip = { to: place, from: null, ask: 'locating', ways: null, state: null, chosen: null, live: null };
     this.app.open({ type: 'trip' });
     if (this.me && Date.now() - this.me.t < FRESH) this.#fromMe(); else this.locate();
@@ -210,9 +205,8 @@ export class Trips {
     if (!this.app.phone()) { map.fitBounds(bounds, { pitch: 30, maxZoom: 16, padding: { top: 60, bottom: 60, left: 450, right: 60 } }); return; }
     // Between the search box and the panel, seen from straight above so that all of it is really in view.
     const { top, bottom } = this.app.room();
-    const credits = map.getContainer().querySelector('.maplibregl-compact-show') ? 60 : 10;
     const height = map.getContainer().clientHeight;
-    const padding = { top: top + 20, bottom: bottom + credits + 15, left: 30, right: 60 };
+    const padding = { top: top + 20, bottom: bottom + 55 /* the line with the credits */, left: 30, right: 60 };
     const over = padding.top + padding.bottom + 90 - height; // a very low screen: let the search box cover some
     if (over > 0) { padding.top = Math.max(15, padding.top - over); padding.bottom = Math.min(padding.bottom, Math.max(0, height - padding.top - 60)); }
     map.fitBounds(bounds, { pitch: 0, maxZoom: 16, padding });

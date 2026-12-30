@@ -12,6 +12,7 @@ import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
+import { tramStore } from './trams.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -23,7 +24,7 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro, ferry } = CITIES[city];
+  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro, ferry, tram } = CITIES[city];
   const store = new TimetableStore(join(DATA, prefix), timetable, { name });
   const state = new LiveState({ only, ahead });
   // The demo uses today's network when we have it, and a small bundled one when we do not.
@@ -31,14 +32,15 @@ async function open(city) {
   const demoStore = { get current() { return store.current ?? bundled; } };
   const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
-  // The metro and the ferries have a timetable only, so there is nothing to poll.
+  // The metro, the ferries and the trams of Porto have a timetable only, so there is nothing to poll.
   const byTimetable = (dir, source) => ({
-    store: new TimetableStore(join(DATA, prefix, dir), source.timetable, { metro: source }),
+    store: source.data ? tramStore(source) : new TimetableStore(join(DATA, prefix, dir), source.timetable, { metro: source }),
     state: new LiveState(), poller: { status: 'timetable', error: null, running: false, watch() {} }, timetableOnly: true,
   });
   return {
     metro: byTimetable('metro', metro),
     ...(ferry && { ferry: byTimetable('ferry', ferry) }),
+    ...(tram && { tram: byTimetable('tram', tram) }),
     live: { store, state, poller: new LivePoller({ store, state, source, every }) },
     demo: { store: demoStore, state: demoState, poller: new LivePoller({ store: demoStore, state: demoState, source: demoSource }) },
   };
@@ -73,7 +75,7 @@ const versioned = (html) => html.replace(/(href|src)="\/(vendor\/[^"]+|[\w-]+\.(
 const files = new Map();
 // Both cities use one page. What search engines and shared links read is about its own city.
 const forPorto = (html) => html.replaceAll('Olá Bus', 'Olá Bus Porto')
-  .replace(/(description" content=")[^"]*/g, '$1Autocarros da STCP ao vivo, num mapa 3D do Porto. Live STCP buses on a 3D map of Porto.')
+  .replace(/(description" content=")[^"]*/g, '$1Autocarros da STCP ao vivo, num mapa 3D do Porto, com o metro e os elétricos históricos. Live STCP buses on a 3D map of Porto, with the metro and the historic trams.')
   .replace('/manifest.json', '/manifest-porto.json');
 async function load(file, porto = false) {
   const { mtimeMs } = await stat(file);
@@ -212,12 +214,12 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   let path = decodeURIComponent(url.pathname);
 
-  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/)?(.+)$/.exec(path);
+  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|tram\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
     const source = city[api[2]?.slice(0, -1) ?? 'live'];
-    if (!source) return json(req, res, 404, { error: 'not found' }); // Porto has no ferries
+    if (!source) return json(req, res, 404, { error: 'not found' }); // Porto has no ferries, and the trams of Lisbon are live
     return answer(req, res, url, source, api[3].split('/'), `${api[1] ?? ''}${api[2] ?? ''}`);
   }
   if (path === '/porto/') { res.writeHead(301, { location: `/porto${url.search}` }); return res.end(); }
@@ -248,7 +250,7 @@ server.keepAliveTimeout = 120_000;
 
 // One after the other: reading a timetable is the heaviest thing the server does.
 async function refresh() {
-  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry]).filter(Boolean)) {
+  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry, c.tram]).filter(Boolean)) {
     await store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
   }
 }

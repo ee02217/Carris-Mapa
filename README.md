@@ -1,14 +1,15 @@
 # Olá Bus
 
-Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros and the Tagus ferries are there too, by timetable.
+Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros, the Tagus ferries and Porto's historic trams are there too, by timetable.
 In Lisbon, all Carris city lines move live, except the funiculars and the Santa Justa lift.
 
-In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
+In Porto, `/porto` shows every STCP bus the same way. What its feeds contain is in `docs/porto-findings.md`.
 
 - Search for a place, street, stop or line. Press **Go here** (**Ir para aqui**) on any of them, or on any point of the map, for up to three ways to get there from where you are or from a point you choose.
 - Each way shows when to leave, its steps, its route on the map and the next vehicle coming to your stop, live. Metro and ferries included, by timetable.
 - Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
 - The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.
+- Porto's historic trams 1, 18 and 22: **by timetable, not live**. STCP leaves them out of its data, so their times are copied by hand from its website into `server/trams/porto.json`. **Check them when STCP changes its times**, first in late March 2027. See `docs/porto-trams.md`.
 - Filter by trams, buses, metro or ferries, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
@@ -116,7 +117,8 @@ where you get on, as when you tap a stop.
 
 | Path | Purpose |
 |---|---|
-| `server/tracks/` | The metro tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
+| `server/tracks/` | The metro and Porto tram tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
+| `server/trams/` | Stops and times of the Porto trams, copied by hand |
 | `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
@@ -134,9 +136,9 @@ Transit data:
 
 - Lisbon: [Carris](https://www.carris.pt), and [Metropolitano de Lisboa](https://www.metrolisboa.pt/dados-abertos/) (timetable, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). If the metro's site does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716).
 - Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
-- Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page).
+- Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page). The trams: times and stops from the [STCP website](https://stcp.pt/pt/linhas), copied by hand.
 
-Metro tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
+Metro and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 
 Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
 Vehicle models are original. This is not an official product of Carris, STCP, Transtejo Soflusa or either metro.

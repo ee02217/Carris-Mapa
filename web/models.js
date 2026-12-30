@@ -118,6 +118,14 @@ const busPorto = makeBus({
   ],
 });
 
+/** Both ends of a tram, rounded: how far out (`ys`) and how wide (`xs`), in layers of [from, to, colour, size]. */
+const rounded = (ys, xs, layers) => [1, -1].flatMap((d) => layers.flatMap(([z0, z1, colour, k = 1]) => {
+  const right = xs.map((x, i) => [x * k, ys[i] * d * k]);
+  const at = [...right, ...right.map(([x, y]) => [-x, y]).reverse()];
+  return at.slice(1).flatMap((p, i) => face(d > 0
+    ? [[...at[i], z0], [...p, z0], [...p, z1], [...at[i], z1]] : [[...p, z0], [...at[i], z0], [...at[i], z1], [...p, z1]], colour));
+}));
+
 const historic = [
   ...shadow(1, 4), ...beam(4.4, 9),
   ...wheels([-1.45, 1.45], 0.86, 0.4),
@@ -125,16 +133,7 @@ const historic = [
   ...box([-1.19, -3.1, 0.55], [1.19, 3.1, 1.5], YELLOW), ...box([-1.205, -3.1, 1.36], [1.205, 3.1, 1.5], WHITE),
   ...box([-1.2, -3.1, 0.55], [1.2, 3.1, 0.68], DEEP),
   // Rounded platforms at both ends.
-  ...[1, -1].flatMap((d) => {
-    const y = [3.1, 3.85, 4.25].map((v) => v * d);
-    const x = [1.19, 0.98, 0.5];
-    const wall = (z0, z1, colour, k = 1) => {
-      const at = [[x[0], y[0]], [x[1], y[1]], [x[2], y[2]], [-x[2], y[2]], [-x[1], y[1]], [-x[0], y[0]]].map(([a, b]) => [a * k, b * k]);
-      return at.slice(1).flatMap((p, i) => face(d > 0
-        ? [[...at[i], z0], [...p, z0], [...p, z1], [...at[i], z1]] : [[...p, z0], [...at[i], z0], [...at[i], z1], [...p, z1]], colour));
-    };
-    return [...wall(0.55, 1.36, YELLOW), ...wall(1.36, 1.5, WHITE, 1.004), ...wall(1.5, 2.62, GLASS, 0.985)];
-  }),
+  ...rounded([3.1, 3.85, 4.25], [1.19, 0.98, 0.5], [[0.55, 1.36, YELLOW], [1.36, 1.5, WHITE, 1.004], [1.5, 2.62, GLASS, 0.985]]),
   ...box([-1.15, -3.1, 1.5], [1.15, 3.1, 2.62], GLASS),
   ...mirror((s) => [-3.1, -2.1, -1.08, -0.06, 0.96, 1.98, 2.98].flatMap((y) => box([Math.min(s * 1.1, s * 1.19), y, 1.5], [Math.max(s * 1.1, s * 1.19), y + 0.13, 2.62], WHITE))),
   ...mirror((s) => box([Math.min(s * 1.1, s * 1.18), -3.1, 2.4], [Math.max(s * 1.1, s * 1.18), 3.1, 2.62], WHITE)),
@@ -145,6 +144,42 @@ const historic = [
   // Trolley pole, trailing towards the back.
   ...mirror((s) => face([[s * 0.04, 0.4, 3.32], [s * 0.04, -3.7, 4.75], [s * 0.04, -3.7, 4.84], [s * 0.04, 0.55, 3.42]], DARK)),
   ...face([[-0.05, 0.5, 3.42], [0.05, 0.5, 3.42], [0.05, -3.7, 4.84], [-0.05, -3.7, 4.84]], DARK), ...box([-0.25, 0.1, 3.3], [0.25, 0.8, 3.46], DARK),
+];
+
+// A historic Porto tram: cream above, yellow panels below, doors and window frames of wood, a large
+// window at each end and a grey roof with a trolley pole. The cream rim of the roof is wider than the
+// real one, as the map is seen from above. The adverts of the real ones are left out.
+const CREAM = [0.97, 0.89, 0.66];
+const PANEL = [0.98, 0.7, 0.13];
+const TIMBER = [0.62, 0.34, 0.15];
+const ROOF = [0.6, 0.61, 0.62];
+const onSide = (s, x, y, z, w, h, colour) => box([Math.min(s * 1.1, s * x), y, z], [Math.max(s * 1.1, s * x), y + w, z + h], colour);
+const historicPorto = [
+  ...shadow(1.1, 4.5), ...beam(4.8, 9),
+  ...wheels([-2, -0.9, 0.9, 2], 0.9, 0.36),
+  ...box([-0.85, -2.9, 0.3], [0.85, 2.9, 0.62], DARK),
+  ...box([-1.2, -3.4, 0.6], [1.2, 3.4, 1.3], PANEL), ...box([-1.19, -3.4, 1.3], [1.19, 3.4, 2.72], CREAM),
+  ...box([-1.21, -3.4, 0.58], [1.21, 3.4, 0.68], TIMBER),
+  ...rounded([3.4, 4.15, 4.6], [1.2, 1.08, 0.72], [[0.55, 1.3, PANEL], [1.3, 1.55, CREAM], [1.55, 2.5, GLASS, 0.99], [2.5, 2.72, CREAM]]),
+  // Seven windows on each side, each in its own wooden frame.
+  ...mirror((s) => [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [...onSide(s, 1.205, -2.24 + i * 0.64, 1.52, 0.58, 0.98, TIMBER), ...onSide(s, 1.215, -2.18 + i * 0.64, 1.58, 0.46, 0.86, GLASS)])),
+  // A folding door at each end, of wood with tall windows.
+  ...mirror((s) => [-3.36, 2.44].flatMap((y) => [...onSide(s, 1.22, y, 0.62, 0.92, 1.95, TIMBER), ...onSide(s, 1.23, y + 0.1, 1.35, 0.3, 1.1, GLASS), ...onSide(s, 1.23, y + 0.52, 1.35, 0.3, 1.1, GLASS)])),
+  // Posts of wood at the corners of the front windows, a sign above and a lamp below.
+  ...mirror((d) => [
+    ...mirror((s) => [...box([s * 0.72 - 0.06, d * 4.55 - 0.06, 1.5], [s * 0.72 + 0.06, d * 4.55 + 0.06, 2.55], TIMBER), ...box([s * 1.08 - 0.06, d * 4.12 - 0.06, 1.5], [s * 1.08 + 0.06, d * 4.12 + 0.06, 2.55], TIMBER), ...box([s * 0.24 - 0.04, d * 4.57 - 0.04, 1.5], [s * 0.24 + 0.04, d * 4.57 + 0.04, 2.5], TIMBER)]),
+    ...box([-0.45, d * 4.6 - 0.05, 2.46], [0.45, d * 4.6 + 0.05, 2.7], SIGN), ...box([-0.75, d * 4.7 - 0.08, 0.42], [0.75, d * 4.7 + 0.08, 0.58], DARK),
+  ]),
+  ...box([-0.17, 4.56, 1.02], [0.17, 4.7, 1.34], LAMP), ...box([-0.12, -4.68, 1.04], [0.12, -4.56, 1.26], REAR),
+  // Roof, lower and narrower over the ends, with a raised middle.
+  ...box([-1.3, -3.6, 2.7], [1.3, 3.6, 2.8], PANEL), ...box([-1.27, -3.6, 2.8], [1.27, 3.6, 2.98], CREAM, [0.4, 0, 0]),
+  ...mirror((d) => box([-1.05, Math.min(d * 3.6, d * 4.72), 2.72], [1.05, Math.max(d * 3.6, d * 4.72), 2.88], CREAM, [0.2, d > 0 ? 0.25 : 0, d > 0 ? 0 : 0.25])),
+  ...box([-0.62, -3, 2.98], [0.62, 3, 3.26], ROOF, [0.1, 0.2, 0.2]),
+  ...mirror((s) => [0, 1, 2, 3, 4].flatMap((i) => box([Math.min(s * 0.5, s * 0.6), -2.6 + i * 1.08, 3.05], [Math.max(s * 0.5, s * 0.6), -1.75 + i * 1.08, 3.17], CREAM))),
+  ...[-2.3, 1.5].flatMap((y) => box([-0.35, y, 3.26], [0.35, y + 0.8, 3.46], DARK, [0.05, 0.05, 0.05])),
+  // Trolley pole, trailing towards the back.
+  ...mirror((s) => face([[s * 0.04, 0.3, 3.4], [s * 0.04, -4.1, 5], [s * 0.04, -4.1, 5.1], [s * 0.04, 0.45, 3.5]], DARK)),
+  ...face([[-0.05, 0.4, 3.5], [0.05, 0.4, 3.5], [0.05, -4.1, 5.1], [-0.05, -4.1, 5.1]], DARK), ...box([-0.25, 0, 3.26], [0.25, 0.7, 3.52], DARK),
 ];
 
 const shell = (y0, y1, nose) => [
@@ -293,10 +328,10 @@ const boat = [
   ...box([-0.18, -4.25, 13], [0.18, -3.85, 13.4], LAMP), ...mirror((s) => box([s * 4.05 - 0.2, 14.6, 3.4], [s * 4.05 + 0.2, 15, 3.8], LAMP)),
 ];
 
-export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, articEnd, articMid, articRear };
+export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, historicPorto, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
@@ -304,13 +339,14 @@ export const PARTS = {
   metro: { length: 49, height: 3.6, parts: [
     { model: 'metroFront', at: 16.3, base: 11 }, { model: 'metroMid', at: 0, base: 11 }, { model: 'metroRear', at: -16.3, base: 11, reversed: true },
   ] },
-metroPorto: { length: 34.3, height: 3.5, parts: [
+  metroPorto: { length: 34.3, height: 3.5, parts: [
     { model: 'portoFront', at: 13.05, base: 5 }, { model: 'portoMid', at: 4.35, base: 5 },
     { model: 'portoMid', at: -4.35, base: 5 }, { model: 'portoRear', at: -13.05, base: 5, reversed: true },
   ] },
   ferry: { length: 44, height: 13, parts: [{ model: 'boat', at: 0, base: 26 }] }, // our size too
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
+  tram: { length: 9.4, height: 4.8, parts: [{ model: 'historicPorto', at: 0, base: 2.9 }] }, // the trams of Porto
   artic: {
     length: 24, height: 4.7,
     parts: [

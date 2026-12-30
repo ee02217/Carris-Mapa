@@ -1,0 +1,77 @@
+{
+  "source": "https://stcp.pt/pt/linhas (pages of the lines and of each stop)",
+  "checked": "2026-12-30",
+  "stops": {
+    "INF1": ["Infante", 41.140583, -8.616361],
+    "ALFG1": ["Alfândega", 41.143842, -8.621972],
+    "MON3": ["Monchique", 41.144794, -8.62716],
+    "CAIS1": ["Cais das Pedras", 41.146081, -8.631082],
+    "MCE3": ["Museu do Carro Elétrico", 41.147245, -8.633026],
+    "BIC3": ["Bicalho", 41.148389, -8.637],
+    "PARR3": ["Ponte da Arrábida", 41.148526, -8.64031],
+    "ENCO3": ["Encosta da Arrábida", 41.148306, -8.644333],
+    "OURO3": ["Ouro", 41.148528, -8.647556],
+    "FLU2": ["Fluvial", 41.14855, -8.653721],
+    "DL5": ["D. Leonor", 41.147194, -8.66025],
+    "CNT3": ["Cantareira", 41.148111, -8.665222],
+    "PASS": ["Passeio Alegre", 41.147709, -8.667625],
+    "PASS2": ["Passeio Alegre", 41.147686, -8.66767],
+    "CNT4": ["Cantareira", 41.148083, -8.665333],
+    "DL6": ["D. Leonor", 41.147139, -8.660222],
+    "FLU6": ["Fluvial", 41.148444, -8.65375],
+    "OURO4": ["Ouro", 41.1485, -8.647722],
+    "ENCO4": ["Encosta da Arrábida", 41.14825, -8.644305],
+    "PARR4": ["Ponte da Arrábida", 41.148566, -8.64039],
+    "BIC4": ["Bicalho", 41.148389, -8.637139],
+    "MCE4": ["Museu do Carro Elétrico", 41.147158, -8.633005],
+    "CAIS2": ["Cais das Pedras", 41.146003, -8.63111],
+    "MON4": ["Monchique", 41.14473, -8.627059],
+    "ALFG5": ["Alfândega", 41.143878, -8.622082],
+    "CMO1": ["Carmo", 41.146732, -8.616301],
+    "CMO": ["Carmo", 41.147221, -8.61691],
+    "HSA1": ["Hospital de Santo António", 41.146656, -8.620243],
+    "PAL6": ["Palácio", 41.145644, -8.624376],
+    "EQ4": ["Entre Quintas", 41.145644, -8.628654],
+    "IGRM2": ["Igreja de Massarelos", 41.14645, -8.630571],
+    "IGRM1": ["Igreja de Massarelos", 41.146398, -8.630189],
+    "EQ3": ["Entre Quintas", 41.145589, -8.628709],
+    "PAL7": ["Palácio", 41.145505, -8.624626],
+    "VTO4": ["Viriato", 41.146, -8.620694],
+    "CMO3": ["Carmo", 41.146774, -8.616235],
+    "CLRG": ["Clérigos", 41.145577, -8.615145],
+    "PRL8": ["Praça da Liberdade", 41.145949, -8.611929],
+    "BTLH4": ["Batalha", 41.145363, -8.607334],
+    "BGND": ["Batalha (Guindais)", 41.143258, -8.60815],
+    "BTLH7": ["Batalha", 41.145195, -8.607193],
+    "SCAT2": ["Santa Catarina", 41.146746, -8.606814],
+    "PRDJ": ["Praça D. João I", 41.147578, -8.609125],
+    "PRFL": ["Praça Filipa de Lencastre", 41.148299, -8.612795],
+    "GGF1": ["Guilherme Gomes Fernandes", 41.147675, -8.614681]
+  },
+  "lines": {
+    "1": {
+      "name": "Infante - Passeio Alegre", "colour": "E0A000", "from": "20261201", "to": "20270327",
+      "ways": [
+        {"dest": "Passeio Alegre", "starts": ["09:00-18:40/20"], "stops": [["INF1", 0], ["ALFG1", 2], ["MON3", 4], ["CAIS1", 7], ["MCE3", 8], ["BIC3", 10], ["PARR3", 11], ["ENCO3", 13], ["OURO3", 14], ["FLU2", 17], ["DL5", 20], ["CNT3", 22], ["PASS", 23]]},
+        {"dest": "Museu do Carro Elétrico", "starts": ["18:55", "19:15", "19:35"], "stops": [["INF1", 0], ["ALFG1", 2], ["MON3", 4], ["CAIS1", 7], ["MCE3", 8]]},
+        {"dest": "Infante", "starts": ["09:30-19:10/20"], "stops": [["PASS2", 0], ["CNT4", 0.5], ["DL6", 3], ["FLU6", 5], ["OURO4", 8], ["ENCO4", 9], ["PARR4", 11], ["BIC4", 12], ["MCE4", 15], ["CAIS2", 15.5], ["MON4", 18], ["ALFG5", 19], ["INF1", 21]]},
+        {"dest": "Infante", "starts": ["08:40-09:20/20"], "stops": [["MCE4", 0], ["CAIS2", 0.5], ["MON4", 3], ["ALFG5", 4], ["INF1", 6]]}
+      ]
+    },
+    "18": {
+      "name": "Carmo - Passeio Alegre", "colour": "E0A000", "from": "20261201", "to": "20271231",
+      "ways": [
+        {"dest": "Passeio Alegre", "starts": ["09:15-19:45/30"], "stops": [["CMO1", 0], ["CMO", 1], ["HSA1", 3], ["PAL6", 5], ["EQ4", 8], ["IGRM2", 9], ["MCE3", 10], ["BIC3", 12], ["PARR3", 13], ["ENCO3", 15], ["OURO3", 16], ["FLU2", 19], ["DL5", 22], ["CNT3", 24], ["PASS", 25]]},
+        {"dest": "Museu do Carro Elétrico", "starts": ["20:15", "20:43"], "stops": [["CMO1", 0], ["CMO", 1], ["HSA1", 3], ["PAL6", 5], ["EQ4", 8], ["IGRM2", 9], ["MCE3", 10]]},
+        {"dest": "Carmo", "starts": ["09:45-20:15/30"], "stops": [["PASS2", 0], ["CNT4", 0.5], ["DL6", 3], ["FLU6", 5], ["OURO4", 8], ["ENCO4", 9], ["PARR4", 11], ["BIC4", 12], ["MCE4", 15], ["IGRM1", 16], ["EQ3", 17], ["PAL7", 19], ["VTO4", 21], ["CMO1", 24]]},
+        {"dest": "Carmo", "starts": ["09:00", "09:30"], "stops": [["MCE4", 0], ["IGRM1", 1], ["EQ3", 2], ["PAL7", 4], ["VTO4", 6], ["CMO1", 9]]}
+      ]
+    },
+    "22": {
+      "name": "Carmo - Batalha", "colour": "E0A000", "from": "20261201", "to": "20271231", "not": {"20261231": "18:00"},
+      "ways": [
+        {"dest": "Batalha, Carmo", "starts": ["09:15-19:15/30"], "stops": [["CMO3", 0], ["CLRG", 2], ["PRL8", 6], ["BTLH4", 10], ["BGND", 15], ["BTLH7", 19], ["SCAT2", 21], ["PRDJ", 24], ["PRFL", 26], ["GGF1", 28], ["CMO3", 30]]}
+      ]
+    }
+  }
+}

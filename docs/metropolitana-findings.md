@@ -22,6 +22,9 @@ Measured on 30 December 2026, from about 16:05 to 16:25, on the operator's own d
 - **Off until asked for.** It would more than double what a page loads. The button is **+ Metropolitana**, and the browser remembers it.
 - **Only four days of the timetable are read**, from yesterday to the day after tomorrow, and again every day. All of it would not fit in the memory of a small server.
 - **Paths are simplified to 3 m** instead of 1 m, which makes them a third smaller to load. The same path published under several names is kept once.
+- **All paths come in one answer**, 754 KB, though only half of them are needed at a time. It is the same for everybody, so Cloudflare can keep it and the home server sends it seldom.
+  Before, each page asked for its own choice of paths, in 11 steps one after another. In a cloud browser at phone size, the time from the button to the first buses fell from about 4.5 to 2 s
+  (10 Mbit/s, 80 ms of delay), and from 6.7 to 4 s (3 Mbit/s, 150 ms), three visits each. The price is about 320 KB more on the first visit of a day.
 - **Positions less than 25 s after the last one are skipped**, which takes the data for an open page from 129 to 71 KB a minute.
 - **The stop named in the live data is ignored.** The place on the route says which stops are ahead.
 - **One red for the numbers, stops and routes of all its lines.** The operator's yellow and blue lines looked like Carris's trams and the metro. The buses themselves are drawn yellow, after a photo of a real one, without the logo.

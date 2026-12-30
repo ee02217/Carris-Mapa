@@ -23,7 +23,7 @@ class SuburbApi extends Api {
 export class Suburb {
   /** @param use called with each update, or null when the server cannot be reached; changed: called when the network is loaded, or everything is put away */
   constructor({ base, use, changed }) {
-    Object.assign(this, { fresh: () => new SuburbApi(false, `${base}/cm`), use, changed, keyOf, on: false });
+    Object.assign(this, { fresh: () => new SuburbApi(false, `${base}/cm`, true), use, changed, keyOf, on: false });
     this.api = this.fresh();
     this.#empty();
   }

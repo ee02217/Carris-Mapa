@@ -37,8 +37,11 @@ Repeat it with `node scripts/load.js 2000`, and add `45 http://localhost:8080 /a
 There were four runs for Lisbon and three for Porto. The answer times for Lisbon come from the last two: in the first two the test script itself was too slow, which is now repaired.
 Differences this small are within what changes from run to run, because Carris sends its positions in bursts.
 
-Memory is about 270 MB with both cities, metros, ferries and trams. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
+Memory is about 270 MB with both cities, metros, ferries and trams, and 400 to 550 MB with Carris Metropolitana, most of it while the timetables are read. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
 The timetable for planning trips holds them up for just under 0.1 s, once every ten minutes and only when somebody plans a trip.
+
+**With Carris Metropolitana switched on**, a page left open needs about 71 KB more a minute, and about 750 KB once, when it is switched on. Its button starts off, so this counts only for those who press it.
+The server downloads 150 MB for it once a day, and reads it in about 18 seconds without holding up answers for more than about 0.05 s.
 
 **Your upload speed is the limit, not the computer.** Without Cloudflare's cache:
 

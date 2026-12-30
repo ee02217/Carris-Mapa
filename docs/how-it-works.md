@@ -4,12 +4,19 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 
 ## How movement works
 
-1. The server polls Carris every 5 seconds and STCP every 10, for everybody, and only while someone has the page open.
+1. The server polls Carris every 5 seconds, STCP every 10 and Carris Metropolitana every 15, for everybody, and only while someone has the page open.
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
 3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
 4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
 5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
 6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
+
+## Carris Metropolitana
+
+Its buses, around Lisbon, more than double what the page has to load, so they are off until somebody presses **+ Metropolitana**. The browser remembers the choice.
+Then they work like Carris's buses: live positions, on-time marks, next stops, saved stops and "Go here". Both operators have yellow buses. Those of Carris have a blue-grey skirt and a white roof, and these are a brighter yellow with a yellow edge round the roof. Their numbers, stops and routes are red.
+Their estimates have no ± margin yet, because that needs longer recordings. The operator's own alerts are not shown yet.
+What the operator publishes, and what was measured, is in [metropolitana-findings.md](metropolitana-findings.md).
 
 ## How arrival estimates work
 

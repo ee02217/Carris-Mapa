@@ -19,7 +19,7 @@ Without Docker, leave out `docker exec ola-bus`.
 
 | Part | Meaning |
 |---|---|
-| Who | `carris`, `metro-lisboa`, `ferries`, `stcp`, `metro-porto` or `trams-porto` |
+| Who | `carris`, `metropolitana`, `metro-lisboa`, `ferries`, `stcp`, `metro-porto` or `trams-porto` |
 | `--until` | When it ends, in Lisbon time. `23:59` alone means today. Always needed, and at most 31 days after it begins, so a forgotten notice ends by itself |
 | `--from` | When it begins, to prepare it the day before. Now, if left out |
 | `--lines` | Only some lines, such as `28E,15E`, or `CA` for the Cacilhas ferry. A wrong name is refused, with the list of right ones |

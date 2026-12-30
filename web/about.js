@@ -3,19 +3,21 @@
 const CITIES = {
   lisbon: {
     data: [['Carris GTFS', 'https://www.carris.pt']],
+    // The licence asks for the name, a link to the licence, and a word on what was changed.
+    suburb: [['Carris Metropolitana (TML)', 'https://www.carrismetropolitana.pt', 'suburb'], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/', 'suburbLicence'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/mdb-2027', 'suburbCopy']],
     ferry: [['Transtejo Soflusa GTFS', 'https://ttsl.pt'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/mdb-2921', null]],
     metro: [['Metropolitano de Lisboa GTFS', 'https://www.metrolisboa.pt/dados-abertos/', 'CC BY-SA 4.0'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/tld-716', null]],
     pt: {
-      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro e os barcos do Tejo.',
+      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro e os barcos do Tejo. O botão "+ Metropolitana" junta os autocarros da Carris Metropolitana, com o número a vermelho: começa desligado, porque são muitos dados para um telemóvel.',
       metro: 'O metro não divulga a posição dos comboios. Estimamo-la a partir dos tempos de espera que anuncia em cada estação. Quando faltam, os comboios aparecem onde o horário os põe, e a página diz qual dos dois está a usar.',
       data: 'horários, percursos e posições GPS',
-      official: 'Este projeto não é um produto oficial da Carris, do Metropolitano de Lisboa nem da Transtejo Soflusa.',
+      official: 'Este projeto não é um produto oficial da Carris, da Carris Metropolitana, do Metropolitano de Lisboa nem da Transtejo Soflusa.',
     },
     en: {
-      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro and the Tagus ferries.',
+      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro and the Tagus ferries. The "+ Metropolitana" button adds the buses of Carris Metropolitana, with red numbers: it starts off, because they are a lot of data for a phone.',
       metro: 'The metro does not publish the positions of its trains. We estimate them from the waiting times it announces at each station. When these are missing, trains are shown where the timetable puts them, and the page says which of the two it is using.',
       data: 'timetables, routes and GPS positions',
-      official: 'This is not an official Carris, Metropolitano de Lisboa or Transtejo Soflusa product.',
+      official: 'This is not an official Carris, Carris Metropolitana, Metropolitano de Lisboa or Transtejo Soflusa product.',
     },
   },
   porto: {
@@ -44,7 +46,7 @@ const TEXT = {
   pt: {
     button: 'Sobre este projeto', title: 'Sobre o',
     why: 'Porquê este projeto', reason: 'Sobretudo porque é um projeto divertido. E, com sorte, ajuda Portugal a avançar na qualidade da digitalização.', uses: 'O que usa', inspiration: 'Inspiração', source: 'o código desse projeto', honest: 'O que está a ver', code: 'Código',
-    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro e dos elétricos', metro: 'horários do metro', ferry: 'horários dos barcos', ferryCopy: 'cópia do horário dos barcos, usada se o site da Transtejo Soflusa não responder', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
+    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro e dos elétricos', metro: 'horários do metro', suburb: 'horários, percursos e posições GPS. Alterámo-los: percursos simplificados, nomes de paragens arranjados e posições estimadas', suburbLicence: 'licença dos dados da Carris Metropolitana', suburbCopy: 'cópia do horário da Carris Metropolitana, usada se o site dela não responder', ferry: 'horários dos barcos', ferryCopy: 'cópia do horário dos barcos, usada se o site da Transtejo Soflusa não responder', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
     estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. Quando a viagem está no horário publicado, a página diz se o veículo vai a horas (até 1 minuto adiantado ou 5 atrasado), e no mapa +8 quer dizer 8 minutos de atraso.', tram: 'horários e paragens dos elétricos, copiados à mão a 30/12/2026', trams: 'Os elétricos 1, 18 e 22 também aparecem pelo horário, copiado do site da STCP, porque não estão nos dados abertos.', ferries: 'Os barcos também aparecem pelo horário: não encontrámos dados públicos com a posição deles.',
     visits: 'Visitas', counted: (day) => `${day ? `Total desde ${day}. ` : ''}"A ver agora" são os mapas abertos no ecrã nos últimos dois minutos, em Lisboa e no Porto. Uma visita é abrir o site num separador: recarregar a página não conta outra vez. Não usa cookies e não sabemos quem é: cada página inventa um número ao acaso, que o servidor esquece em cerca de dois minutos.`,
@@ -54,7 +56,7 @@ const TEXT = {
   en: {
     button: 'About this project', title: 'About',
     why: 'Why this project', reason: 'Mostly because it is a fun project. And hopefully it helps Portugal move ahead in the quality of its digitalisation.', uses: 'What it uses', inspiration: 'Inspiration', source: 'the code of that project', honest: 'What you are seeing', code: 'Code',
-    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places, metro and tram tracks', metro: 'metro timetables', ferry: 'ferry timetables', ferryCopy: 'copy of the ferry timetable, used if the Transtejo Soflusa site does not answer', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
+    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places, metro and tram tracks', metro: 'metro timetables', suburb: 'timetables, routes and GPS positions. We changed them: simpler paths, tidied stop names and estimated positions', suburbLicence: 'licence of the Carris Metropolitana data', suburbCopy: 'copy of the Carris Metropolitana timetable, used if its site does not answer', ferry: 'ferry timetables', ferryCopy: 'copy of the ferry timetable, used if the Transtejo Soflusa site does not answer', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
     estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. When the trip is in the published timetable, the page says whether the vehicle is on time (up to 1 minute early or 5 late), and +8 on the map means 8 minutes late.', tram: 'tram times and stops, copied by hand on 30/12/2026', trams: 'Trams 1, 18 and 22 are shown by timetable too, copied from the STCP website, because they are not in its open data.', ferries: 'The ferries are shown by timetable too: we found no public data on their positions.',
     visits: 'Visits', counted: (day) => `${day ? `Total since ${day}. ` : ''}"Here now" means maps open on a screen in the last two minutes, in Lisbon and Porto. A visit is opening the site in a tab: reloading the page does not count again. There are no cookies and we do not know who you are: each page makes up a random number, which the server forgets in about two minutes.`,
@@ -77,6 +79,7 @@ export function about(lang, city = 'lisbon', visits = null) {
       { title: s.kept, text: s.keeps },
       { title: s.uses, links: [
         ...own.data.map(([name, address]) => [name, address, own[lang].data]),
+        ...(own.suburb ?? []).map(([name, address, what]) => [name, address, s[what]]),
         ...own.metro.map(([name, address, licence]) => [name, address, licence === null ? s.copy : s.metro + (licence ? `, ${licence}` : '')]),
         ...(own.ferry ?? []).map(([name, address, copy]) => [name, address, copy === null ? s.ferryCopy : s.ferry]),
         ...(own.tram ?? []).map(([name, address]) => [name, address, s.tram]),

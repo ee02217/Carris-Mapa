@@ -6,18 +6,18 @@ import { EstimatedTrack } from '../core/estimate.js';
 import { VehicleTrack } from '../core/playback.js';
 import { LiveState } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
-import { readRecording } from './recording.js';
+import { READING, SPACING, readRecording } from './recording.js';
 
 const DELAY = 120;
 const ahead = Number(process.env.AHEAD ?? 1); // stops, as `ahead` in server/cities.js
 const [zip, ...dirs] = process.argv.slice(2);
-const timetable = await readTimetable(zip);
+const timetable = await readTimetable(zip, READING);
 const out = {};
 const row = (name) => (out[name] ??= { errors: [], frames: 0, waiting: 0, back: 0, jumps: 0, fastest: 0 });
 
 for (const dir of dirs) {
   const snaps = await readRecording(dir);
-  const state = new LiveState({ ahead });
+  const state = new LiveState({ ahead, spacing: SPACING });
   const vehicles = new Map();
   let cursor = 0;
   let i = 0;

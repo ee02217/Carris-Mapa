@@ -6,9 +6,23 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
 import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
+import { runsOn, serviceDays } from './schedule.js';
 import { alongTracks, fromBerths } from './tracks.js';
 
 const DAY = 24 * 3600 * 1000;
+
+/** A string of its own. A cut-out one would keep the whole piece of the file it came from in memory. */
+const copied = (text) => Buffer.from(text).toString();
+
+/** Lets the server answer pages in between, when it has been busy for a while. */
+function pauses(busy = 30) {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < busy) return;
+    await new Promise((r) => setImmediate(r));
+    since = performance.now();
+  };
+}
 
 const NOT_IN_V1 = new Set(['51E', '52E', '53E', '54E', '55E']); // funiculars and the lift
 
@@ -25,18 +39,22 @@ class Ints {
  * The parts of the timetable the app needs:
  * `name` may tidy the names of stops and lines. `metro` is for the metros and ferries, with
  * the tracks of the metros or the berths of the ferries: platforms become one station, and times of departure are kept as well (`leaves`).
+ * `days` is for a timetable too large to hold: only what runs on so many days, from yesterday on, is read. `tolerance`: metres by which paths may be made simpler.
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
  *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
  *   stops     stop_id -> { name, lat, lon, lines: Map(line -> Set of destinations) }
  *   shapes    shape_id -> { packed, geometry }
  */
-export async function readTimetable(path, { name = (n) => n, metro = null } = {}) {
+export async function readTimetable(path, { name = (n) => n, metro = null, days = null, tolerance = 1, now = Date.now() / 1000 } = {}) {
   const gtfs = await openGtfs(path);
+  const pause = pauses();
   try {
     const all = async (name) => { const out = []; for await (const r of gtfs.rows(name)) out.push(r); return out; };
     // The metros do not give every timetable its own version, so take a fingerprint of the file.
-    const version = metro ? await fingerprint(path) : (await all('feed_info.txt'))[0]?.feed_version || 'unversioned';
+    const published = metro ? await fingerprint(path) : (await all('feed_info.txt'))[0]?.feed_version || 'unversioned';
+    const window = days && Array.from({ length: days }, (_, i) => serviceDays(now + (i - 1) * 86400)[0].date);
+    const version = days ? `${published}-${window[1]}` : published; // another day has other trips, so it is another timetable
 
     const routes = new Map(); // route_id -> line number
     const lines = new Map();
@@ -59,21 +77,6 @@ export async function readTimetable(path, { name = (n) => n, metro = null } = {}
     }
     for (const [platform, station] of platforms) if (stopIndex.has(station)) stopIndex.set(platform, stopIndex.get(station));
 
-    const rows = new Map();
-    for await (const p of gtfs.rows('shapes.txt')) {
-      let list = rows.get(p.shape_id);
-      if (!list) rows.set(p.shape_id, (list = []));
-      list.push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
-    }
-    const shapes = new Map();
-    for (const [id, list] of rows) {
-      let points = list.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
-      if (metro) points = metro.berths ? fromBerths(points, allStops, metro.berths) : alongTracks(points, allStops, metro.tracks);
-      // The page rebuilds the geometry from the packed points, so measure on exactly those.
-      const packed = packPoints(simplify(points, 1));
-      try { shapes.set(id, { packed, geometry: buildShape(unpackPoints(packed)) }); } catch { /* fewer than two points */ }
-    }
-
     const services = new Map(); // service_id -> { days, from, to, exceptions }
     const service = (id) => {
       if (!services.has(id)) services.set(id, { days: [], from: '', to: '', exceptions: new Map() });
@@ -85,13 +88,43 @@ export async function readTimetable(path, { name = (n) => n, metro = null } = {}
     }
     for await (const r of gtfs.rows('calendar_dates.txt')) service(r.service_id).exceptions.set(r.date, r.exception_type === '1');
 
+    const inWindow = new Map();
+    const runs = (id) => {
+      if (!inWindow.has(id)) inWindow.set(id, window.some((date) => runsOn(services.get(id), date)));
+      return inWindow.get(id);
+    };
     const raw = [];
     const tripIndex = new Map();
     for await (const r of gtfs.rows('trips.txt')) {
-      if (!routes.has(r.route_id)) continue;
-      tripIndex.set(r.trip_id, raw.length);
-      raw.push({ id: r.trip_id, route: r.route_id, direction: r.direction_id, service: r.service_id, sign: r.trip_headsign?.trim() ?? '', shape: shapes.has(r.shape_id) ? r.shape_id : null });
+      if (!routes.has(r.route_id) || (window && !runs(r.service_id))) continue;
+      const id = days ? copied(r.trip_id) : r.trip_id;
+      tripIndex.set(id, raw.length);
+      raw.push({ id, route: r.route_id, direction: r.direction_id, service: r.service_id, sign: r.trip_headsign?.trim() ?? '', shape: r.shape_id });
     }
+
+    const rows = new Map();
+    const used = new Set(raw.map((t) => t.shape));
+    for await (const p of gtfs.rows('shapes.txt')) {
+      if (!used.has(p.shape_id)) continue;
+      let list = rows.get(p.shape_id);
+      if (!list) rows.set(p.shape_id, (list = []));
+      list.push([+p.shape_pt_sequence, +p.shape_pt_lat, +p.shape_pt_lon]);
+    }
+    const shapes = new Map();
+    const same = new Map();
+    const sameAs = new Map();
+    for (const [id, list] of rows) {
+      await pause();
+      let points = list.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
+      if (metro) points = metro.berths ? fromBerths(points, allStops, metro.berths) : alongTracks(points, allStops, metro.tracks);
+      // The page rebuilds the geometry from the packed points, so measure on exactly those.
+      const packed = packPoints(simplify(points, tolerance));
+      // The same path may be published again for every period, under another name.
+      const key = days && packed.join();
+      if (days && same.has(key)) { sameAs.set(id, same.get(key)); continue; }
+      try { shapes.set(id, { packed, geometry: buildShape(unpackPoints(packed)) }); if (days) same.set(key, id); } catch { /* fewer than two points */ }
+    }
+    for (const t of raw) t.shape = shapes.has(t.shape) ? t.shape : sameAs.get(t.shape) ?? null;
 
     // Carris writes stop_times in no useful order, so gather and then sort.
     const tripOf = new Ints();
@@ -100,7 +133,9 @@ export async function readTimetable(path, { name = (n) => n, metro = null } = {}
     const timeOf = new Ints();
     const leaveOf = metro && new Ints();
     const size = new Int32Array(raw.length + 1);
-    for await (const r of gtfs.rows('stop_times.txt')) {
+    // Of a large timetable most lines are of trips left out: look only at the last column, the trip.
+    const keep = days && ((line, head) => head[head.length - 1] !== 'trip_id' || tripIndex.has(line.slice(line.lastIndexOf(',') + 1)));
+    for await (const r of gtfs.rows('stop_times.txt', keep)) {
       const trip = tripIndex.get(r.trip_id);
       const stop = stopIndex.get(r.stop_id);
       if (trip === undefined || stop === undefined) continue;
@@ -123,6 +158,7 @@ export async function readTimetable(path, { name = (n) => n, metro = null } = {}
     const patterns = new Map();
     const trips = new Map();
     for (let i = 0; i < raw.length; i++) {
+      if (i % 50 === 0) await pause();
       const own = order.subarray(first[i], first[i + 1]).sort((a, b) => seqOf.a[a] - seqOf.a[b]);
       // A trip that starts at 00:xx to 03:xx belongs to the end of its service day.
       const start = own.length ? timeOf.a[own[0]] : -1;
@@ -225,6 +261,7 @@ export class TimetableStore {
     this.download = download;
     this.log = log;
     this.current = null;
+    this.read = 0; // when, in milliseconds
     this.error = null;
     this.busy = null;
   }
@@ -242,11 +279,12 @@ export class TimetableStore {
       const part = `${file}.part`;
       try {
         await mkdir(this.dir, { recursive: true });
-        const res = await this.download(180_000);
+        const res = await this.download(600_000);
         await pipeline(res.body, createWriteStream(part));
         const next = await readTimetable(part, this.reading); // only replace a good file with a good file
         await rename(part, file);
         this.current = next;
+        this.read = Date.now();
         this.error = null;
         this.log.info(`Timetable ${next.version}: ${next.trips.size} trips, ${next.stops.size} stops`);
         return;
@@ -254,10 +292,12 @@ export class TimetableStore {
         await rm(part, { force: true });
         this.error = `Timetable download failed: ${e.cause?.message ?? e.message}`;
         this.log.error(this.error);
-        if (this.current || age === Infinity) return; // keep what we have; retried hourly
+        // Keep what we have; retried hourly. One that holds a few days only is read again once these run out.
+        if (age === Infinity || (this.current && !(this.reading.days && Date.now() - this.read > DAY))) return;
       }
     }
     this.current = await readTimetable(file, this.reading);
+    this.read = Date.now();
     this.log.info(`Timetable ${this.current.version} read from disk`);
   }
 }

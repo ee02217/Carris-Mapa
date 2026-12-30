@@ -5,10 +5,10 @@
 // Usage: node scripts/check-estimates.js data/gtfs.zip data/inspect/live-... [more recordings]
 import { LiveState, arrival, waitAtStart } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
-import { readRecording } from './recording.js';
+import { READING, SPACING, readRecording } from './recording.js';
 
 const [zip, ...dirs] = process.argv.slice(2);
-const timetable = await readTimetable(zip);
+const timetable = await readTimetable(zip, READING);
 // An estimate counts only if the recording goes on this long after it. Otherwise the vehicles
 // that turned out late would be missing from the long estimates, and those would look too good.
 const LATER = 600;
@@ -16,7 +16,7 @@ const BANDS = [[120, 'under 2 min'], [300, '2 to 5 min'], [600, '5 to 10 min'], 
 const groups = new Map(['on the way', 'waiting to leave', 'at the first stop, trip not in the timetable'].map((g) => [g, new Map(BANDS.map(([, name]) => [name, []]))]));
 
 for (const dir of dirs) {
-  const state = new LiveState();
+  const state = new LiveState({ spacing: SPACING });
   const legs = new Map();
   let end = 0;
   for (const { at: now, feed } of await readRecording(dir)) {

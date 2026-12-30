@@ -47,11 +47,11 @@ export function applyLook(map, dark) {
     'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 4, c.low, 18, c.mid, 60, c.high,
   ]);
   paint('buildings-3d', 'fill-extrusion-opacity', c.opacity);
-  paint('paths', 'line-color', ['case', ['get', 'tram'], c.path15[0], c.path15[1]]);
+  paint('paths', 'line-color', ['case', ['has', 'colour'], ['to-color', ['get', 'colour']], ['get', 'tram'], c.path15[0], c.path15[1]]);
   const chosen = ['==', ['get', 'id'], ['global-state', 'stop']];
   for (const id of ['stops', 'line-stops', 'stations']) {
     paint(id, 'circle-color', ['case', chosen, '#1f6fe0', c.stop[0]]);
-    paint(id, 'circle-stroke-color', ['case', chosen, '#fff', c.stop[1]]);
+    paint(id, 'circle-stroke-color', ['case', chosen, '#fff', ['==', ['get', 'of'], 'cm'], dark ? '#ff7a7e' : '#c61d23', c.stop[1]]);
   }
   for (const id of ['stop-names', 'station-names']) {
     paint(id, 'text-color', c.label[0]);

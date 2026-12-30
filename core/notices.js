@@ -1,7 +1,7 @@
 // Notices: a strike or a disruption that the timetable does not know about. The server and the
 // page use the same rules, so the map, the stops and "Go here" always leave out the same things.
 //
-// A notice is { kind, lines, from, until, reason, warn }: kind is 'live' (what sends GPS), 'metro',
+// A notice is { kind, lines, from, until, reason, warn }: kind is 'live' (Carris or STCP), 'cm' (Carris Metropolitana), 'metro',
 // 'ferry' or 'tram'; lines is a list, or null for all; from and until are Unix times; and warn is
 // true when it only warns, and nothing is left out.
 

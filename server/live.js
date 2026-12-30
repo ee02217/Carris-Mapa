@@ -13,11 +13,13 @@ const FROZEN = 180; // seconds without a single new position in the whole city (
 export class LiveState {
   /**
    * @param {Set<string>|null} only line numbers to follow, or null for all
+   * @param {number} spacing seconds between the positions of a vehicle that are used: more would only be more to send
    * @param {number} ahead how many stops past its last position a vehicle may be estimated to be
    */
-  constructor({ only = null, ahead = 1 } = {}) {
+  constructor({ only = null, ahead = 1, spacing = 0 } = {}) {
     this.only = only;
     this.ahead = ahead;
+    this.spacing = spacing;
     this.vehicles = new Map();
     this.version = null;
     this.newest = 0; // time of the newest position from any vehicle
@@ -48,6 +50,7 @@ export class LiveState {
       if (t <= state.t) continue;
 
       let leg = state.legs[state.legs.length - 1];
+      if (t - state.t < this.spacing && leg?.of === v.trip.tripId) continue;
       // A vehicle standing still may report any direction.
       const position = { lat, lon, t, bearing: v.position.speed > 1 ? v.position.bearing : undefined };
       const possible = leg?.of === v.trip.tripId && leg.line === line ? null : possiblePatterns(timetable, v.trip);

@@ -10,6 +10,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 |---|---|---|
 | `PORT` | `8080` | Web port |
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
+| `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its button and its 150 MB daily download |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetables, the total of visits and the notices are kept |
@@ -55,6 +56,8 @@ node scripts/check-delays.js data/gtfs.zip data/inspect/live-<number>      # how
 
 For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.
 
+For Carris Metropolitana, `node scripts/record-cm.js 10` makes the recording, `SOURCE=cm` goes before each command, and the timetable is `data/cm/gtfs.zip`.
+
 ## Opening a line or a stop directly
 
-`/?line=28E` opens a line and `/?stop=2110` opens a stop. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.
+`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.

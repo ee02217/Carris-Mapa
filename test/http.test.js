@@ -105,6 +105,12 @@ test('the timetable for planning trips is shared, and only given about now', asy
   assert.equal((await fetch(`${base}/api/plan/${hour}`)).status, 503); // no real timetable in this test
 });
 
+test('Carris Metropolitana answers at its own address, and only in Lisbon', async () => {
+  const health = await (await fetch(`${base}/api/cm/health`)).json();
+  assert.equal(health.timetable, null); // no network in this test
+  assert.equal((await fetch(`${base}/api/porto/cm/health`)).status, 404);
+});
+
 test('made-up cursors all get the one full answer', async () => {
   const get = async (after) => (await fetch(`${base}/api/demo/live?after=${after}`)).json();
   const { cursor } = await get('');

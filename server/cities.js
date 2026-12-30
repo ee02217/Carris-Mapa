@@ -9,6 +9,11 @@ const CARRIS = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const PORTO_DATA = 'https://dadosabertos.cm-porto.pt/api/3/action/package_show?id=horarios-paragens-e-rotas-stcp';
 const PORTO_LIVE = 'https://broker.fiware.urbanplatform.portodigital.pt/v2/entities?q=vehicleType==bus&limit=1000';
 
+// The buses of the municipalities around Lisbon. See docs/metropolitana-findings.md.
+const METROPOLITANA = 'https://api.carrismetropolitana.pt';
+export const METROPOLITANA_LIVE = `${METROPOLITANA}/v2/vehicles.pb`;
+const METROPOLITANA_COPY = 'https://files.mobilitydatabase.org/mdb-2027/latest.zip'; // the same timetable, up to a day older
+
 // The two metros publish a timetable, but no positions of trains. See docs/metro-findings.md.
 const METRO_LISBOA = 'https://www.metrolisboa.pt/google_transit/googleTransit.zip';
 const METRO_LISBOA_COPY = 'https://files.mobilitydatabase.org/tld-716/latest.zip'; // the same file, kept by the Mobility Database
@@ -25,7 +30,7 @@ const BERTHS = {
 const kept = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const tracks = (city) => kept(`./tracks/${city}.json`);
 
-const LARGEST = 250e6; // bytes; the largest today is the Carris timetable, 50 MB
+const LARGEST = 250e6; // bytes; the largest today is the Carris Metropolitana timetable, 150 MB
 const LARGEST_LIVE = 20e6;
 async function get(url, timeout = 10_000, largest = LARGEST) {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
@@ -50,6 +55,16 @@ export function newestTimetable({ result }) {
   return zips.reduce((a, b) => (when(b) > when(a) ? b : a)).url;
 }
 
+/**
+ * Carris Metropolitana names the stop a vehicle is going to, not the one it passed, and half the time by a number
+ * that its own timetable does not have. So leave it out: the last stop follows from the place on the route.
+ */
+export function metropolitana(bytes) {
+  const feed = decodeVehiclePositions(bytes);
+  for (const v of feed.vehicles) delete v.stopId;
+  return feed;
+}
+
 export const CITIES = {
   lisboa: {
     prefix: '', // of its addresses
@@ -58,6 +73,16 @@ export const CITIES = {
     ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`, 10_000, LARGEST_LIVE)).arrayBuffer())),
+    cm: {
+      every: 15_000,
+      ahead: 1,
+      spacing: 25, // it sends one every 19 seconds or so, about double what the map needs
+      tolerance: 3, // metres its paths may differ, so that several hundred of them load quickly
+      name: readableName,
+      days: 4, // of its timetable, which covers a year: from yesterday to the day after tomorrow
+      timetable: (timeout) => get(`${METROPOLITANA}/v2/gtfs`, timeout).catch(() => get(METROPOLITANA_COPY, timeout)),
+      live: async () => metropolitana(new Uint8Array(await (await get(METROPOLITANA_LIVE, 10_000, LARGEST_LIVE)).arrayBuffer())),
+    },
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
     ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },
   },

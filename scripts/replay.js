@@ -6,14 +6,14 @@ import { VehicleTrack } from '../core/playback.js';
 import { toMetres } from '../core/shape.js';
 import { LiveState } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
-import { readRecording } from './recording.js';
+import { READING, SPACING, readRecording } from './recording.js';
 
 const [zip, dir, ...delays] = process.argv.slice(2);
-const timetable = await readTimetable(zip);
+const timetable = await readTimetable(zip, READING);
 const snaps = await readRecording(dir);
 
 for (const delay of (delays.length ? delays : ['120']).map(Number)) {
-  const state = new LiveState();
+  const state = new LiveState({ spacing: SPACING });
   const tracks = new Map();
   const out = {};
   let i = 0;

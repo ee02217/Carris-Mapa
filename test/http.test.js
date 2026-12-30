@@ -1,0 +1,81 @@
+// The web server itself, running the bundled demo with the network turned off.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PORT = 18_000 + (process.pid % 10_000);
+const base = `http://localhost:${PORT}`;
+let server;
+let data;
+before(async () => {
+  data = await mkdtemp(join(tmpdir(), 'carris-'));
+  server = spawn(process.execPath, [
+    '--import', 'data:text/javascript,globalThis.fetch=()=>Promise.reject(new Error("no network in tests"))',
+    fileURLToPath(new URL('../server/index.js', import.meta.url)),
+  ], { env: { ...process.env, PORT, DATA_DIR: data }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', reject); });
+});
+after(async () => { server.kill(); await rm(data, { recursive: true, force: true }); });
+
+test('code has a versioned address that may be kept, and the page itself does not', async () => {
+  for (const page of ['/', '/porto']) {
+    const res = await fetch(base + page);
+    assert.equal(res.headers.get('cache-control'), 'no-cache');
+    const html = await res.text();
+    const files = [...html.matchAll(/(?:href|src)="(\/a\/[^"]+)"/g)].map((m) => m[1]);
+    assert.equal(files.length, 4, files.join());
+    for (const f of files) {
+      const r = await fetch(base + f);
+      assert.equal(r.status, 200, f);
+      assert.match(r.headers.get('cache-control'), /immutable/);
+    }
+    // Everything the code imports has to exist under the same version, and be kept too.
+    const seen = new Set();
+    const follow = async (url) => {
+      if (seen.has(url)) return;
+      seen.add(url);
+      const r = await fetch(url);
+      assert.equal(r.status, 200, url);
+      assert.match(r.headers.get('cache-control'), /immutable/, url);
+      const text = await r.text();
+      if (url.includes('/vendor/')) return;
+      for (const m of text.matchAll(/^import .*?from '([^']+)'/gm)) await follow(new URL(m[1], url).href);
+    };
+    await follow(base + files.find((f) => f.endsWith('app.js')));
+    assert.ok(seen.size > 10);
+  }
+  const old = await fetch(`${base}/a/123456789abc/web/app.js`); // from before an update
+  assert.deepEqual([old.status, old.headers.get('cache-control')], [200, 'no-cache']);
+});
+
+test('nothing outside the served folders can be read, also through a versioned address', async () => {
+  for (const path of ['/a/x/..%2f..%2fpackage.json', '/a/x/core/..%2f..%2fserver/index.js', '/..%2fpackage.json']) {
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+});
+
+test('the same question gets one shared answer, each city and the demo have their own', async () => {
+  const get = async (path) => { const r = await fetch(base + path); return { cache: r.headers.get('cache-control'), body: await r.json() }; };
+  const a = await get('/api/demo/live?after=');
+  assert.equal(a.cache, 'public, max-age=2');
+  assert.equal(a.body.feed, 'ok');
+  assert.ok(a.body.vehicles.length);
+  assert.equal(a.body.every, 5000);
+  const b = await get('/api/demo/live?after=');
+  assert.equal(b.body.now, a.body.now);
+  const news = await get(`/api/demo/live?after=${a.body.cursor}`);
+  assert.ok(news.body.vehicles.length < a.body.vehicles.length);
+  const porto = await get('/api/porto/demo/live?after=');
+  assert.notDeepEqual(porto.body.vehicles, a.body.vehicles);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.ok((await get('/api/demo/live?after=')).body.now > a.body.now);
+  const net = await get('/api/demo/network/demo');
+  assert.ok(net.body.stops.length);
+  const stop = await get(`/api/demo/stop/demo/${net.body.stops[0][0]}`);
+  assert.equal(stop.cache, 'public, max-age=5');
+  assert.equal((await get('/api/demo/network/other')).cache, 'no-store');
+});

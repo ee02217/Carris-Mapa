@@ -61,6 +61,7 @@ The same two commands work on a paid server later. See `docs/hosting.md`.
 ```sh
 npm test                                    # decoding, snapping, loops, playback, server
 npm run inspect -- --minutes 10 --every 3   # measures the real feeds
+node scripts/load.js 300                  # simulates 300 open pages against your own running server
 node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
 node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates

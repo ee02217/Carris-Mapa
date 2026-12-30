@@ -11,24 +11,32 @@ export class Api {
     this.lines = new Map();
   }
 
-  async get(path) {
-    const res = await fetch(this.base + path, { signal: AbortSignal.timeout(20_000) });
+  /** `live` answers may be shared on the way here, but never come from this browser's own store. */
+  async get(path, live = false) {
+    const res = await fetch(this.base + path, { signal: AbortSignal.timeout(20_000), cache: live ? 'no-store' : 'default' });
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
     return res.json();
   }
 
   /** Calls back for ever: with an update, or with null when the server cannot be reached. */
   async run(onUpdate) {
+    let every = 5000;
+    let failures = 0;
     for (;;) {
       try {
-        const data = await this.get(`/live?after=${this.cursor}`);
+        const data = await this.get(`/live?after=${this.cursor}`, true);
         await onUpdate(data);
         this.cursor = data.cursor; // only once it has been used, so a failure repeats it
+        every = data.every ?? every; // no point in asking more often than the server looks
+        failures = 0;
       } catch (e) {
         console.warn(`Live data: ${e.message}`);
         await onUpdate(null);
+        failures++;
       }
-      await new Promise((r) => setTimeout(r, 5000));
+      // Ask less often while the server is in trouble, up to every 30 s or so, and not all pages together.
+      const wait = failures ? Math.min(30_000, 5000 * 2 ** (failures - 1)) * (0.8 + Math.random() * 0.4) : every;
+      await new Promise((r) => setTimeout(r, wait));
       // A hidden page stops asking, so the server can stop polling Carris.
       if (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
     }
@@ -64,5 +72,5 @@ export class Api {
     return this.lines.get(name);
   }
 
-  stop(id) { return this.get(`/stop/${encodeURIComponent(this.version)}/${encodeURIComponent(id)}`); }
+  stop(id) { return this.get(`/stop/${encodeURIComponent(this.version)}/${encodeURIComponent(id)}`, true); }
 }

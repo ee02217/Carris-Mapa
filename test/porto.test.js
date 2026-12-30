@@ -31,7 +31,7 @@ function world() {
   });
   const patterns = [pattern('on', 'North', 'N', 5, 0), pattern('turn', 'East', 'E', 2, 3)];
   return {
-    version: 'p', shapes, times: Int32Array.from([36000, 36180, 36480, 36000, 36180, 36480]), trips: new Map(patterns.flatMap((p) => p.runs.map((r) => [r.id, { ...r, pattern: p }]))),
+    version: 'p', shapes, services: new Map(), times: Int32Array.from([36000, 36180, 36480, 36000, 36180, 36480]), trips: new Map(patterns.flatMap((p) => p.runs.map((r) => [r.id, { ...r, pattern: p }]))),
     routes: new Map([['200', '200']]), byDirection: new Map([['200|0', patterns]]), stops: new Map(['A', 'B', 'N', 'E'].map((id) => [id, { id }])),
   };
 }

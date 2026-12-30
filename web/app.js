@@ -217,6 +217,7 @@ async function update(data) {
     if (!entry) vehicles.set(v.id, (entry = { track: new VehicleTrack({ delay: DELAY }), guess: new EstimatedTrack(), heading: null, previous: null, drawn: null }));
     for (const leg of v.legs) {
       entry.line = leg.line;
+      entry.late = { trip: leg.trip, seconds: leg.late ?? null };
       const shape = api.shapes.get(leg.shape) ?? null;
       for (const [time, s, lat, lon, stop, nextS, seconds, wait] of leg.fixes) {
         const [x, y] = toMetres(lat, lon);
@@ -257,6 +258,19 @@ function netChanged(net, fresh) {
   showStatus();
 }
 function addTrains() { for (const net of nets.values()) for (const [id, train] of net.trains()) if (!vehicles.has(id)) vehicles.set(id, train); }
+
+// --- On time or late ---
+
+// The usual transport standard: on time is from 1 minute early to 5 minutes late.
+const punctuality = (seconds) => {
+  if (seconds == null || !fits) return null; // unknown, or the timetable is not the one being run
+  const minutes = Math.round(seconds / 60);
+  return { minutes, kind: minutes > 5 ? 'late' : minutes < -1 ? 'early' : 'ok' };
+};
+/** Of the trip on screen: with positions two minutes behind, a vehicle may have begun another since. */
+const punctualityOf = (v) => (v.late && v.late.trip === v.drawn?.info.trip ? punctuality(v.late.seconds) : null);
+const lateWords = ({ kind, minutes }) => (kind === 'ok' ? t().onTime : t()[kind](Math.abs(minutes)));
+const latePill = (p) => p && el('span', { class: `pill ${p.kind}`, textContent: lateWords(p) });
 
 // --- Drawing ---
 
@@ -332,7 +346,10 @@ function frame(zoom, metresPerPixel) {
     }
     if (chosen && p.gps && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
     if (camera === 'ride' && chosen) continue; // the badge would sit in front of the view
-    signs[chosen ? 'unshift' : 'push']({ x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity });
+    const late = punctualityOf(v);
+    signs[chosen ? 'unshift' : 'push']({
+      x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity, mark: late?.kind === 'late' ? `+${late.minutes}` : null,
+    });
   }
   return { models, signs };
 }
@@ -689,8 +706,10 @@ function vehiclePanel(id) {
   const lost = p.mode === 'raw' && p.shape && offsetFrom(p.shape, p.x, p.y) > 50;
   const note = !p.info.shape ? s.noShape : lost ? s.offRoute : p.held ? s.held : p.waiting ? s.waiting : null;
   const stop = stops.get(p.stop);
+  const late = punctualityOf(vehicles.get(id));
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
+    late && el('p', {}, latePill(late), el('span', { class: 'muted', textContent: ` ${demo ? s.lateDemo : s.lateNote}` })),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
     el('p', { textContent: (demo ? s.simAge : s.age)(duration(p.age)) }),
     live && muted(s.guess),
@@ -726,7 +745,7 @@ function linePanel(name) {
       el('h2', { textContent: dest ? s.towards(dest) : s.unknownWay }),
       el('ul', {}, ...list.sort(([, a], [, b]) => (b.drawn.s ?? 0) - (a.drawn.s ?? 0)).map(([id, v]) => el('li', {}, el('button', {
         type: 'button', class: 'item', onclick: () => openVehicle(id, 'follow'),
-      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, v.train ? null : el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })))))),
+      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, v.train ? null : el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })), latePill(punctualityOf(v)))))),
     ]),
   ];
 }
@@ -760,8 +779,8 @@ function stopPanel(id) {
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;
-  const row = (props, name, dest, detail, when) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
-    badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when', textContent: when })));
+  const row = (props, name, dest, detail, when, late = null) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
+    badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when' }, when, latePill(late))));
   if (timetabled(id)) {
     return [
       ...top, el('h2', { textContent: s.scheduled }),
@@ -775,7 +794,7 @@ function stopPanel(id) {
     coming.length ? el('ul', {}, ...coming.map((c) => row(
       { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.ends ? s.ends : c.dest,
       `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}`,
-      c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)),
+      c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)), timetableFits === false ? null : punctuality(c.late),
     ))) : muted(feed === 'down' ? s.down : feed === 'frozen' ? s.frozen : s.nobody),
     coming.length ? muted(demo ? s.demoNote : s.comingNote) : null,
     ...(scheduled.length ? [

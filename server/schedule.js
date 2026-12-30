@@ -57,14 +57,15 @@ export function departures(timetable, stopId, now, within = 3600) {
 
 /**
  * Timetabled departures that live data does not already cover: for each line and
- * destination, only those after the last vehicle we can see coming.
+ * destination, only those after the last vehicle we can see coming. `halted` says for a
+ * line and a time that a notice covers it.
  */
-export function upcoming(timetable, stopId, coming, now, limit = 8) {
+export function upcoming(timetable, stopId, coming, now, { limit = 8, halted = () => false } = {}) {
   const covered = new Map();
   for (const c of coming) covered.set(`${c.line}|${c.dest}`, Math.max(covered.get(`${c.line}|${c.dest}`) ?? 0, c.eta ?? 0));
   const live = new Set(coming.map((c) => c.trip));
   return departures(timetable, stopId, now)
-    .filter((d) => !live.has(d.trip) && d.t > (covered.get(`${d.line}|${d.dest}`) ?? 0) + 60)
+    .filter((d) => !live.has(d.trip) && d.t > (covered.get(`${d.line}|${d.dest}`) ?? 0) + 60 && !halted(d.line, d.t))
     .slice(0, limit)
     .map(({ line, dest, t }) => ({ line, dest, t }));
 }

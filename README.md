@@ -40,6 +40,7 @@ Nothing to install and no account. Made for phones, in Portuguese and English.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
+- **Strikes and disruptions:** a notice says what may not run, and takes it off the map and out of the routes.
 - **Private:** your location, your searches and your list of saved stops stay in the browser.
 
 ## What is live and what is not
@@ -85,6 +86,7 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 |---|---|
 | [How it works](docs/how-it-works.md) | Movement, arrival estimates, delays, trip planning, and what happens when a source fails |
 | [Running it](docs/running.md) | Settings, Docker, tests and measurements |
+| [Strikes and disruptions](docs/notices.md) | How to switch a notice on, and the Lisbon metro's own messages |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
 | [Security](docs/security.md) | What protects the app, and a checklist for a home server and Cloudflare |
 | What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |

@@ -6,7 +6,7 @@ Checked on 30 December 2026.
 |---|---|---|
 | Timetable (GTFS) | [Its own site](https://www.metrolisboa.pt/dados-abertos/), CC BY-SA 4.0, valid to 31 July 2027 | [Its own site](https://www.metrodoporto.pt/pages/337), no licence stated, **valid to 31 December 2026** |
 | Train positions | None | None found |
-| Live waiting times | Yes, through an API that needs a free account. Not used yet | None found |
+| Live waiting times | Yes, through an API that needs a free account. Used for the state of each line, see below | None found |
 | Times | To the second, with arrival and departure | To the minute, one time per station |
 | Length of the trains | Not given | Not given |
 | Path between stations | Straight strokes | Straight strokes |
@@ -39,7 +39,15 @@ node scripts/make-tracks.js lisboa data/metro/gtfs.zip
 node scripts/make-tracks.js porto data/porto/metro/gtfs.zip
 ```
 
-## Lisbon's live waiting times
+## Lisbon's own service
 
-The [EstadoServicoML API](https://api.metrolisboa.pt/store/apis/info?name=EstadoServicoML&version=1.0.1&provider=admin) gives waiting times per station
-and the state of each line. Its documentation lists the addresses but not the fields of the answers, so a real sample is needed before building on it.
+The [EstadoServicoML API](https://api.metrolisboa.pt/store/apis/info?name=EstadoServicoML&version=1.0.1&provider=admin) gives the state of each line and waiting times per platform.
+Its documentation lists the addresses but not the fields. This comes from a sample taken on 30 December 2026, from 13:57 to 13:58, when all was normal:
+
+- `estadoLinha/todos`: for each line a text (`" Ok"`), a short one (`"normal"`) and a number (`"0"`). **What they are for a stopped line has not been seen.**
+- `tempoEspera/Estacao/todos`: 111 platforms, each with the next three trains by number, the seconds until they arrive, the destination as a number, and the time of the reading. New readings came about every 10 seconds.
+  Three platforms had `"--"` for all trains and a reading from months or years ago, so a platform without trains keeps its last reading.
+- `infoEstacao/todos`: stations with the same codes as the timetable. `infoDestinos/todos`: the numbers of the destinations.
+
+The app uses the state of the lines, and the waiting times only to see whether a line with trouble still has trains. See [notices.md](notices.md).
+The same train number appears at several stations, so placing trains by the waiting times looks possible. That is not done yet.

@@ -101,6 +101,7 @@ export class Saved {
   panel() {
     const { el, t, heading, muted, demo } = this.app;
     const s = t();
+    const told = new Set(this.stops.flatMap((stop) => this.app.noticesAt(stop)));
     const shown = new Set();
     let misfit = false;
     const rows = this.entries.map(({ saved, stop, loaded }) => {
@@ -118,6 +119,7 @@ export class Saved {
     }).filter(Boolean);
     return [
       heading(el('h1', { textContent: `★ ${s.saved}` })),
+      ...[...told].map((n) => this.app.noticeBox(n, s.noTimesShown)),
       misfit ? el('p', { class: 'notice', textContent: s.savedMisfit }) : null,
       rows.length ? el('ul', {}, ...rows) : muted(s.savedNone),
       muted(`${demo ? `${s.demoNote} ` : ''}${s.savedNote}`),
@@ -130,7 +132,7 @@ export class Saved {
     const answer = this.answers.get(stop.id);
     const fresh = answer?.data && Date.now() - answer.at < STALE;
     const next = fresh ? nextFrom(answer.data, now()) : [];
-    const words = !fresh ? (answer?.failed ? s.failed : '…') : next.length ? null : s.savedQuiet;
+    const words = !fresh ? (answer?.failed ? s.failed : '…') : next.length ? null : this.app.noticesAt(stop).some((n) => !n.warn) ? s.noneLeft : s.savedQuiet;
     const button = el('button', { type: 'button', onclick: () => openStop(stop.id) },
       el('strong', {}, stop.name, timetabled(stop.id) ? el('small', { textContent: ` ${s[timetabled(stop.id)]}` }) : null),
       ...next.map((d) => {

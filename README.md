@@ -6,6 +6,7 @@ In Lisbon, all Carris city lines move live, except the funiculars and the Santa 
 In Porto, `/porto` shows every STCP bus the same way. What its feeds contain is in `docs/porto-findings.md`.
 
 - Search for a place, street, stop or line. Press **Go here** (**Ir para aqui**) on any of them, or on any point of the map, for up to three ways to get there from where you are or from a point you choose.
+- On a phone, press **See on map**, or swipe any panel down, to fold it and see the map.
 - Each way shows when to leave, its steps, its route on the map and the next vehicle coming to your stop, live. Metro and ferries included, by timetable.
 - Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
 - The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.

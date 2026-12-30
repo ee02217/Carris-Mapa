@@ -9,8 +9,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -19,11 +21,13 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build -t ola-bus .
       # The demo answers from the bundled lines at once, so this does not depend on Carris.
       - run: |
-          docker run -d --name app -p 8080:8080 ola-bus
+          docker run -d --name app -p 127.0.0.1:8080:8080 -v ola-bus-data:/app/data --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 200 ola-bus
           for i in $(seq 20); do curl -fs localhost:8080/api/demo/live -o live.json && break; sleep 1; done
           curl -fs localhost:8080/ | grep -q '<title>Olá Bus</title>'
           curl -fs localhost:8080/porto | grep -q '<title>Olá Bus Porto</title>'

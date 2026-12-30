@@ -12,6 +12,7 @@ In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in it
 - The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.
 - Filter by trams, buses, metro or ferries, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
+- Lisbon's buses and trams say whether they are on time, late or early, on their card, beside arrivals and in a line's list. On the map, a red `+8` above the line number means 8 minutes late.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
 - Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
 - Find the stops nearest to you, and save stops with the star. Your location never leaves the browser, and neither do your searches.
@@ -73,6 +74,7 @@ node scripts/load.js 300                  # simulates 300 open pages against you
 node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
 node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
 node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
+node scripts/check-delays.js data/gtfs.zip data/inspect/live-<number>      # how many vehicles are late, and how many we can tell
 ```
 
 For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.
@@ -94,6 +96,18 @@ This correction needs trips that are in the published timetable, so for now it d
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.
+
+## On time, late or early
+
+The server compares the time of the last GPS position with when that trip's timetable puts the vehicle at the same place, interpolating between stops.
+On time is from 1 minute early to 5 minutes late, rounded to whole minutes. Nothing is shown, rather than a guess, when:
+
+- the trip is not in the published timetable, or does not run today
+- the vehicle is off its route, or waiting to leave
+- it would be more than an hour off, which means it is really running another trip
+- most vehicles do not follow the published timetable, as in Porto for now. It appears there by itself once they do
+
+The metros and ferries are drawn from the timetable, so they carry no such mark. In the demo it is made up, and says so.
 
 ## How trips are planned
 

@@ -44,6 +44,8 @@ export class DemoFeed {
     const pattern = choice[Math.floor(this.random() * choice.length)];
     v.run = pattern.runs[Math.floor(this.random() * pattern.runs.length)];
     v.clock = 0;
+    // Most run about on time, some clearly late.
+    v.late = this.random() < 0.15 ? 360 + this.random() * 600 : -60 + this.random() * 240;
   }
 
   /** The feed as it would look at `now`. */
@@ -53,7 +55,9 @@ export class DemoFeed {
     for (const v of this.vehicles) {
       const t = Math.floor((now - LATE - v.phase) / EVERY) * EVERY + v.phase;
       if (t > v.t) {
-        v.clock += (t - v.t) * (0.6 + this.random() * 0.8);
+        const driven = (t - v.t) * (0.6 + this.random() * 0.8);
+        v.clock += driven;
+        v.late += t - v.t - driven;
         v.t = t;
         if (v.clock > this.duration(v.run) + 60) this.newTrip(v);
       }
@@ -75,6 +79,7 @@ export class DemoFeed {
       seen.push({
         entityId: v.id, trip: { tripId: v.run.id, routeId, directionId: Number(directionId) },
         position: { latitude, longitude }, timestamp: Math.round(t), stopId: stops[i], vehicle: { id: v.id },
+        demoLate: Math.round(v.late), // not something Carris sends
       });
     }
     return { vehicles: seen };

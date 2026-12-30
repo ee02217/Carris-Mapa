@@ -43,6 +43,10 @@ button.item:hover { background: color-mix(in srgb, var(--ink) 8%, var(--paper));
 .item .text { flex: 1; min-width: 0; }
 .item small { display: block; color: var(--muted); }
 .item .when { text-align: right; font-weight: 600; white-space: nowrap; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, #1e9e5a 18%, var(--paper)); }
+.pill.late { background: #b3261e; color: #fff; }
+.pill.early { background: color-mix(in srgb, #2a6fdb 20%, var(--paper)); }
+.when .pill { display: block; width: fit-content; margin: 2px 0 0 auto; font-size: 12px; }
 .badge { flex: none; border: 0; min-width: 46px; padding: 2px 7px; border-radius: 5px; font-weight: 700; text-align: center; background: #1d2329; color: #fff; }
 :root[data-theme="dark"] .badge { background: #dfe4e8; color: #1d2329; }
 :root .badge.tram { background: var(--tram); color: #1d2329; }

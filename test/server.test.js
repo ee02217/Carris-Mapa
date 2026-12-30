@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { buildShape, offsetFrom, packPoints, pointAt, simplify, stopPositions, toLatLon, toMetres, unpackPoints } from '../core/shape.js';
 import { DemoFeed, readBundled } from '../server/demo.js';
-import { LivePoller, LiveState, Pace, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
+import { LivePoller, LiveState, Pace, lateness, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
 import { departures, lisbonSeconds, runsOn, upcoming } from '../server/schedule.js';
 import { patternFor } from '../server/timetable.js';
 
@@ -252,4 +252,34 @@ test('a failing feed is asked less often, and recovers', async () => {
   fail = false;
   await p.poll();
   assert.deepEqual([p.error, p.failures], [null, 0]);
+});
+
+test('late or early: measured at the GPS time, and unknown rather than guessed', () => {
+  const tt = world();
+  const pattern = tt.byDirection.get('R|0')[0];
+  const of = (trip, s, t, late) => lateness(tt, { of: trip, pattern, first: trip === 'T2' ? 4 : 0, late }, { s, t });
+  assert.equal(of('T1', 250, winter(10, 1)), 0); // halfway from A (10:00) to B (10:02)
+  assert.equal(of('T1', 750, winter(10, 10)), 420);
+  assert.equal(of('T1', 1500, winter(10, 5)), -120);
+  assert.equal(of('T1', 5, winter(9, 50)), null); // waiting to leave
+  assert.equal(of('T1', 200, winter(9, 50)), null); // the same, a little further on
+  assert.equal(of('T1', 0, winter(10, 8)), 480); // should have left
+  assert.equal(of('T1', 1995, winter(10, 40), 120), 120); // arrived: as it was, however long it stands there
+  assert.equal(of('T1', 1995, winter(10, 40)), null);
+  assert.equal(of('T2', 750, winter(24, 7)), 360); // 00:07, on yesterday's service day
+  assert.equal(of('T1', 750, winter(14)), null); // hours off: not really this trip
+  assert.equal(of('T1', 750, winter(10, 3, '2026-12-25')), null); // does not run that day
+  assert.equal(lateness(tt, { of: 'new', pattern, first: null }, { s: 750, t: winter(10, 3) }), null);
+});
+
+test('the page and the stops are told how late a vehicle is, until it leaves its route', () => {
+  const tt = world();
+  const s = new LiveState();
+  const t = winter(10, 10);
+  s.ingest({ vehicles: [vehicle(750, t)] }, tt, t + 40);
+  assert.ok(Math.abs(s.snapshot()[0].legs[0].late - 420) < 3);
+  assert.ok(Math.abs(s.approaching(tt, 'D', t + 40)[0].late - 420) < 3);
+  const { lat, lon } = ll(900, 800);
+  s.ingest({ vehicles: [vehicle(0, t + 40, { position: { latitude: lat, longitude: lon } })] }, tt, t + 80);
+  assert.equal(s.snapshot()[0].legs[0].late, null);
 });

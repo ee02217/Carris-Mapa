@@ -121,6 +121,19 @@ line over about 20 minutes. Measured on the same 55,000 estimates:
 It also helped or changed nothing in the evening recordings. Buses on circular lines waiting to leave were sometimes placed at the
 end of their route, which is the same spot. The timetable now settles which it is.
 
+## Late and early
+
+Wednesday 30 December 2026, 09:52 to 09:59, holiday week, 439 vehicles. Punctuality could be told for 364 (83%). The rest were on trips
+missing from the timetable (28), off their route (23), waiting to leave (16), or without a sensible answer (8).
+
+| 2 or more min early | On time | 6 to 9 min late | 10 or more min late |
+|---|---|---|---|
+| 48% | 48% | 3% | 1% |
+
+So many early vehicles is real, not a mistake in the sum. They leave on time and gain on the timetable along the way, as in the rush hour above.
+The feed's own "last stop" gives the same answer: in 1,828 cases, 9 in 10 were between 94 s below and 18 s above it.
+From one position to the next, the figure usually changes by 13 s, and by more than a minute in 1 case in 100.
+
 ## Trips after midnight
 
 Trips that start at 00:xx to 03:xx belong to the end of their service day, although Carris writes them as 00:xx, not 24:xx.

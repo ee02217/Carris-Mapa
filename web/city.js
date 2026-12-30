@@ -13,7 +13,7 @@ const CITIES = {
     centre: [-8.614, 41.1465], centrePhone: [-8.6115, 41.1485], bearing: 10,
     bounds: [[-8.86, 41.0], [-8.38, 41.36]],
     trams: false, // neither the timetable nor the live data has them
-    bus: 'busPorto',
+    bus: 'busPorto', dot: 'dotPorto', // blue, like the buses
   },
 };
 export const city = /^\/porto\/?$/.test(location.pathname) ? CITIES.porto : CITIES.lisboa;

@@ -240,7 +240,7 @@ function frame(zoom, metresPerPixel) {
     const kind = kindOf(p.info.line);
     const style = chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus';
     const { length, height, parts } = PARTS[kind];
-    if (!detail || v.heading == null) signs.push({ x, y, z: 0, text: '', style, width: chosen ? 34 : 22, lift: 0, opacity });
+    if (!detail || v.heading == null) signs.push({ x, y, z: 0, text: '', style: !chosen && kind === 'bus' ? city.dot ?? style : style, width: chosen ? 34 : 22, lift: 0, opacity });
     if (!detail && !chosen) continue;
     // Never smaller than about 26 px long, so vehicles stay visible on a phone.
     const scale = Math.max(1, (26 * metresPerPixel) / length);

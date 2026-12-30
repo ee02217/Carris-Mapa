@@ -65,7 +65,7 @@ class Atlas {
     const x = (n % COLS) * CELL_W;
     const y = Math.floor(n / COLS) * CELL_H;
     const c = this.ctx;
-    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], picked: ['#1558c0', '#fff'] }[style];
+    const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'] }[style];
     c.fillStyle = fill;
     c.strokeStyle = edge;
     c.lineWidth = 5;

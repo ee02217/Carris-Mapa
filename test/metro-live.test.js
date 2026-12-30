@@ -54,7 +54,7 @@ test('old readings and strange answers place no train', () => {
 test('a train is before the first station that expects it, and the estimate ends when answers stop', () => {
   const live = new MetroLive({});
   const tt = timetable();
-  live.take({ resposta: [row('CG', '43', ['5B', 54]), row('LU', '43', ['5B', 184]), row('OD', '48', ['6B', 900])] }, tt, T); // half way of the 100 s from Cidade Universitária
+  live.take({ resposta: [row('CG', '43', ['5B', 54]), row('LU', '43', ['5B', 184]), row('OD', '48', ['6B', 900]), row('CU', '43', ['7B', 700]), row('MP', '43', ['7B', 570]), row('RA', '43', ['7B', 480])] }, tt, T); // half way of the 100 s from Cidade Universitária
   const { lines, trains: [train], patterns: [p] } = live.trains(tt, T);
   assert.deepEqual([lines, p.dest], [['Am'], 'OD']);
   const at = placeOf(p, train, T);
@@ -70,6 +70,22 @@ test('a line with readings from few of its platforms stays with the timetable', 
   const tt = timetable();
   live.take({ resposta: [row('CG', '43', ['5B', 54]), row('LU', '43', ['5B', 184])] }, tt, T);
   assert.deepEqual([live.lines(tt, T).size, live.trains(tt, T).trains, live.approaching(tt, 'LU', T)], [0, [], []]);
+});
+
+test('times that contradict each other place no train, until they have agreed for a minute', () => {
+  const live = new MetroLive({});
+  const tt = timetable();
+  const trips = trainsOf(tt, T);
+  const lines = (now, change = (r) => r) => { const a = announce(trips, now); a.resposta.forEach((r, i) => change(r, i)); live.take(a, tt, now); return live.lines(tt, now).size; };
+  const by = (r, seconds) => { for (const k of ['tempoChegada1', 'tempoChegada2', 'tempoChegada3']) if (r[k] !== '--') r[k] += seconds; };
+  assert.equal(lines(T), 1);
+  assert.equal(lines(T + 10, (r, i) => by(r, (i % 3) * 200)), 0); // as on 30 December at 17:21: some stations are minutes off
+  assert.deepEqual([live.trains(tt, T + 10).trains, live.approaching(tt, 'CU', T + 10)], [[], []]);
+  for (let s = 20; s <= 60; s += 10) assert.equal(lines(T + s, s === 20 ? (r, i) => by(r, (i % 3) * 200) : undefined), 0);
+  let back = 60;
+  while (!lines(T + (back += 10)) && back < 300);
+  assert.ok(back >= 80 && back <= 100, String(back));
+  assert.equal(lines(T + back + 10, (r) => by(r, 300)), 0); // all agree, but on something else than ten seconds ago
 });
 
 test('trains are followed through a day of delays, turning round, and trips that go less far', () => {
@@ -100,7 +116,7 @@ test('trains are followed through a day of delays, turning round, and trips that
 test('a station gives the announced times, then the timetable after the last of them', () => {
   const live = new MetroLive({});
   const tt = timetable();
-  live.take({ resposta: [row('MP', '43', ['5B', 34]), row('CU', '43', ['5B', 164], ['6B', 400], ['7B', 1000]), row('RA', '43', ['6B', 200])] }, tt, T);
+  live.take({ resposta: [row('MP', '43', ['5B', 34]), row('CU', '43', ['5B', 164], ['6B', 400], ['7B', 1000]), row('RA', '43', ['6B', 200]), row('CG', '43', ['5B', 294]), row('LU', '43', ['5B', 424])] }, tt, T);
   const coming = live.approaching(tt, 'CU', T);
   assert.deepEqual(coming.map((c) => [c.id, c.eta - T, c.ends, c.then[0]]), [['5B-OD', 160, false, 'CG'], ['6B-OD', 396, false, 'CG'], ['7B-OD', 996, false, 'CG']]);
   const later = upcoming(tt, 'CU', coming, T).filter((d) => d.dest !== 'RA');

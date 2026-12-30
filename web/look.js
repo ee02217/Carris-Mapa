@@ -49,12 +49,14 @@ export function applyLook(map, dark) {
   paint('buildings-3d', 'fill-extrusion-opacity', c.opacity);
   paint('paths', 'line-color', ['case', ['get', 'tram'], c.path15[0], c.path15[1]]);
   const chosen = ['==', ['get', 'id'], ['global-state', 'stop']];
-  for (const id of ['stops', 'line-stops']) {
+  for (const id of ['stops', 'line-stops', 'stations']) {
     paint(id, 'circle-color', ['case', chosen, '#1f6fe0', c.stop[0]]);
     paint(id, 'circle-stroke-color', ['case', chosen, '#fff', c.stop[1]]);
   }
-  paint('stop-names', 'text-color', c.label[0]);
-  paint('stop-names', 'text-halo-color', c.label[1]);
+  for (const id of ['stop-names', 'station-names']) {
+    paint(id, 'text-color', c.label[0]);
+    paint(id, 'text-halo-color', c.label[1]);
+  }
   map.setLight({ anchor: 'map', position: [1.4, 215, 38], color: c.light, intensity: c.strength });
   map.setSky({ ...c.sky, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.55, 'atmosphere-blend': 0 });
 }

@@ -1,11 +1,12 @@
 # Olá Bus
 
-Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map.
+Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros are there too, by timetable.
 In Lisbon, all Carris city lines move live, except the funiculars and the Santa Justa lift.
 
 In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
 
-- Filter by trams or buses, or search for a line or stop. A line shows its route and stops.
+- Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
+- Filter by trams, buses or metro, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
 - Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
@@ -100,6 +101,7 @@ Measurements behind these numbers are in `docs/feed-findings.md`.
 
 | Path | Purpose |
 |---|---|
+| `server/tracks/` | The metro tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
 | `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
@@ -113,10 +115,17 @@ To change the words of the information panel, edit `web/about.js`.
 The idea comes from [metropolitano.pt](https://metropolitano.pt), a live 3D map of the Lisbon metro by Jose Maria Martins
 ([source](https://github.com/Jose-Maria-Martins/metrolisboa)). This project is a separate implementation and uses none of its code.
 
-Transit data: Carris, and for Porto STCP through Porto Digital (CC0). Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
-Vehicle models are original. This is not an official Carris or STCP product.
+Transit data:
+
+- Lisbon: [Carris](https://www.carris.pt), and [Metropolitano de Lisboa](https://www.metrolisboa.pt/dados-abertos/) (timetable, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). If the metro's site does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716).
+- Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page).
+
+Metro tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
+
+Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
+Vehicle models are original. This is not an official product of Carris, STCP or either metro.
 
 ## Licence
 
 The code is under the [MIT licence](LICENSE): use it freely, and keep the copyright notice in copies.
-It does not cover the Carris data, including the copy in `demo/timetable.json`, or the map data and style, which have their own terms.
+It does not cover the transit data, including the copies in `demo/`, the metro tracks in `server/tracks/`, or the map data and style, which have their own terms.

@@ -6,6 +6,7 @@ import { about } from './about.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
+import { Metro, bare, inkOn, isMetro, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Api } from './sources.js';
 import { VehicleLayer } from './vehicle-layer.js';
@@ -20,12 +21,23 @@ const params = new URLSearchParams(location.search);
 const demo = params.has('demo');
 const api = new Api(demo, city.api);
 const now = () => Date.now() / 1000 + (skew ?? 0);
-const isTram = (line) => kindOf(line) !== 'bus';
+const groupOf = (line) => { const k = kindOf(line); return k === 'metro' || k === 'bus' ? k : 'tram'; };
+const isTram = (line) => groupOf(line) === 'tram';
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
 let stops = new Map(); // stop id -> { id, name, lat, lon, lines }
+let road = { lines, stops }; // the same without the metro
+const metro = new Metro({ base: city.api, now, changed: metroChanged });
+const sourceOf = (key) => (isMetro(key) ? metro.api : api);
+const label = bare; // what a badge says
+const nameOf = (key) => (isMetro(key) ? t().metroLine(/\p{L}{2}/u.test(metro.lines.get(key) ?? '') ? metro.lines.get(key) : label(key)) : lines.get(key) ?? '');
+/** Paths and stops of a line whose details were loaded. */
+function routeOf(key) {
+  const info = sourceOf(key).lines.get(bare(key));
+  return { shapes: info?.shapes ?? [], stops: isMetro(key) ? (info?.stops ?? []).map((id) => `metro:${id}`) : info?.stops ?? [] };
+}
 let skew = null; // server clock minus ours, seconds
 let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
@@ -85,6 +97,8 @@ map.on('style.load', () => {
   }
   map.addSource('paths', { type: 'geojson', data: EMPTY });
   map.addSource('stops', { type: 'geojson', data: EMPTY });
+  map.addSource('metro', { type: 'geojson', data: EMPTY });
+  map.addSource('stations', { type: 'geojson', data: EMPTY });
   const labels = layers.find((l) => l.type === 'symbol')?.id;
   map.addLayer({
     id: 'paths', type: 'line', source: 'paths', layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -100,6 +114,14 @@ map.on('style.load', () => {
       },
     }, labels);
   }
+  // Above the buildings, because most of it is under the ground.
+  map.addLayer({
+    id: 'metro', type: 'line', source: 'metro', layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 5],
+      'line-offset': ['interpolate', ['linear'], ['zoom'], 11, ['*', 2.5, ['get', 'side']], 16, ['*', 5, ['get', 'side']]],
+    },
+  }, labels);
   const circle = {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14.5, 3.5, 17, 7],
     'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 2.5],
@@ -107,16 +129,24 @@ map.on('style.load', () => {
   map.setGlobalStateProperty('stop', '');
   map.addLayer({ id: 'stops', type: 'circle', source: 'stops', minzoom: 14.5, paint: circle });
   map.addLayer({ id: 'line-stops', type: 'circle', source: 'stops', minzoom: 11.5, paint: circle, layout: { visibility: 'none' } });
+  map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 11, paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 5, 17, 9], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 17, 3.5],
+  } });
   const font = layers.find((l) => l.layout?.['text-font'])?.layout['text-font'];
   if (font) {
     map.addLayer({
       id: 'stop-names', type: 'symbol', source: 'stops', minzoom: 16.2, paint: { 'text-halo-width': 1.5 },
       layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 12, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
     });
+    map.addLayer({
+      id: 'station-names', type: 'symbol', source: 'stations', minzoom: 12.8, paint: { 'text-halo-width': 1.8 },
+      layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 13, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true },
+    });
   }
   map.addLayer(vehicleLayer);
   applyLook(map, dark);
   api.run(update);
+  metro.run();
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
@@ -146,17 +176,17 @@ async function update(data) {
   if (skew == null || reading > skew || skew - reading > 10) skew = reading;
   if (data.version && data.version !== api.version) {
     const net = await api.loadNetwork(data.version);
-    vehicles.clear();
-    lines = new Map(net.lines);
-    stops = new Map(net.stops.map(([id, name, lat, lon, at]) => [id, { id, name, lat, lon, lines: at.map((i) => net.lines[i][0]) }]));
+    for (const [id, v] of vehicles) if (!v.train) vehicles.delete(id);
+    road = { lines: new Map(net.lines), stops: new Map(net.stops.map(([id, name, lat, lon, at]) => [id, { id, name, lat, lon, lines: at.map((i) => net.lines[i][0]) }])) };
+    joinNetworks();
     map.getSource('stops').setData({
       type: 'FeatureCollection',
-      features: [...stops.values()].map((s) => ({
+      features: [...road.stops.values()].map((s) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
         properties: { id: s.id, name: s.name, tram: s.lines.some(isTram), bus: !s.lines.every(isTram) },
       })),
     });
-    if (line) openLine(lines.has(line) ? line : null, false); // a new timetable while the page was open
+    if (line && !isMetro(line)) openLine(lines.has(line) ? line : null, false); // a new timetable while the page was open
     openFromAddress();
   }
   // If this fails the whole update is asked for again, so no vehicle is left without its path.
@@ -183,11 +213,40 @@ async function update(data) {
   showStatus();
 }
 
+function joinNetworks() {
+  lines = new Map([...metro.lines, ...road.lines]);
+  stops = new Map([...metro.stops, ...road.stops]);
+}
+
+/** The metro has loaded more trains or, when `fresh`, a new timetable. */
+function metroChanged(fresh) {
+  if (fresh) {
+    for (const [id, v] of vehicles) if (v.train) vehicles.delete(id);
+    joinNetworks();
+    map.getSource('metro').setData({
+      type: 'FeatureCollection',
+      features: metro.paths.map(({ line: key, coordinates }) => ({
+        type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: { line: key, colour: metro.colours.get(key), side: city.side[bare(key)] ?? 0 },
+      })),
+    });
+    map.getSource('stations').setData({
+      type: 'FeatureCollection',
+      features: [...metro.stops.values()].map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, name: s.name } })),
+    });
+    if (isMetro(line)) openLine(lines.has(line) ? line : null, false);
+    filterStops();
+    openFromAddress();
+  }
+  addTrains();
+  showStatus();
+}
+function addTrains() { for (const [id, train] of metro.trains()) if (!vehicles.has(id)) vehicles.set(id, train); }
+
 // --- Drawing ---
 
-const place = (v, time) => (live ? v.guess : v.track).at(time);
+const place = (v, time) => (v.train ? v : live ? v.guess : v.track).at(time);
 
-const visible = (name) => (line ? name === line : group === 'all' || (group === 'tram') === isTram(name));
+const visible = (name) => (line ? name === line : group === 'all' || group === groupOf(name));
 const detailFrom = () => (line ? 12.8 : 14); // dots below this zoom, models and badges above
 
 let lastPaint = 0;
@@ -238,31 +297,45 @@ function frame(zoom, metresPerPixel) {
     if (x < west - margin || x > east + margin || y < south - margin || y > north + margin) continue;
 
     const kind = kindOf(p.info.line);
-    const style = chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus';
-    const { length, height, parts } = PARTS[kind];
+    const colour = kind === 'metro' ? metro.colours.get(p.info.line) : null;
+    const style = colour ?? (chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus');
+    const { length, height, parts } = PARTS[colour ? city.metro : kind];
     if (!detail || v.heading == null) signs.push({ x, y, z: 0, text: '', style: !chosen && kind === 'bus' ? city.dot ?? style : style, width: chosen ? 34 : 22, lift: 0, opacity });
     if (!detail && !chosen) continue;
-    // Never smaller than about 26 px long, so vehicles stay visible on a phone.
-    const scale = Math.max(1, (26 * metresPerPixel) / length);
+    // Never smaller than about 26 px long, so vehicles stay visible on a phone. Trains are long and thin.
+    const scale = Math.max(1, ((colour ? 64 : 26) * metresPerPixel) / length);
     if (detail && v.heading != null) {
       for (const part of parts) {
         const pose = p.mode === 'shape'
           ? along(p.shape, p.s + part.at * scale, (part.base * scale) / 2)
           : straight(p, v.heading, part.at * scale);
-        models.push({ model: part.model === 'bus' ? city.bus : part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen });
+        if (colour) aside(pose, TRACK * scale);
+        models.push({ model: part.model === 'bus' ? city.bus : part.model, ...pose, heading: pose.heading + (part.reversed ? 180 : 0), scale, opacity, front: chosen || Boolean(colour), tint: colour && tintOf(colour) }); // trains under the ground show through buildings
       }
     }
-    if (chosen && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
+    if (chosen && p.gps && live && Math.hypot(p.gps.x - x, p.gps.y - y) > 15) signs.push({ ...p.gps, z: 0, text: '', style, width: 26, lift: 0, opacity: 0.75 });
     if (camera === 'ride' && chosen) continue; // the badge would sit in front of the view
-    signs[chosen ? 'unshift' : 'push']({ x, y, z: detail ? height * scale : 0, text: p.info.line, style, width: 50, lift: 17, opacity });
+    signs[chosen ? 'unshift' : 'push']({ x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: 50, lift: 17, opacity });
   }
   return { models, signs };
 }
 
+const TRACK = 1.9; // metres a train is drawn to its right of the line, so two can pass
+function aside(pose, d) {
+  const h = (pose.heading * Math.PI) / 180;
+  pose.x += Math.cos(h) * d;
+  pose.y -= Math.sin(h) * d;
+}
+/** A place on the path or, for a long train at a terminus, straight on beyond its end. */
+function beyond(shape, s) {
+  const p = pointAt(shape, s);
+  const over = s < 0 ? s : Math.max(0, s - shape.length);
+  return over ? straight(p, p.heading, over) : p;
+}
 /** A rigid part resting on the path at two points, so it turns the way wheels do. */
 function along(shape, s, half) {
-  const a = pointAt(shape, s - half);
-  const b = pointAt(shape, s + half);
+  const a = beyond(shape, s - half);
+  const b = beyond(shape, s + half);
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const heading = Math.hypot(dx, dy) < 0.5 ? pointAt(shape, s).heading : headingOf(dx, dy);
@@ -275,24 +348,35 @@ function straight(p, heading, at) {
 
 function drawPaths() {
   const ids = new Set();
-  if (line) for (const id of api.lines.get(line)?.shapes ?? []) ids.add(id);
+  if (line) for (const id of routeOf(line).shapes) ids.add(id);
   const v = picked?.type === 'vehicle' && vehicles.get(picked.id);
   const own = v?.drawn?.info.shape;
   if (own) ids.add(own);
-  const tram = isTram(line ?? v?.drawn?.info.line ?? '');
+  const of = line ?? v?.drawn?.info.line ?? '';
+  if (isMetro(of)) ids.clear(); // its lines have a layer of their own
   map.getSource('paths')?.setData({
     type: 'FeatureCollection',
     features: [...ids].map((id) => api.shapes.get(id)).filter(Boolean).map((s) => ({
-      type: 'Feature', properties: { tram }, geometry: { type: 'LineString', coordinates: s.points.map(([lat, lon]) => [lon, lat]) },
+      type: 'Feature', properties: { tram: isTram(of) }, geometry: { type: 'LineString', coordinates: s.points.map(([lat, lon]) => [lon, lat]) },
     })),
   });
 }
 
 function filterStops() {
   if (!map.getLayer('stops')) return;
-  const own = line && (api.lines.get(line)?.stops ?? []);
+  const own = line && routeOf(line).stops;
+  const trains = line ? isMetro(line) : group === 'all' || group === 'metro';
+  for (const id of ['stations', 'station-names']) {
+    if (!map.getLayer(id)) continue;
+    map.setLayoutProperty(id, 'visibility', trains ? 'visible' : 'none');
+    map.setFilter(id, own ? ['in', ['get', 'id'], ['literal', own]] : null);
+  }
+  map.setLayoutProperty('metro', 'visibility', trains ? 'visible' : 'none');
+  map.setFilter('metro', line ? ['==', ['get', 'line'], line] : null);
+  map.setPaintProperty('metro', 'line-opacity', line || group === 'metro' ? 0.9 : 0.55);
   const filter = own ? ['in', ['get', 'id'], ['literal', own]] : group === 'all' ? null : ['==', ['get', group], true];
-  map.setLayoutProperty('stops', 'visibility', own ? 'none' : 'visible');
+  map.setLayoutProperty('stops', 'visibility', own || group === 'metro' ? 'none' : 'visible');
+  if (map.getLayer('stop-names')) map.setLayoutProperty('stop-names', 'visibility', !own && group === 'metro' ? 'none' : 'visible');
   map.setLayoutProperty('line-stops', 'visibility', own ? 'visible' : 'none');
   for (const id of ['stops', 'line-stops', 'stop-names']) if (map.getLayer(id)) map.setFilter(id, filter);
 }
@@ -352,14 +436,14 @@ async function openLine(name, fit = true) {
   showGroups();
   open(name ? { type: 'line', id: name } : null);
   if (name) {
-    try { await api.line(name); } catch (e) { console.warn(e.message); }
+    try { await sourceOf(name).line(bare(name)); } catch (e) { console.warn(e.message); }
     if (line !== name) return;
   }
   drawPaths();
   filterStops();
   if (!name || !fit) return;
   const bounds = new maplibregl.LngLatBounds();
-  for (const id of api.lines.get(name)?.shapes ?? []) for (const [lat, lon] of api.shapes.get(id)?.points ?? []) bounds.extend([lon, lat]);
+  for (const id of routeOf(name).shapes) for (const [lat, lon] of sourceOf(name).shapes.get(id)?.points ?? []) bounds.extend([lon, lat]);
   if (bounds.isEmpty()) return;
   map.fitBounds(bounds, {
     pitch: 30, maxZoom: 15,
@@ -377,7 +461,7 @@ function openStop(id, fly = true) {
 
 function openVehicle(id, mode = null) {
   const v = vehicles.get(id);
-  if (!v?.track.legs.length) return;
+  if (!v || (!v.train && !v.track.legs.length)) return;
   if (line && v.line !== line) { line = null; showGroups(); filterStops(); }
   v.drawn ??= place(v, now());
   open({ type: 'vehicle', id });
@@ -387,6 +471,8 @@ function openVehicle(id, mode = null) {
 function openFromAddress() {
   const wantedLine = params.get('line');
   const wantedStop = params.get('stop');
+  // Buses and metro load apart: each opens what is its own.
+  if (!lines.has(wantedLine) && isMetro(wantedLine) || !stops.has(wantedStop) && isMetro(wantedStop)) return;
   params.delete('line');
   params.delete('stop');
   if (lines.has(wantedLine)) openLine(wantedLine, !wantedStop);
@@ -405,7 +491,7 @@ map.on('click', (e) => {
     if (d < 30 && (!best || d < best.d)) best = { d, id };
   }
   const near = [[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]];
-  for (const f of map.queryRenderedFeatures(near, { layers: ['stops', 'line-stops'] })) {
+  for (const f of map.queryRenderedFeatures(near, { layers: ['stops', 'line-stops', 'stations'] })) {
     const p = map.project(f.geometry.coordinates);
     const d = Math.hypot(p.x - e.point.x, p.y - e.point.y) + 6; // on a tie the vehicle wins: it moves away
     if (!best || d < best.d) best = { d, stop: f.properties.id };
@@ -426,15 +512,19 @@ function el(tag, props = {}, ...children) {
   e.append(...children.filter((c) => c != null));
   return e;
 }
-const badge = (name, tag = 'span', props = {}) => el(tag, { class: `badge${isTram(name) ? ' tram' : ''}`, textContent: name, ...props });
+const badge = (name, tag = 'span', props = {}) => {
+  const colour = isMetro(name) && metro.colours.get(name);
+  return el(tag, { class: `badge${isTram(name) ? ' tram' : ''}`, textContent: label(name), ...(colour && { style: `background:${colour};color:${inkOn(colour)}`, title: nameOf(name) }), ...props });
+};
 
 function showGroups() {
-  $('groups').replaceChildren(...(city.trams ? ['all', 'tram', 'bus'] : []).map((g) => el('button', {
+  $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', 'metro'].map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
-    onclick: () => { group = g; openLine(null); $('search').value = ''; },
+    onclick: () => { group = g; openLine(null); $('search').value = ''; showLang(); },
   })), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
 }
 
+const linesAt = (s) => (isMetro(s.id) ? `Metro: ${s.lines.map(nameOf).join(', ')}` : s.lines.join(', '));
 function search() {
   const q = fold($('search').value.trim());
   const list = $('results');
@@ -442,16 +532,16 @@ function search() {
   const compare = new Intl.Collator('pt', { numeric: true }).compare;
   const pick = (action) => () => { list.hidden = true; $('search').value = ''; $('search').blur(); action(); };
   const near = q ? null : nearButton();
-  const foundLines = !q ? [] : [...lines].filter(([n, name]) => fold(n).startsWith(q) || (q.length > 2 && fold(name).includes(q)))
-    .sort((a, b) => (fold(b[0]) === q) - (fold(a[0]) === q) || compare(a[0], b[0])).slice(0, 8);
+  const foundLines = !q ? [] : [...lines].map(([n, name]) => [n, nameOf(n), isMetro(n) ? `metro ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => fold(label(n)).startsWith(q) || (q.length > 2 && fold(words).includes(q)))
+    .sort((a, b) => (fold(label(b[0])) === q) - (fold(label(a[0])) === q) || isMetro(b[0]) - isMetro(a[0]) || compare(a[0], b[0])).slice(0, 8);
   const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => fold(s.id) === q || fold(s.name).includes(q))
-    .sort((a, b) => compare(a.name, b.name)).slice(0, 12);
+    .sort((a, b) => isMetro(b.id) - isMetro(a.id) || compare(a.name, b.name)).slice(0, 12);
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
     icon, el('span', { class: 'text' }, title, el('small', { textContent: detail }))));
   list.replaceChildren(
     ...(near ? [near] : []),
     ...foundLines.map(([n, name]) => row(badge(n), name, '', () => openLine(n))),
-    ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, s.lines.join(', '), () => openStop(s.id))),
+    ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => openStop(s.id))),
   );
   if (!list.children.length) list.append(el('li', { class: 'none', textContent: t().noResults }));
 }
@@ -472,7 +562,7 @@ function nearButton() {
       $('results').replaceChildren(...found.map(({ stop, d }) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: () => {
         $('results').hidden = true;
         openStop(stop.id);
-      } }, el('span', { class: 'pin' }), el('span', { class: 'text' }, stop.name, el('small', { textContent: stop.lines.join(', ') })), el('span', { class: 'when', textContent: `${Math.round(d / 10) * 10} m` })))));
+      } }, el('span', { class: 'pin' }), el('span', { class: 'text' }, stop.name, el('small', { textContent: linesAt(stop) })), el('span', { class: 'when', textContent: `${Math.round(d / 10) * 10} m` })))));
     }, () => { text.textContent = s.noLocation; }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
   } }, el('span', { class: 'star', textContent: '◎' }), text);
   return el('li', {}, button);
@@ -488,7 +578,7 @@ let stopInfo = null; // { id, data } or { id, failed }
 async function loadStop() {
   const id = picked?.type === 'stop' && picked.id;
   if (!id) return;
-  try { const data = await api.stop(id); if (picked?.id === id) stopInfo = { id, data }; }
+  try { const data = await sourceOf(id).stop(bare(id)); if (picked?.id === id) stopInfo = { id, data }; }
   catch (e) { console.warn(e.message); if (picked?.id === id && !stopInfo?.data) stopInfo = { id, failed: true }; }
   showPanel();
 }
@@ -521,10 +611,20 @@ function vehiclePanel(id) {
   const p = vehicles.get(id)?.drawn;
   if (!p) return null;
   const s = t();
+  const button = (mode) => el('button', { type: 'button', textContent: s[mode], pressed: camera === mode, onclick: () => setCamera(camera === mode ? null : mode) });
+  if (isMetro(p.info.line)) {
+    const name = stops.get(p.stop)?.name ?? '';
+    const at = hhmm.format(p.when * 1000);
+    return [
+      heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: s.towards(p.info.dest) })),
+      el('p', { textContent: p.moving ? s.nextStation(name, at) : p.last ? s.lastStation(name) : s.atStation(name, at) }),
+      muted(s.metroNote),
+      el('div', { class: 'actions' }, button('follow'), button('ride')),
+    ];
+  }
   const lost = p.mode === 'raw' && p.shape && offsetFrom(p.shape, p.x, p.y) > 50;
   const note = !p.info.shape ? s.noShape : lost ? s.offRoute : p.held ? s.held : p.waiting ? s.waiting : null;
   const stop = stops.get(p.stop);
-  const button = (mode) => el('button', { type: 'button', textContent: s[mode], pressed: camera === mode, onclick: () => setCamera(camera === mode ? null : mode) });
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
@@ -537,6 +637,7 @@ function vehiclePanel(id) {
 
 /** Away from the planned path in its last two positions, so not just one bad reading. */
 function offRoute(v) {
+  if (v.train) return false;
   const leg = v.track.legs[v.track.legs.length - 1];
   const f = leg?.track.fixes ?? [];
   return Boolean(leg?.track.shape) && f.length > 1 && f.slice(-2).every((x) => x.mode === 'raw');
@@ -553,14 +654,15 @@ function linePanel(name) {
     ways.get(dest).push([id, v]);
   }
   return [
-    heading(badge(name), el('h1', { textContent: lines.get(name) ?? '' })),
-    el('p', { textContent: s.running(own.length) }),
+    heading(badge(name), el('h1', { textContent: nameOf(name) })),
+    el('p', { textContent: !isMetro(name) ? s.running(own.length) : own.length ? s.trains(own.length) : metroWords() }),
+    isMetro(name) && own.length > 0 && muted(s.metroNote),
     away > 1 && el('p', { class: 'notice', textContent: s.diverted(away, own.length) }),
     ...[...ways].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).flatMap(([dest, list]) => [
       el('h2', { textContent: dest ? s.towards(dest) : s.unknownWay }),
       el('ul', {}, ...list.sort(([, a], [, b]) => (b.drawn.s ?? 0) - (a.drawn.s ?? 0)).map(([id, v]) => el('li', {}, el('button', {
         type: 'button', class: 'item', onclick: () => openVehicle(id, 'follow'),
-      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })))))),
+      }, el('span', { class: 'text' }, stops.get(v.drawn.stop)?.name ?? s.onTheWay, v.train ? null : el('small', { textContent: s.ago(duration(Math.round(v.drawn.age / 5) * 5)) })))))),
     ]),
   ];
 }
@@ -595,7 +697,14 @@ function stopPanel(id) {
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;
   const row = (props, name, dest, detail, when) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
-    badge(name), el('span', { class: 'text' }, dest ?? lines.get(name) ?? '', detail && el('small', { textContent: detail })), el('span', { class: 'when', textContent: when })));
+    badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when', textContent: when })));
+  if (isMetro(id)) {
+    return [
+      ...top, el('h2', { textContent: s.scheduled }),
+      scheduled.length ? el('ul', {}, ...scheduled.map((d) => row({}, `metro:${d.line}`, d.dest, null, hhmm.format(d.t * 1000)))) : muted(metro.state === 'ended' ? s.metroEnded : s.metroNone),
+      scheduled.length ? muted(s.metroTimes) : null,
+    ];
+  }
   return [
     ...top,
     el('h2', { textContent: s.coming }),
@@ -613,20 +722,31 @@ function stopPanel(id) {
   ];
 }
 
+/** What there is to say about the metro as a whole, or about the chosen line. */
+function metroWords() {
+  const s = t();
+  if (metro.state !== 'ok') return { loading: s.metroLoading, down: s.metroDown, ended: s.metroEnded }[metro.state];
+  const n = [...vehicles.values()].filter((v) => v.train && visible(v.line)).length;
+  return n ? s.metroStatus(n) : s.metroNone;
+}
+
 const link = (textContent, href) => el('a', { textContent, href });
 function showStatus() {
   const s = t();
   const out = $('status-text');
+  const metroOnly = line ? isMetro(line) : group === 'metro';
+  $('view').hidden = metroOnly; // there are no positions to choose between
+  if (metroOnly) { $('light').className = ''; out.textContent = metroWords(); return; }
   if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
   $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
   let n = 0;
   let newest = 0;
-  for (const v of vehicles.values()) if (visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
+  for (const v of vehicles.values()) if (!v.train && visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
   if (feed === 'frozen') out.textContent = s.frozen;
   else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, `${city.path}?demo=1`));
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
-  else out.textContent = n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none;
+  else out.textContent = (n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none) + (group === 'all' && !line && metro.state === 'ok' ? ` · ${s.metroTimetable}` : '');
 }
 function showLang() {
   const s = t();
@@ -662,5 +782,5 @@ $('view').onclick = () => {
 };
 $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
-setInterval(() => { showStatus(); if (picked) showPanel(); }, 1000);
+setInterval(() => { addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
 window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera }; // for browser checks

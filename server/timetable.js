@@ -1,10 +1,12 @@
 // Downloads a timetable once a day and keeps the small part we need.
-import { createWriteStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
 import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
+import { alongTracks } from './tracks.js';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -21,18 +23,20 @@ class Ints {
 
 /**
  * The parts of the timetable the app needs:
- * `name` may tidy the names of stops and lines.
+ * `name` may tidy the names of stops and lines. `metro` is for the two metros, with their
+ * tracks: platforms become one station, and times of departure are kept as well (`leaves`).
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
  *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
  *   stops     stop_id -> { name, lat, lon, lines: Map(line -> Set of destinations) }
  *   shapes    shape_id -> { packed, geometry }
  */
-export async function readTimetable(path, { name = (n) => n } = {}) {
+export async function readTimetable(path, { name = (n) => n, metro = null } = {}) {
   const gtfs = await openGtfs(path);
   try {
     const all = async (name) => { const out = []; for await (const r of gtfs.rows(name)) out.push(r); return out; };
-    const version = (await all('feed_info.txt'))[0]?.feed_version || 'unversioned';
+    // The metros do not give every timetable its own version, so take a fingerprint of the file.
+    const version = metro ? await fingerprint(path) : (await all('feed_info.txt'))[0]?.feed_version || 'unversioned';
 
     const routes = new Map(); // route_id -> line number
     const lines = new Map();
@@ -41,9 +45,19 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
       routes.set(r.route_id, r.route_short_name);
       const known = lines.get(r.route_short_name);
       // A line has several route variants. The first one, ending in _0, has the usual name.
-      if (!known) lines.set(r.route_short_name, { name: name(r.route_long_name), id: r.route_id, patterns: [] });
+      if (!known) lines.set(r.route_short_name, { name: name(r.route_long_name), id: r.route_id, patterns: [], ...(metro && { colour: r.route_color }) });
       else if (r.route_id < known.id) Object.assign(known, { name: name(r.route_long_name), id: r.route_id });
     }
+
+    const allStops = [];
+    const stopIndex = new Map();
+    const platforms = [];
+    for await (const r of gtfs.rows('stops.txt')) {
+      stopIndex.set(r.stop_id, allStops.length);
+      allStops.push({ id: r.stop_id, name: name(r.stop_name), lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
+      if (metro && r.parent_station) platforms.push([r.stop_id, r.parent_station]);
+    }
+    for (const [platform, station] of platforms) if (stopIndex.has(station)) stopIndex.set(platform, stopIndex.get(station));
 
     const rows = new Map();
     for await (const p of gtfs.rows('shapes.txt')) {
@@ -53,7 +67,8 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
     }
     const shapes = new Map();
     for (const [id, list] of rows) {
-      const points = list.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
+      let points = list.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
+      if (metro) points = alongTracks(points, allStops, metro.tracks);
       // The page rebuilds the geometry from the packed points, so measure on exactly those.
       const packed = packPoints(simplify(points, 1));
       try { shapes.set(id, { packed, geometry: buildShape(unpackPoints(packed)) }); } catch { /* fewer than two points */ }
@@ -70,13 +85,6 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
     }
     for await (const r of gtfs.rows('calendar_dates.txt')) service(r.service_id).exceptions.set(r.date, r.exception_type === '1');
 
-    const allStops = [];
-    const stopIndex = new Map();
-    for await (const r of gtfs.rows('stops.txt')) {
-      stopIndex.set(r.stop_id, allStops.length);
-      allStops.push({ id: r.stop_id, name: name(r.stop_name), lat: +r.stop_lat, lon: +r.stop_lon, lines: new Map() });
-    }
-
     const raw = [];
     const tripIndex = new Map();
     for await (const r of gtfs.rows('trips.txt')) {
@@ -90,6 +98,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
     const stopOf = new Ints();
     const seqOf = new Ints();
     const timeOf = new Ints();
+    const leaveOf = metro && new Ints();
     const size = new Int32Array(raw.length + 1);
     for await (const r of gtfs.rows('stop_times.txt')) {
       const trip = tripIndex.get(r.trip_id);
@@ -99,6 +108,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
       stopOf.push(stop);
       seqOf.push(+r.stop_sequence);
       timeOf.push(gtfsSeconds(r.arrival_time || r.departure_time) ?? -1);
+      leaveOf?.push(gtfsSeconds(r.departure_time || r.arrival_time) ?? -1);
       size[trip]++;
     }
     const n = tripOf.n;
@@ -109,6 +119,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
     for (let k = 0; k < n; k++) order[next[tripOf.a[k]]++] = k;
 
     const times = new Int32Array(n);
+    const leaves = metro && new Int32Array(n);
     const patterns = new Map();
     const trips = new Map();
     for (let i = 0; i < raw.length; i++) {
@@ -127,6 +138,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
           before = t;
         }
         times[first[i] + j] = t;
+        if (leaves) leaves[first[i] + j] = t + Math.max(0, leaveOf.a[k] - timeOf.a[k]);
       });
       const { route, direction, shape, sign } = raw[i];
       const key = `${route}|${direction}|${shape}|${sign}|${stops.join()}`;
@@ -138,7 +150,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
           line: routes.get(route), key: `${route}|${direction}`, shape,
           stops: list.map((s) => s.id),
           at: shape ? stopPositions(shapes.get(shape).geometry, list) : null,
-          dest: sign || (last?.name ?? null), runs: [],
+          dest: (!metro && sign) || (last?.name ?? null), runs: [],
         };
         patterns.set(key, pattern);
         lines.get(pattern.line).patterns.push(pattern);
@@ -161,7 +173,7 @@ export async function readTimetable(path, { name = (n) => n } = {}) {
     }
     if (!trips.size || !shapes.size || !n) throw new Error('Timetable is missing trips, shapes or stop times');
     return {
-      version, lines, routes, services, trips, times, shapes, byDirection,
+      version, lines, routes, services, trips, times, leaves, shapes, byDirection,
       stops: new Map(allStops.filter((s) => s.lines.size).map((s) => [s.id, s])),
     };
   } finally { gtfs.close(); }
@@ -196,6 +208,12 @@ export function patternFor(timetable, trip) {
   const shape = agreed('shape');
   const dest = agreed('dest');
   return { pattern: dest && shape ? { ...usual, shape, dest } : { ...usual, shape, dest, stops: [], at: null }, first: null };
+}
+
+async function fingerprint(path) {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(path), hash);
+  return hash.digest('hex').slice(0, 12);
 }
 
 export class TimetableStore {

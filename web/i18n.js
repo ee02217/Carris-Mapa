@@ -4,8 +4,16 @@ const TEXT = {
   pt: {
     other: 'EN', otherLabel: 'Switch to English', close: 'Fechar',
     demo: 'DEMO: veículos simulados.', leaveDemo: 'Ver em direto',
-    search: 'Carreira ou paragem', noResults: 'Nada encontrado.',
-    all: 'Todos', tram: 'Elétricos', bus: 'Autocarros',
+    search: 'Linha ou paragem', noResults: 'Nada encontrado.',
+    all: 'Todos', tram: 'Elétricos', bus: 'Autocarros', metro: 'Metro',
+    metroLine: (name) => `Linha ${name}`, metroTimetable: 'metro pelo horário',
+    metroStatus: (n) => (n === 1 ? '1 comboio pelo horário, não em direto' : `${n} comboios pelo horário, não em direto`),
+    metroNone: 'Não há comboios no horário a esta hora.', metroLoading: 'A carregar o horário do metro…', metroDown: 'Horário do metro indisponível.',
+    metroEnded: 'O horário publicado do metro terminou. Ainda não há um novo.',
+    metroNote: 'Posição segundo o horário, não em direto. O metro não divulga onde estão os comboios.',
+    metroTimes: 'Partidas segundo o horário, não em direto. Atrasos e interrupções não aparecem aqui.',
+    trains: (n) => (n === 1 ? '1 comboio no horário' : `${n} comboios no horário`),
+    atStation: (name, at) => `Em ${name}, partida às ${at}`, nextStation: (name, at) => `Próxima estação: ${name}, às ${at}`, lastStation: (name) => `Chegou a ${name}`,
     loading: 'A ligar aos dados da Carris…',
     live: (n, age) => `${n} veículos, último GPS há ${age} s`,
     viewNow: 'Estimado agora', viewGps: (m) => `GPS, ${m} min atrás`, toGps: 'Mudar para posições GPS reais, com atraso', toNow: 'Mudar para posições estimadas agora',
@@ -39,7 +47,15 @@ const TEXT = {
     other: 'PT', otherLabel: 'Mudar para português', close: 'Close',
     demo: 'DEMO: simulated vehicles.', leaveDemo: 'See live',
     search: 'Line or stop', noResults: 'Nothing found.',
-    all: 'All', tram: 'Trams', bus: 'Buses',
+    all: 'All', tram: 'Trams', bus: 'Buses', metro: 'Metro',
+    metroLine: (name) => ({ Azul: 'Blue line', Amarela: 'Yellow line', Verde: 'Green line', Vermelha: 'Red line' }[name] ?? `Line ${name}`), metroTimetable: 'metro by timetable',
+    metroStatus: (n) => (n === 1 ? '1 train by timetable, not live' : `${n} trains by timetable, not live`),
+    metroNone: 'No trains in the timetable at this hour.', metroLoading: 'Loading the metro timetable…', metroDown: 'Metro timetable unavailable.',
+    metroEnded: 'The published metro timetable has ended. There is no new one yet.',
+    metroNote: 'Position by the timetable, not live. The metro does not publish where its trains are.',
+    metroTimes: 'Departures by the timetable, not live. Delays and closures do not show here.',
+    trains: (n) => (n === 1 ? '1 train in the timetable' : `${n} trains in the timetable`),
+    atStation: (name, at) => `At ${name}, leaving at ${at}`, nextStation: (name, at) => `Next station: ${name}, at ${at}`, lastStation: (name) => `Arrived at ${name}`,
     loading: 'Connecting to Carris data…',
     live: (n, age) => `${n} vehicles, latest GPS ${age} s ago`,
     viewNow: 'Estimated now', viewGps: (m) => `GPS, ${m} min behind`, toGps: 'Switch to real GPS positions, with a delay', toNow: 'Switch to estimated positions now',
@@ -75,7 +91,6 @@ if (city.operator !== 'Carris') {
   for (const words of Object.values(TEXT)) {
     for (const [key, value] of Object.entries(words)) if (typeof value === 'string') words[key] = value.replaceAll('Carris', city.operator);
   }
-  TEXT.pt.search = 'Linha ou paragem';
   // There a bus may be estimated two stops ahead, not one.
   TEXT.pt.held = 'Aguarda numa paragem até o GPS confirmar que avançou.';
   TEXT.en.held = 'Waiting at a stop until GPS confirms it has moved on.';

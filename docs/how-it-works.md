@@ -23,6 +23,7 @@ Tap a vehicle to see the stops ahead of it, the first three at first and then al
 From 5 minutes ahead each has a margin, such as ± 4 min, which held 9 in 10 of the estimates we measured that far ahead (`margins` in `web/city.js`).
 The page asks the server only for the vehicle that is open, and again only once it has sent a new position: under half a kilobyte, about once a minute.
 
+- **May have passed:** by the estimate it reached the stop over half a minute ago, but no newer position has confirmed it. The stop itself still says "arriving".
 - **Without times:** vehicles off their route, on a line without a published path or real times, or silent for 4 minutes. The stops are listed on their own.
 - **Without stops:** vehicles whose route is not known, or that drive the opposite way of the trip they report. About 1 in 100 in Lisbon does, often to get to where its trip begins. No stop expects it until it is there.
 - **Metros, ferries and Porto's trams:** the arrival times of the timetable, and labelled so.

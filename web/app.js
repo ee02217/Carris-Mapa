@@ -835,7 +835,7 @@ function nextStops(p, lost) {
     ...aheadOf(timed ? s.next : s.nextPlain, ahead.map(([id, eta]) => {
       if (!timed || eta == null) return [id];
       const minutes = Math.round((eta - now()) / 60);
-      return [id, s.minutes(minutes), marginOf(minutes)];
+      return [id, minutes < 0 ? s.passed : s.minutes(minutes), marginOf(minutes)]; // the next GPS will tell
     })),
     muted(timed ? (demo ? s.demoNote : s.nextNote) : lost ? s.noTimesOff : s.noTimes),
   ];

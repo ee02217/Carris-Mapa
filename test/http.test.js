@@ -79,3 +79,14 @@ test('the same question gets one shared answer, each city and the demo have thei
   assert.equal(stop.cache, 'public, max-age=5');
   assert.equal((await get('/api/demo/network/other')).cache, 'no-store');
 });
+
+test('the timetable for planning trips is shared, and only given about now', async () => {
+  const hour = Math.floor(Date.now() / 3.6e6);
+  const res = await fetch(`${base}/api/demo/plan/${hour}`);
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=600');
+  const plan = await res.json();
+  assert.deepEqual([plan.version, plan.inForce, plan.start], ['demo', true, hour * 3600]);
+  assert.ok(plan.patterns.length);
+  for (const wrong of [hour + 9, 'x', 0]) assert.equal((await fetch(`${base}/api/demo/plan/${wrong}`)).status, 404);
+  assert.equal((await fetch(`${base}/api/plan/${hour}`)).status, 503); // no real timetable in this test
+});

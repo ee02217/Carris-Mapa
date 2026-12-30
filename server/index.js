@@ -9,6 +9,7 @@ import { gzip, gzipSync } from 'node:zlib';
 import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
 import { LivePoller, LiveState } from './live.js';
+import { planData } from './plan.js';
 import { inForce, trainsBetween, upcoming } from './schedule.js';
 import { TimetableStore } from './timetable.js';
 
@@ -112,6 +113,7 @@ const network = new WeakMap(); // timetable -> stops and lines, worked out once
 const LIVE = { keep: 1000, cache: 'public, max-age=2' };
 const TRAINS = { keep: 60_000, cache: 'public, max-age=60' };
 const SLOT = 900; // seconds, as in web/metro.js
+const PLAN = { keep: 600_000, cache: 'public, max-age=600' };
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
 const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
 const shared = new Map(); // what was asked -> { until, body, zipped }
@@ -144,6 +146,14 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
       version: tt.version, inForce: inForce(tt, Date.now() / 1000), ...trainsBetween(tt, slot * SLOT - 60, (slot + 1) * SLOT + 60),
     }));
   }
+  if (what === 'plan') {
+    // The timetable of the hours after this one, for the page to plan trips with. Also only about now.
+    const hour = Number(version);
+    if (!Number.isInteger(hour) || Math.abs(hour - Date.now() / 3.6e6) > 2) return json(req, res, 404, { error: 'only trips about now' });
+    const tt = store.current;
+    if (!tt) return json(req, res, 503, { error: 'no timetable yet' });
+    return share(req, res, `${place} plan ${tt.version} ${hour}`, PLAN, () => ({ version: tt.version, inForce: tt.services.size === 0 || inForce(tt, hour * 3600), ...planData(tt, hour) }));
+  }
   if (what === 'live' && !timetableOnly) {
     await poller.watch();
     // The page sends back what it last had, and gets only what is new since then.
@@ -154,7 +164,7 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
     const version = store.current?.version ?? null;
     const usable = version === state.version;
     return share(req, res, `${place} live ${state.epoch} ${after}`, LIVE, () => ({
-      now: Date.now() / 1000, feed: poller.status, every: poller.every, // milliseconds between looks at the feed
+      now: Date.now() / 1000, feed: poller.status, fits: !store.current || state.timetableFits(store.current), every: poller.every, // milliseconds between looks at the feed
       version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
     }));
   }

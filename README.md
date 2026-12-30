@@ -5,13 +5,15 @@ In Lisbon, all Carris city lines move live, except the funiculars and the Santa 
 
 In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
 
+- Search for a place, street, stop or line. Press **Go here** (**Ir para aqui**) on any of them, or on any point of the map, for up to three ways to get there from where you are or from a point you choose.
+- Each way shows when to leave, its steps, its route on the map and the next vehicle coming to your stop, live. Metro included, by timetable.
 - Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
 - The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.
 - Filter by trams, buses, metro or ferries, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
 - Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
-- Find the stops nearest to you, and save stops with the star. Your location never leaves the browser.
+- Find the stops nearest to you, and save stops with the star. Your location never leaves the browser, and neither do your searches.
 - A line lists its vehicles by direction, and says when several are off the planned route.
 - The information button in the search bar says why the project exists, what it uses and what inspired it.
 - Day and night maps, Portuguese and English.
@@ -91,6 +93,17 @@ The page marks them as estimates, gives the age of the GPS position, and keeps t
 
 Measurements behind these numbers are in `docs/feed-findings.md`.
 
+## How trips are planned
+
+The page does it, not the server, so neither the start nor the destination is sent anywhere. The server only sends the timetable
+of the next five hours, about 60 KB, the same for everybody and cached for ten minutes. After you choose a way, the page asks for the vehicles coming to the stop
+where you get on, as when you tap a stop.
+
+- `core/planner.js` finds the earliest arrival with one, two, three and four vehicles, and a second time with little walking. It shows the most sensible of these, with a penalty of six minutes for each change.
+- Times are from the published timetable. In Porto the page warns when the buses on the road do not follow it. Without a timetable for today, it says so and suggests nothing.
+- Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known.
+- Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 300 KB). House numbers are not included. Refresh them with `node scripts/make-places.js`.
+
 ## When something fails
 
 - **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
@@ -130,4 +143,4 @@ Vehicle models are original. This is not an official product of Carris, STCP, Tr
 ## Licence
 
 The code is under the [MIT licence](LICENSE): use it freely, and keep the copyright notice in copies.
-It does not cover the transit data, including the copies in `demo/`, the metro tracks in `server/tracks/`, or the map data and style, which have their own terms.
+It does not cover the transit data, including the copies in `demo/`, the metro tracks in `server/tracks/`, the places in `web/places-*.json` (OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)), or the map data and style, which have their own terms.

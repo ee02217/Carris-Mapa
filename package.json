@@ -18,6 +18,8 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
-    "gtfs-realtime-bindings": "^2.2.0"
+    "@mapbox/vector-tile": "^3.0.0",
+    "gtfs-realtime-bindings": "^2.2.0",
+    "pbf": "^5.2.1"
   }
 }

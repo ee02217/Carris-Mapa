@@ -19,7 +19,7 @@ export function runsOn(service, date) {
 }
 
 /** Today and yesterday as service days: when each started, and its date. */
-function serviceDays(now) {
+export function serviceDays(now) {
   // GTFS counts from twelve hours before noon, which differs from midnight on the
   // two days a year when the clocks change. Yesterday's service day still runs
   // after midnight, written as 24:xx and later.

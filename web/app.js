@@ -8,7 +8,9 @@ import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
 import { Metro, bare, inkOn, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
+import { Places } from './places.js';
 import { Api } from './sources.js';
+import { Trips } from './trip.js';
 import { VehicleLayer } from './vehicle-layer.js';
 
 // Measured on the real feed: a new position comes about every 40 s, or 60 s on
@@ -48,7 +50,8 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'about', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about', id }
+let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let camera = null; // null, 'follow' or 'ride'
 
@@ -85,7 +88,9 @@ map.addControl(new maplibregl.AttributionControl({
   compact: true, customAttribution: city.credit,
 }), 'bottom-right');
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'bottom-right');
+const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } });
+map.addControl(locate, 'bottom-right');
+locate.on('geolocate', ({ coords }) => trips.seen(coords));
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
 let started = false;
@@ -131,6 +136,7 @@ map.on('style.load', () => {
     id: 'ferry', type: 'line', source: 'metro', layout: { 'line-join': 'round' },
     paint: { 'line-color': ['get', 'colour'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 4], 'line-dasharray': [2.5, 1.5] },
   }, 'metro');
+  trips.addLayers(labels);
   const circle = {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14.5, 3.5, 17, 7],
     'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 2.5],
@@ -180,6 +186,7 @@ async function update(data) {
     return;
   }
   feed = data.feed;
+  fits = data.fits !== false;
   // Network delay can only make the server clock look slow, so keep the highest reading.
   const reading = data.now - Date.now() / 1000;
   if (skew == null || reading > skew || skew - reading > 10) skew = reading;
@@ -255,8 +262,8 @@ function addTrains() { for (const net of nets.values()) for (const [id, train] o
 
 const place = (v, time) => (v.train ? v : live ? v.guess : v.track).at(time);
 
-const visible = (name) => (line ? name === line : group === 'all' || group === groupOf(name));
-const detailFrom = () => (line ? 12.8 : 14); // dots below this zoom, models and badges above
+const visible = (name) => (trips.lines ? trips.lines.has(name) : line ? name === line : group === 'all' || group === groupOf(name));
+const detailFrom = () => (line || trips.lines ? 12.8 : 14); // dots below this zoom, models and badges above
 
 let lastPaint = 0;
 function tick(time) {
@@ -291,7 +298,7 @@ function frame(zoom, metresPerPixel) {
       if (picked?.id === id) open(null);
       continue;
     }
-    const chosen = picked?.type === 'vehicle' && picked.id === id;
+    const chosen = picked?.type === 'vehicle' ? picked.id === id : trips.vehicle === id;
     v.drawn = null;
     if (!chosen && !visible(p.info.line)) continue;
     // Raw positions carry no heading, so take it from the movement on screen.
@@ -357,8 +364,9 @@ function straight(p, heading, at) {
 }
 
 function drawPaths() {
+  trips.draw();
   const ids = new Set();
-  if (line) for (const id of routeOf(line).shapes) ids.add(id);
+  if (line && !trips.active) for (const id of routeOf(line).shapes) ids.add(id);
   const v = picked?.type === 'vehicle' && vehicles.get(picked.id);
   const own = v?.drawn?.info.shape;
   if (own) ids.add(own);
@@ -429,6 +437,7 @@ for (const event of ['dragstart', 'wheel']) map.on(event, (e) => { if (camera &&
 // --- Choosing things ---
 
 function open(next) {
+  if (!next || ['line', 'place'].includes(next.type)) trips.end(); // a vehicle or stop is only looked at on the way
   picked = next;
   if (camera) setCamera(null);
   stopInfo = null;
@@ -494,6 +503,7 @@ function openFromAddress() {
 
 map.on('click', (e) => {
   $('results').hidden = true;
+  if (trips.choosing) { trips.startFrom({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
   let best = null;
   const lift = map.getZoom() >= detailFrom() ? 14 : 0; // the badge sits above the vehicle
   for (const [id, v] of vehicles) {
@@ -511,9 +521,36 @@ map.on('click', (e) => {
   }
   if (best?.stop) openStop(best.stop, false);
   else if (best) openVehicle(best.id);
+  else if (trips.active) open({ type: 'trip' });
   else if (line) openLine(line, false);
-  else open(null);
+  else if (picked) open(null);
+  else openPlace({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }, false);
 });
+
+/** @param place { name, lat, lon, kind?, area? }, the name being null for a point on the map */
+function openPlace(place, fly = true) {
+  if (line) { line = null; showGroups(); filterStops(); }
+  open({ type: 'place', place });
+  if (fly) map.easeTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 15.5), offset: phone() ? [0, -60] : [180, 0] });
+}
+const places = new Places(city.places);
+const trips = new Trips({
+  map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
+  fits: () => fits, picked: () => picked, metro: nets.get('metro'), metroBadge, stop: (id) => stops.get(id), stops: () => stops, room: () => $('panel').offsetHeight,
+  changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
+  search: () => { $('search').value = ''; $('search').focus(); search(); },
+});
+function metroBadge(key) {
+  const colour = nets.get('metro').colours.get(key) ?? '#777777';
+  const e = el('span', { class: 'badge', textContent: nameOf(key) });
+  Object.assign(e.style, { background: colour, color: inkOn(colour) });
+  return e;
+}
+/** The search box asks for the start of a trip while one is being chosen. */
+function showStart() {
+  $('search').placeholder = trips.choosing ? t().chooseStart : t().search;
+  $('search').setAttribute('aria-label', $('search').placeholder);
+}
 
 // --- Interface ---
 
@@ -544,17 +581,23 @@ function search() {
   list.hidden = false;
   const compare = new Intl.Collator('pt', { numeric: true }).compare;
   const pick = (action) => () => { list.hidden = true; $('search').value = ''; $('search').blur(); action(); };
-  const near = q ? null : nearButton();
-  const foundLines = !q ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[timetabled(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => fold(label(n)).startsWith(q) || (q.length > 2 && fold(words).includes(q)))
-    .sort((a, b) => (fold(label(b[0])) === q) - (fold(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 8);
+  const near = q ? null : trips.choosing ? el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(() => trips.locate()) }, el('span', { class: 'star', textContent: '◎' }), el('span', { class: 'text', textContent: t().useMe }))) : nearButton();
+  const foundLines = !q || trips.choosing ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[timetabled(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => fold(label(n)).startsWith(q) || (q.length > 2 && fold(words).includes(q)))
+    .sort((a, b) => (fold(label(b[0])) === q) - (fold(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 5);
+  places.load().then((fresh) => { if (fresh && !list.hidden && $('search').value) search(); });
+  const foundPlaces = q.length < 2 ? [] : places.find(q, 6);
   const foundStops = !q ? [...favourites].map((id) => stops.get(id)).filter(Boolean) : q.length < 3 ? [] : [...stops.values()].filter((s) => fold(s.id) === q || fold(s.name).includes(q))
-    .sort((a, b) => Boolean(timetabled(b.id)) - Boolean(timetabled(a.id)) || compare(a.name, b.name)).slice(0, 12);
+    .sort((a, b) => Boolean(timetabled(b.id)) - Boolean(timetabled(a.id)) || compare(a.name, b.name)).slice(0, 10);
+  const title = (textContent) => el('li', { class: 'title', textContent });
   const row = (icon, title, detail, action) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(action) },
     icon, el('span', { class: 'text' }, title, el('small', { textContent: detail }))));
   list.replaceChildren(
     ...(near ? [near] : []),
     ...foundLines.map(([n, name]) => row(badge(n), name, '', () => openLine(n))),
-    ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => openStop(s.id))),
+    ...(foundPlaces.length ? [title(t().places)] : []),
+    ...foundPlaces.map((p) => row(el('span', { class: 'spot' }), p.name, [t().kinds[p.kind], p.area].filter(Boolean).join(', '), () => (trips.choosing ? trips.startFrom(p) : openPlace(p)))),
+    ...(foundPlaces.length && foundStops.length ? [title(t().stopsFound)] : []),
+    ...foundStops.map((s) => row(favourites.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => (trips.choosing ? trips.startFrom(s) : openStop(s.id)))),
   );
   if (!list.children.length) list.append(el('li', { class: 'none', textContent: t().noResults }));
 }
@@ -600,7 +643,8 @@ setInterval(() => { if (!document.hidden) loadStop(); }, 7000);
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  const body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel }[picked.type](picked.id);
+  const body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel() }[picked.type](picked.id);
+  panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
   if (body) {
     // Rebuild only when something changed, so taps and screen readers are not disturbed.
@@ -617,8 +661,15 @@ function showPanel() {
   document.documentElement.style.setProperty('--sheet', `${body && phone() ? panel.offsetHeight : 0}px`);
 }
 const heading = (...children) => el('div', { class: 'top' }, ...children,
-  el('button', { type: 'button', class: 'close', textContent: '×', ariaLabel: t().close, onclick: () => (picked?.type === 'line' ? openLine(null) : line ? openLine(line, false) : open(null)) }));
+  el('button', { type: 'button', class: 'close', textContent: '×', ariaLabel: t().close, onclick: () => (trips.active && picked?.type !== 'trip' ? open({ type: 'trip' }) : picked?.type === 'line' ? openLine(null) : line ? openLine(line, false) : open(null)) }));
 const muted = (textContent) => el('p', { class: 'muted', textContent });
+
+const goHere = (place) => el('button', { type: 'button', class: 'go', textContent: t().goHere, onclick: () => trips.goTo(place) });
+function placePanel() {
+  const { place } = picked;
+  const about = [t().kinds[place.kind], place.area].filter(Boolean).join(', ');
+  return [heading(el('h1', { textContent: place.name ?? t().pin })), about && muted(about), el('div', { class: 'actions' }, goHere(place))];
+}
 
 function vehiclePanel(id) {
   const p = vehicles.get(id)?.drawn;
@@ -705,7 +756,7 @@ function stopPanel(id) {
     store(city.saved, JSON.stringify([...favourites]));
     showPanel();
   } });
-  const top = [heading(el('h1', { textContent: stop.name }), star), chips];
+  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop))];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits } = stopInfo.data;
@@ -755,7 +806,7 @@ function showStatus() {
   const running = line || group !== 'all' ? [] : [...nets.values()].filter((net) => net.state === 'ok').map((net) => net.kind);
   let n = 0;
   let newest = 0;
-  for (const v of vehicles.values()) if (!v.train && visible(v.line)) { n++; newest = Math.max(newest, v.track.newest); }
+  for (const v of vehicles.values()) if (!v.train && (trips.active || visible(v.line))) { n++; newest = Math.max(newest, v.track.newest); }
   if (feed === 'frozen') out.textContent = s.frozen;
   else if (feed === 'down') out.replaceChildren(`${s.down} `, demo ? '' : link(s.tryDemo, `${city.path}?demo=1`));
   else if (!baseMap) out.textContent = s.noMap;
@@ -774,8 +825,7 @@ function showLang() {
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
   $('about').setAttribute('aria-label', about(language(), city.about).button);
   $('about').title = about(language(), city.about).button;
-  $('search').placeholder = s.search;
-  $('search').setAttribute('aria-label', s.search);
+  showStart();
   $('demo-banner').hidden = !demo;
   if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, city.path));
   showGroups();
@@ -786,7 +836,7 @@ $('theme').onclick = () => {
   dark = !dark;
   store('theme', dark ? 'dark' : 'light');
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  if (started) applyLook(map, dark);
+  if (started) { applyLook(map, dark); trips.drawn = null; drawPaths(); }
   showLang();
 };
 $('view').onclick = () => {
@@ -797,4 +847,4 @@ $('view').onclick = () => {
 $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
 setInterval(() => { addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
-window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera }; // for browser checks
+window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace }; // for browser checks

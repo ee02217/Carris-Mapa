@@ -11,6 +11,7 @@ All Carris lines move live, except the funiculars and the Santa Justa lift.
 - Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
 - Find the stops nearest to you, and save stops with the star. Your location never leaves the browser.
 - A line lists its vehicles by direction, and says when several are off the planned route.
+- The information button in the search bar says why the project exists, what it uses and what inspired it.
 - Day and night maps, Portuguese and English.
 - `/?line=28E` and `/?stop=2110` open a line or a stop directly.
 
@@ -78,7 +79,8 @@ For Porto, `node scripts/record-porto.js 10` makes the recording and the timetab
 
 ## How arrival estimates work
 
-From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop.
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
+corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.
@@ -99,6 +101,8 @@ Measurements behind these numbers are in `docs/feed-findings.md`.
 | `web/` | The page: MapLibre map and one instanced WebGL2 layer for all vehicles |
 | `demo/` | Three real lines per city, so the demo works even when the feeds cannot be reached |
 | `scripts/` | Feed measurement, movement replay, estimate check, demo data |
+
+To change the words of the information panel, edit `web/about.js`.
 
 ## Credits
 

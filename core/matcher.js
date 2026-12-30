@@ -15,6 +15,8 @@ export const DEFAULTS = {
   minMove: 15,          // metres moved before the direction of travel is trusted
   ambiguousMargin: 25,  // score gap under which two answers are "too close"
   acceptBackAfter: 3,   // consecutive backward fixes before we believe them
+  expected: 10,         // cost per fix of being far from where the timetable puts the vehicle;
+                        // settles which end of a circular line it is waiting at
   keep: 8,              // possible answers kept per vehicle
   memory: 0.97,         // how much of an answer's past score carries over; lower forgets
                         // which lap of a loop we are on, 1 never forgives a bad start
@@ -35,7 +37,8 @@ export class Matcher {
   }
 
   /**
-   * @param {{lat: number, lon: number, t: number, bearing?: number}} fix t in seconds
+   * @param {{lat: number, lon: number, t: number, bearing?: number, expected?: number}} fix
+   *   t in seconds, expected in metres along the shape
    * @returns null for a repeated or older fix, otherwise
    *   {mode: 'shape', t, x, y, s, offset, ambiguous} or {mode: 'raw', t, x, y}
    */
@@ -68,6 +71,7 @@ export class Matcher {
     for (const c of cands) {
       let score = c.offset;
       if (direction != null) score += 60 * (angle(direction, c.heading) / 180);
+      if (fix.expected != null) score += o.expected * Math.min(1, Math.abs(c.s - fix.expected) / 3000);
       let s = c.s;
       let back = false;
       if (this.hyps.length) {

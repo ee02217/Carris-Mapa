@@ -2,8 +2,9 @@ import maplibregl from './maplibre.js';
 import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shape.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { VehicleTrack } from '../core/playback.js';
+import { about } from './about.js';
 import { city, otherCity } from './city.js';
-import { duration, htmlLang, switchLang, t } from './i18n.js';
+import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
 import { PARTS, kindOf } from './models.js';
 import { Api } from './sources.js';
@@ -30,7 +31,7 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'about', id }
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let camera = null; // null, 'follow' or 'ride'
 
@@ -496,7 +497,7 @@ setInterval(() => { if (!document.hidden) loadStop(); }, 7000);
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  const body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel }[picked.type](picked.id);
+  const body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel }[picked.type](picked.id);
   panel.hidden = !body;
   if (body) {
     // Rebuild only when something changed, so taps and screen readers are not disturbed.
@@ -564,6 +565,20 @@ function linePanel(name) {
   ];
 }
 
+function aboutPanel() {
+  const { title, sections } = about(language(), city.about);
+  return [
+    heading(el('h1', { textContent: title })),
+    ...sections.flatMap((s) => [
+      el('h2', { textContent: s.title }),
+      s.text && el('p', { textContent: s.text }),
+      s.links && el('ul', { class: 'links' }, ...s.links.map(([name, href, detail]) => el('li', {},
+        el('a', { textContent: name, href, target: '_blank', rel: 'noopener' }), detail ? `: ${detail}` : ''))),
+    ]),
+  ];
+}
+$('about').onclick = () => { $('results').hidden = true; open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
+
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 function stopPanel(id) {
   const s = t();
@@ -623,6 +638,8 @@ function showLang() {
   $('view').textContent = `${live ? s.viewNow : s.viewGps(DELAY / 60)} ⇄`;
   $('view').title = live ? s.toGps : s.toNow;
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
+  $('about').setAttribute('aria-label', about(language(), city.about).button);
+  $('about').title = about(language(), city.about).button;
   $('search').placeholder = s.search;
   $('search').setAttribute('aria-label', s.search);
   $('demo-banner').hidden = !demo;

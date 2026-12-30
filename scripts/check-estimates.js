@@ -18,7 +18,7 @@ for (const dir of dirs) {
         const key = `${dir}|${v.id}|${leg.trip}`;
         if (!legs.has(key)) legs.set(key, { leg, fixes: new Map() });
         const { fixes } = legs.get(key);
-        for (const f of leg.fixes) if (f.s != null && !fixes.has(f.t)) fixes.set(f.t, { ...f, seenAt: now });
+        for (const f of leg.fixes) if (f.s != null && !fixes.has(f.t)) fixes.set(f.t, { ...f, seenAt: now, pace: state.pace.of(leg.line) });
       }
     }
   }
@@ -38,7 +38,7 @@ for (const { leg, fixes } of legs.values()) {
     for (const f of list.slice(0, k)) {
       if (f.s >= at[i] - 15 || f.seenAt >= real) continue;
       const run = runSeconds(timetable, leg, f, i, f.t);
-      if (run != null) errors.get(BANDS.find(([limit]) => real - f.seenAt < limit)[1]).push(f.t + run - real);
+      if (run != null) errors.get(BANDS.find(([limit]) => real - f.seenAt < limit)[1]).push(f.t + run * f.pace - real);
     }
   }
 }

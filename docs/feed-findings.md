@@ -1,7 +1,7 @@
 # What the Carris feeds really contain
 
 Measured on 29 December 2026 from 22:43 to 22:52, Lisbon time: 180 live downloads, 3 seconds apart, about 112 vehicles.
-**This is one late evening.** Repeat it at a weekday rush hour before relying on the figures for the whole day.
+**This is one late evening.** A morning rush hour is measured [further down](#morning-rush-hour).
 
 ## Claims from the brief
 
@@ -71,7 +71,7 @@ From 25 minutes of recordings, comparing about 21,000 estimates with when the ve
 | 5 to 10 minutes | 58 s | 2 min 34 s |
 | 10 to 20 minutes | 1 min 25 s | 4 min 6 s |
 
-Late evening traffic is light, so expect larger errors in the rush hour.
+These figures use the timetable's pace alone. The app now also learns the real pace, see below.
 
 ## Estimated now
 
@@ -91,6 +91,35 @@ The estimate gets worse when Carris delivers positions later: they were typicall
 No vehicle ever moved backwards. Vehicles stand still 29 to 63% of the time, partly at stops they have really left already.
 Letting them go two stops ahead lowers the error when positions are old (from 144 m to 92 m at 22:43), but more vehicles are then
 drawn too far ahead (30% instead of 12% by over 50 m) and have to wait for reality.
+
+## Morning rush hour
+
+Wednesday 30 December 2026, 07:57 to 08:18, about 18 minutes of recordings, 400 to 420 vehicles at a time.
+It is a holiday week, so an ordinary school day may be heavier.
+
+- Positions were typically 37 s old, fresher than in the evening.
+- Playback 2 minutes behind: 4 jumps in 12 minutes with 490 vehicles, none in the next 6. At least one bus was driving the opposite way to its announced trip.
+- Updates for one open page: 44 KB a minute, after 17 KB at the start.
+
+| Estimated now | Usual error | 9 in 10 within | 2 min behind, usual error |
+|---|---|---|---|
+| Buses | 78 m | 249 m | 504 m |
+| 15E | 53 m | 187 m | 427 m |
+| 28E | 46 m | 153 m | 276 m |
+
+Going two stops ahead instead of one made almost no difference here (66 m against 68 m), so waiting at the next stop stays.
+
+Vehicles were quicker than their timetable, so arrival estimates came out too late. The server now learns the real pace of each
+line over about 20 minutes. Measured on the same 55,000 estimates:
+
+| Time to arrival | Usual error before | Now | 9 in 10 before | Now |
+|---|---|---|---|---|
+| Under 2 minutes | 26 s | 20 s | 77 s | 59 s |
+| 2 to 5 minutes | 54 s | 42 s | 2 min 27 s | 1 min 51 s |
+| 5 to 10 minutes | 1 min 33 s | 1 min 9 s | 4 min 2 s | 3 min 3 s |
+
+It also helped or changed nothing in the evening recordings. Buses on circular lines waiting to leave were sometimes placed at the
+end of their route, which is the same spot. The timetable now settles which it is.
 
 ## Trips after midnight
 

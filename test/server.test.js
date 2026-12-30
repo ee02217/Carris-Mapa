@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { buildShape, offsetFrom, packPoints, pointAt, simplify, stopPositions, toLatLon, toMetres, unpackPoints } from '../core/shape.js';
 import { DemoFeed, readBundled } from '../server/demo.js';
-import { LivePoller, LiveState, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
+import { LivePoller, LiveState, Pace, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
 import { departures, lisbonSeconds, runsOn, upcoming } from '../server/schedule.js';
 import { patternFor } from '../server/timetable.js';
 
@@ -94,6 +94,39 @@ test('towards the next stop: distance, pace, and waiting for departure', () => {
   // The 23:58 trip, still at its first stop just before and just after midnight.
   assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(23, 57) })[2], 60);
   assert.equal(towardsNextStop(tt, { ...leg, first: 4 }, { s: 5, t: winter(24, 1) })[2], 0);
+});
+
+test('pace: learnt from real driving, blended with the timetable, and forgotten with time', () => {
+  const tt = world();
+  const leg = { pattern: tt.byDirection.get('R|0')[0], first: 0, line: '28E' };
+  const pace = new Pace();
+  pace.age(0);
+  assert.equal(pace.of('28E'), 1);
+  // 250 m to 500 m is planned to take 60 s; vehicles do it in 45 s.
+  for (let i = 0; i < 100; i++) pace.learn(tt, leg, { s: 250, t: 0 }, { s: 500, t: 45 });
+  assert.ok(pace.of('28E') > 0.75 && pace.of('28E') < 0.85, String(pace.of('28E')));
+  assert.ok(pace.of('other line') < 0.85); // a line without its own data follows the rest
+  const before = pace.all.plan;
+  pace.learn(tt, leg, { s: 0, t: 0 }, { s: 0, t: 60 }); // waiting at the start
+  pace.learn(tt, leg, { s: 600, t: 0 }, { s: 300, t: 30 }); // backwards
+  assert.equal(pace.all.plan, before);
+  pace.age(36000);
+  assert.ok(pace.of('28E') > 0.99);
+});
+
+test('a circular line waiting to leave is placed at its start, not its end', () => {
+  const tt = world();
+  const pattern = tt.byDirection.get('R|0')[0];
+  const ring = buildShape([[0, 0], [0, 600], [600, 600], [600, 0], [0, 0]].map(([x, y]) => toLatLon(x, y)));
+  tt.shapes.set('P', { geometry: ring });
+  pattern.at = [0, 600, 1200, 2400];
+  const s = new LiveState();
+  const t = winter(9, 58); // leaves at 10:00
+  s.ingest({ vehicles: [vehicle(-4, t), vehicle(-4, t + 30)] }, tt, t + 40);
+  assert.ok(s.snapshot()[0].legs[0].fixes.every((f) => f[1] < 100));
+  const late = new LiveState();
+  late.ingest({ vehicles: [vehicle(-4, winter(10, 11))] }, tt, winter(10, 11));
+  assert.ok(late.snapshot()[0].legs[0].fixes[0][1] > 2300); // due at the end by now
 });
 
 test('no estimate where the timetable has no real times', () => {

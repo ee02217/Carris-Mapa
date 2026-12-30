@@ -115,7 +115,7 @@ test('names in capitals become readable, and nothing else changes', () => {
 test('how far ahead a vehicle may be estimated', () => {
   const tt = world();
   const pattern = tt.byDirection.get('200|0')[0];
-  const next = (s, ahead) => towardsNextStop(tt, { pattern, first: 0 }, { s, t: Date.parse('2026-12-30T10:01:00Z') / 1000 }, ahead);
+  const next = (s, ahead) => towardsNextStop(tt, { pattern, first: 0 }, { s, t: Date.parse('2026-12-30T10:01:00Z') / 1000 }, { ahead });
   assert.deepEqual(next(450, 1), [900, 90, 0]);
   assert.deepEqual(next(450, 2), [2500, 390, 0]);
   assert.deepEqual(next(1000, 2)[0], 2500); // never past the last stop

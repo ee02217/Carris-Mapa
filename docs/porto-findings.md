@@ -61,6 +61,9 @@ The file ends on 1 January 2027. After that, live buses, routes and estimates go
 The price is that a bus is more often drawn too far ahead, and then waits for the real one. None moved backwards or jumped.
 The setting is `ahead` in `server/cities.js`.
 
+In Lisbon the estimates also learn each line's real pace from the last 20 minutes. Trying the same in Porto made them worse
+(1 min 48 s instead of 1 min 22 s at 5 to 10 minutes), because the pace is measured against a guessed trip. So it stays off for trips that are not in the timetable.
+
 ## Not known
 
 - **Summer time.** Live times are marked UTC, and in winter Lisbon time is the same, so we cannot tell if that is true. If they are really local time, buses will disappear when the clocks change on 28 March 2027. Check that day.

@@ -79,7 +79,9 @@ For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes
 
 ## How arrival estimates work
 
-From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop.
+From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
+corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
+This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Measurements behind these numbers are in `docs/feed-findings.md`.

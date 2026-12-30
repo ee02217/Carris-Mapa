@@ -5,15 +5,15 @@ const CITIES = {
     centre: [-9.1385, 38.714], centrePhone: [-9.1375, 38.7165], bearing: -15,
     bounds: [[-9.6, 38.35], [-8.35, 39.15]],
     margins: [[45, '7+'], [30, 7], [20, 6], [15, 5], [10, 5], [5, 4]], // from so many minutes ahead: minutes that held 9 in 10 estimates
-    trams: true, ferries: true, suburb: true, bus: 'bus', metro: 'metro', side: {},
+    trams: true, ferries: true, suburb: true, bus: 'bus', metro: 'metro', train: 'train', side: { Azambuja: 1 },
   },
   porto: {
     path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', about: 'porto', saved: 'stops-porto', places: 'porto',
     centre: [-8.614, 41.1465], centrePhone: [-8.6115, 41.1485], bearing: 10,
-    bounds: [[-9.05, 40.85], [-8.2, 41.55]],
+    bounds: [[-9.25, 40.4], [-7.85, 41.75]], // from Aveiro to Braga and Marco de Canaveses, by train
     trams: false, tramsByTimetable: true, rough: ['tram:18'], // the live data does not have them
     margins: [[45, '9+'], [30, 9], [20, 8], [15, 7], [10, 6], [5, 4]],
-    metro: 'metroPorto', side: { A: -2, B: -1, Bx: -1, C: 0, E: 1, F: 2 }, // these share a track through the centre, so draw them side by side
+    metro: 'metroPorto', train: 'trainPorto', side: { A: -2, B: -1, Bx: -1, C: 0, E: 1, F: 2, Leixões: -1, Braga: 1, Guimarães: 2, Marco: 3 }, // these share a track through the centre, so draw them side by side
     bus: 'busPorto', dot: 'dotPorto', // blue, like the buses
   },
 };

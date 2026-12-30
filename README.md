@@ -5,7 +5,7 @@
 # Olá Bus
 
 **Lisbon and Porto on the move, on a live 3D map.**<br>
-Buses, trams, metro and ferries, and how to get where you are going.
+Buses, trams, metro, urban trains and ferries, and how to get where you are going.
 
 *Os autocarros de Lisboa e do Porto e os elétricos de Lisboa, ao vivo num mapa 3D.*
 
@@ -43,7 +43,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
 - **Next stops:** tap any vehicle to see the stops ahead of it, and in about how many minutes. Tap a stop to open it.
 - **+ Metropolitana** adds the buses of Carris Metropolitana around Lisbon, with red numbers. It starts off, to keep the map light on a phone.
-- **Filter** by trams, buses, metro or ferries, or search for a line.
+- **Filter** by trams, buses, metro, trains or ferries, or search for a line.
 - **Find the stops near you.**
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
@@ -59,10 +59,12 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 | Buses | **Live**, Carris, and Carris Metropolitana with its button | **Live**, STCP |
 | Trams | **Live**, Carris | By timetable, lines 1, 18 and 22 |
 | Metro | Estimated from the metro's own waiting times, or by timetable without them | By timetable |
+| Urban trains | By timetable, CP: Sintra, Azambuja, Cascais and Sado lines | By timetable, CP: Aveiro, Braga, Guimarães, Marco and Leixões lines |
 | Ferries | By timetable, Transtejo Soflusa | |
 
 - **Live** vehicles are shown at an estimate of where they are now, from their last GPS position. A button switches to real GPS positions, 2 minutes behind. Tap a vehicle to see how old its data is.
-- **By timetable** means where the timetable puts them, not where they really are. We found no public data on where the trains, ferries and Porto trams are, and the page says so.
+- **By timetable** means where the timetable puts them, not where they really are. We found no public data that we may use on where the trains, ferries and Porto trams are, and the page says so.
+- CP's regional and long-distance trains are not shown.
 - Carris's funiculars and the Santa Justa lift are not shown.
 
 ## Run your own
@@ -98,13 +100,13 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 | [Strikes and disruptions](docs/notices.md) | How to switch a notice on, and the Lisbon metro's own messages |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
 | [Security](docs/security.md) | What protects the app, and a checklist for a home server and Cloudflare |
-| What the feeds contain | [Carris](docs/feed-findings.md), [Carris Metropolitana](docs/metropolitana-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |
+| What the feeds contain | [Carris](docs/feed-findings.md), [Carris Metropolitana](docs/metropolitana-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md), [CP's trains](docs/cp-findings.md) and [the ferries](docs/ferry-findings.md) |
 
 ## Inside the code
 
 | Path | Purpose |
 |---|---|
-| `server/tracks/` | The metro and Porto tram tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
+| `server/tracks/` | The metro, railway and Porto tram tracks between stations, from OpenStreetMap, made by `scripts/make-tracks.js` |
 | `server/trams/` | Stops and times of the Porto trams, copied by hand |
 | `core/` | Feed decoding, timetable reading, snapping and playback. Shared by server and page where needed |
 | `server/` | Daily timetable, shared live poll, web server |
@@ -125,13 +127,14 @@ Transit data:
 - Around Lisbon: [Carris Metropolitana](https://www.carrismetropolitana.pt), data of Transportes Metropolitanos de Lisboa (TML) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We change it: simpler paths, tidied stop names and estimated positions. If its site does not answer, the server takes the timetable copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2027).
 - Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
 - Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page). The trams: times and stops from the [STCP website](https://stcp.pt/pt/linhas), copied by hand.
+- Urban trains: [CP - Comboios de Portugal](https://www.cp.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2057).
 
-Metro and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
+Metro, railway and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 
 Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
-Vehicle models are original. This is not an official product of Carris, Carris Metropolitana, STCP, Transtejo Soflusa or either metro.
+Vehicle models are original. This is not an official product of Carris, Carris Metropolitana, STCP, CP, Transtejo Soflusa or either metro.
 
 ## Licence
 
 The code is under the [MIT licence](LICENSE): use it freely, and keep the copyright notice in copies.
-It does not cover the transit data, including the copies in `demo/`, the metro tracks in `server/tracks/`, the places in `web/places-*.json` (OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)), or the map data and style, which have their own terms.
+It does not cover the transit data, including the copies in `demo/`, the metro, railway and tram tracks in `server/tracks/`, the places in `web/places-*.json` (OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)), or the map data and style, which have their own terms.

@@ -4,18 +4,23 @@
 //   node scripts/make-tracks.js porto path/to/metro-gtfs.zip
 // The trams of Porto have no timetable file. Their stops come from server/trams/porto.json:
 //   node scripts/make-tracks.js porto-trams server/trams/porto.json
+// The urban trains of CP, whose file is for the whole country:
+//   node scripts/make-tracks.js cp-lisboa path/to/cp-gtfs.zip
+//   node scripts/make-tracks.js cp-porto path/to/cp-gtfs.zip
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { PbfReader } from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
 import { packPoints, simplify, toLatLon, toMetres } from '../core/shape.js';
 import { openGtfs } from '../core/gtfs-static.js';
 import { stationsAlong } from '../server/tracks.js';
+import { lineOf, withSkipped } from '../server/trains.js';
 
-const KINDS = { lisboa: ['subway'], porto: ['light_rail', 'subway', 'tram'], 'porto-trams': ['tram'] };
+const KINDS = { lisboa: ['subway'], porto: ['light_rail', 'subway', 'tram'], 'porto-trams': ['tram'], 'cp-lisboa': ['rail'], 'cp-porto': ['rail'] };
 const Z = 14;
 const [city, file] = process.argv.slice(2);
-if (!KINDS[city] || !file) throw new Error('Usage: node scripts/make-tracks.js lisboa|porto|porto-trams metro-gtfs.zip|trams.json');
+if (!KINDS[city] || !file) throw new Error('Usage: node scripts/make-tracks.js lisboa|porto|porto-trams|cp-lisboa|cp-porto gtfs.zip|trams.json');
 const trams = city === 'porto-trams';
+const cp = city.startsWith('cp-');
 const NEAR = trams ? 120 : 750; // three times the metres a station may be from its track
 
 const stops = [];
@@ -24,6 +29,21 @@ if (trams) {
   const data = JSON.parse(await readFile(file, 'utf8'));
   for (const [id, [name, lat, lon]] of Object.entries(data.stops)) stops.push({ id, name, lat, lon });
   for (const { ways } of Object.values(data.lines)) for (const way of ways) routes.push(way.stops.map(([id]) => id));
+} else if (cp) {
+  const gtfs = await openGtfs(file);
+  const all = new Map();
+  for await (const r of gtfs.rows('stops.txt')) all.set(r.stop_id, { id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon });
+  const kinds = new Map();
+  for await (const r of gtfs.rows('routes.txt')) kinds.set(r.route_id, r.route_short_name);
+  const trips = new Map();
+  for await (const r of gtfs.rows('trips.txt')) if (kinds.get(r.route_id) === 'U') trips.set(r.trip_id, []);
+  for await (const r of gtfs.rows('stop_times.txt')) trips.get(r.trip_id)?.push([+r.stop_sequence, r.stop_id]);
+  gtfs.close();
+  const lists = [...trips.values()].map((l) => l.sort((a, b) => a[0] - b[0]).map((s) => s[1])).filter((l) => lineOf(city.slice(3), 'U', all.get(l[0]).name, all.get(l.at(-1)).name));
+  const distinct = [...new Set(lists.map((l) => l.join('|')))].map((l) => l.split('|'));
+  const passing = withSkipped(distinct);
+  routes.push(...[...new Set(distinct.map((l) => passing(l).join('|')))].map((l) => l.split('|')));
+  for (const id of new Set(routes.flat())) stops.push(all.get(id));
 } else {
   const gtfs = await openGtfs(file);
   for await (const r of gtfs.rows('stops.txt')) if (!r.parent_station) stops.push({ id: r.stop_id, name: r.stop_name, lat: +r.stop_lat, lon: +r.stop_lon });
@@ -89,7 +109,16 @@ function cut(a, b) {
   return from < to ? [at(from), at(to)] : null;
 }
 const tiles = [];
-for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([x, y]);
+if (cp) { // long lines through much empty country: only the tiles near them
+  const near = new Set();
+  const spot = new Map(stops.map((s, i) => [s.id, spots[i]]));
+  for (const route of routes) route.slice(1).forEach((id, i) => {
+    const [a, b] = [spot.get(route[i]), spot.get(id)];
+    const steps = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) * 2) + 1;
+    for (let k = 0; k <= steps; k++) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) near.add(`${Math.floor(a[0] + ((b[0] - a[0]) * k) / steps) + dx},${Math.floor(a[1] + ((b[1] - a[1]) * k) / steps) + dy}`);
+  });
+  tiles.push(...[...near].map((t) => t.split(',').map(Number)));
+} else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([x, y]);
 async function read([x, y]) {
   const url = template.replace('{z}', Z).replace('{x}', x).replace('{y}', y);
   const res = await fetch(url).catch(() => fetch(url));
@@ -157,7 +186,7 @@ function options(id) {
   const picked = [...(used.get(id) ?? [])].map((n) => [n, away(id, n) - 60]);
   // Nodes nearby on the same track add nothing: keep those that are the nearest of their neighbours.
   for (const [n, d] of own) if (nodes[n].to.length > 2 || nodes[n].to.every(([m]) => away(id, m) >= d)) picked.push([n, d]);
-  return picked.slice(0, 16);
+  return picked.slice(0, cp ? 40 : 16); // a railway station may have many tracks side by side
 }
 /** Every place where the next station can be reached, from each of the places at the one before. */
 function onwards(before, last, id) {
@@ -187,6 +216,11 @@ for (const route of routes) {
     let here = before ? onwards(before, route[i - 1], id) : options(id).map(([n, d]) => ({ n, cost: d, heading: null, trail: [n], ways: [] }));
     // The trams of Porto have a cab at both ends, and turn back at a stop.
     if (trams && before && !here.length) here = onwards(before.map((o) => ({ ...o, heading: null })), route[i - 1], id);
+    // At a large station the points between two of its tracks may be missing: go on from another one.
+    if (cp && before && !here.length) {
+      const again = onwards(options(route[i - 1]).map(([n, d]) => ({ n, cost: d, heading: null, trail: [n], ways: [] })), route[i - 1], id);
+      if (again.length) { settle(before, route.slice(0, i)); here = again; }
+    }
     if (before) {
       if (!here.length) { // a gap: finish what there is, and start afresh from here
         missing.add([route[i - 1], id].sort().join('|'));

@@ -130,7 +130,7 @@ export class Trips {
       return;
     }
     const { way } = this;
-    // The vehicle to wait for next: of the first ride that has not left yet. Ferries send no positions, and only one metro announces its trains.
+    // The vehicle to wait for next: of the first ride that has not left yet. Ferries and CP's trains send no positions, and only one metro announces its trains.
     const known = (l) => !timetabled(l.line) || Boolean(this.app.netOf(l.line)?.liveLines.has(l.line));
     const k = way.legs.findIndex((l) => l.board > this.app.now() - (timetabled(l.line) ? 60 : 300) && known(l));
     const leg = way.legs[k];
@@ -206,7 +206,7 @@ export class Trips {
       this.marks.push(new maplibregl.Marker({ element: e }).setLngLat([p.lon, p.lat]).addTo(map));
     };
     if (trip) { mark(trip.to, 'to'); if (trip.from) mark(trip.from, 'from'); }
-    for (const id of ['metro', 'tram']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', way ? 0.25 : 1);
+    for (const id of ['metro', 'train', 'tram']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', way ? 0.25 : 1);
     if (!way) { map.getSource('trip').setData(empty); return; }
     const paint = () => {
       const line = (coordinates, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
@@ -335,7 +335,7 @@ export class Trips {
     way.walks.forEach((w, k) => {
       const leg = way.legs[k];
       const ferry = leg && timetabled(leg.line) === 'ferry';
-      const nameAt = (stop) => (ferry ? s.terminal(stop.name) : stop.name); // stations nearby have the same names
+      const nameAt = (stop) => (ferry ? s.terminal(stop.name) : leg && timetabled(leg.line) === 'train' ? s.railway(stop.name) : stop.name); // stations nearby have the same names
       foot(w, leg ? nameAt(leg.stops[0]) : trip.to.name ?? s.pin.toLowerCase());
       if (!leg) return;
       const live = trip.live?.leg === leg ? trip.live : null;

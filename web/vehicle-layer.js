@@ -69,18 +69,20 @@ class Atlas {
     const [fill, ink, edge = '#fff'] = { tram: ['#f5b800', '#1d2329'], bus: ['#1d2329', '#fff'], busNight: ['#e3e9ee', '#1d2329', '#0f1720'], dotPorto: ['#1b86e0', '#fff'], picked: ['#1558c0', '#fff'], late: ['#b3261e', '#fff'] }[style] ?? [style, inkOn(style)]; // a metro line is its own colour
     c.fillStyle = fill;
     c.strokeStyle = edge;
-    c.lineWidth = 5;
+    c.lineWidth = text.length > 5 ? 3.5 : 5;
     c.beginPath();
-    if (text) c.roundRect(x + 10, y + 8, CELL_W - 20, CELL_H - 16, 14);
+    const long = text.length > 5; // the name of a railway line: a slim badge, drawn larger on the map
+    if (long) c.roundRect(x + 5, y + 14, CELL_W - 10, CELL_H - 28, 10);
+    else if (text) c.roundRect(x + 10, y + 8, CELL_W - 20, CELL_H - 16, 14);
     else c.arc(x + CELL_W / 2, y + CELL_H / 2, 24, 0, 7);
     c.stroke();
     c.fill();
     if (text) {
       c.fillStyle = ink;
-      c.font = '700 34px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      c.font = long ? '700 22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : '700 34px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 2);
+      c.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + (long ? 1 : 2), CELL_W - 18);
     }
     const W = this.canvas.width;
     const H = this.canvas.height;

@@ -1,7 +1,7 @@
 // Original low-poly models, in metres. +y is forward, +x right, +z up.
 //
 // Each vertex is position, normal, colour. A few colours are signals to the shader:
-//   red 1.5         the colour of the metro or ferry line
+//   red 1.5         the colour of the metro, railway or ferry line
 //   red below 0     soft shadow on the ground, strength 0 to 1
 //   red -10 to -11  headlight beam on the ground, only on the dark map
 //   red 2 to 3      window glass, lit from inside on the dark map
@@ -359,10 +359,70 @@ const boat = [
   ...box([-0.18, -4.25, 13], [0.18, -3.85, 13.4], LAMP), ...mirror((s) => box([s * 4.05 - 0.2, 14.6, 3.4], [s * 4.05 + 0.2, 15, 3.8], LAMP)),
 ];
 
-export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
+// CP's urban trains, after photos of them and without the operator's logo. The roofs are ours: their
+// stripe shows the line. Around Lisbon: ribbed steel, dark doors with red beside them, and a red front.
+const CRIMSON = [0.84, 0.13, 0.14];
+const COAL = [0.2, 0.21, 0.23];
+const against = (k, y, z, w, h, proud, colour) => box([Math.min(k * 1.3, k * proud), y, z], [Math.max(k * 1.3, k * proud), y + w, z + h], colour);
+const trainCar = (nose, lamp) => {
+  const end = 11.3;
+  const side = end - nose * 1.7; // where the steel ends and the red front begins
+  const doors = [-8.2, -0.75, 5.6];
+  return [
+    ...shadow(1.45, end + 0.1), ...wheels([-9, -6.6, 6.6, 9], 1.2, 0.45), ...box([-1.2, -5.4, 0.35], [1.2, 5.4, 1], DARK),
+    ...box([-1.45, -end, 0.95], [1.45, side, 3.45], STEEL),
+    ...mirror((k) => [1.1, 1.36, 1.62, 1.88].flatMap((z) => against(k, -end, z, side + end, 0.1, 1.465, RIB))),
+    ...mirror((k) => [-6.2, 1.2].flatMap((y) => against(k, y, 2.15, 4.2, 0.95, 1.47, GLASS))),
+    ...mirror((k) => doors.flatMap((y) => [...against(k, y - 0.42, 1, 2.34, 2.3, 1.475, CRIMSON), ...against(k, y, 1, 1.5, 2.3, 1.49, COAL), ...against(k, y + 0.2, 2.05, 0.42, 0.95, 1.5, GLASS), ...against(k, y + 0.88, 2.05, 0.42, 0.95, 1.5, GLASS)])),
+    ...box([-1.45, -end, 3.45], [1.45, side, 3.95], [0.66, 0.68, 0.71], [0.45, 0, 0]),
+    ...box([-0.5, -end + 0.3, 3.93], [0.5, side, 4.02], LINE), ...mirror((k) => box([k * 0.78 - 0.16, -7.5, 3.8], [k * 0.78 + 0.16, 4.5, 4.05], GREY)),
+    ...(nose ? [
+      ...box([-1.47, side, 1.35], [1.47, end + 0.05, 2.2], CRIMSON, [0.04, 0.06, 0]), ...box([-1.45, side, 2.2], [1.45, end, 3.5], CRIMSON, [0.1, 0.5, 0]),
+      ...box([-1.4, side, 3.5], [1.4, end - 0.5, 3.95], CRIMSON, [0.45, 0.35, 0]), ...box([-1.4, side, 0.35], [1.4, end - 0.05, 1.35], COAL, [0, -0.08, 0]),
+      ...box([-1.18, side, 2.22], [1.18, end + 0.06, 3.3], [0.06, 0.07, 0.08], [0.1, 0.42, 0]), ...box([-0.45, end - 0.5, 3.32], [0.45, end - 0.34, 3.48], SIGN, [0, 0.06, 0]),
+      ...mirror((k) => box([k * 0.88 - 0.26, end - 0.05, 1.5], [k * 0.88 + 0.26, end + 0.1, 1.72], lamp)),
+    ] : []),
+  ];
+};
+const coupling = (y) => box([-1.05, y - 0.35, 0.9], [1.05, y + 0.35, 3.6], DARK, [0.15, 0, 0]);
+const trainFront = [...trainCar(1, LAMP), ...beam(11.6, 14), ...coupling(-11.5)];
+const trainMid = [...trainCar(0), ...coupling(-11.5)];
+const trainRear = [...trainCar(1, REAR), ...coupling(-11.5)];
+
+// Around Porto: light grey with a dark band of windows, yellow around red doors and at the ends of
+// each car, and a yellow front with a large black windscreen over a dark grey bumper.
+const PALE = [0.72, 0.74, 0.77];
+const SUN = [0.99, 0.72, 0.07];
+const BUMPER = [0.27, 0.28, 0.32];
+const trainPortoCar = (nose, lamp) => {
+  const end = 8.05;
+  const side = end - nose * 1.8;
+  const doors = [-4.9, 3.1];
+  return [
+    ...shadow(1.45, end + 0.1), ...wheels([-6.9, -5, 5, 6.9], 1.2, 0.42), ...box([-1.2, -4, 0.35], [1.2, 4, 0.9], DARK),
+    ...box([-1.45, -end, 0.85], [1.45, side, 3.4], PALE),
+    ...mirror((k) => [...against(k, -end, 0.9, 1.1, 2.5, 1.465, SUN), ...(nose ? against(k, side - 0.9, 0.9, 0.9, 2.5, 1.465, SUN) : against(k, end - 1.1, 0.9, 1.1, 2.5, 1.465, SUN))]),
+    ...mirror((k) => against(k, -end + 1.1, 1.85, side + end - 2, 1.1, 1.47, GLASS)),
+    ...mirror((k) => doors.flatMap((y) => [...against(k, y - 0.45, 0.9, 2.3, 2.5, 1.48, SUN), ...against(k, y, 0.95, 1.4, 2.35, 1.495, [0.85, 0.17, 0.13]), ...against(k, y + 0.2, 1.75, 0.38, 1.2, 1.505, GLASS), ...against(k, y + 0.82, 1.75, 0.38, 1.2, 1.505, GLASS)])),
+    ...box([-1.45, -end, 3.4], [1.45, side, 3.85], [0.55, 0.57, 0.6], [0.45, 0, 0]),
+    ...mirror((d) => (nose && d > 0 ? [] : box([-1.46, Math.min(d * end, d * (end - 1.1)), 3.4], [1.46, Math.max(d * end, d * (end - 1.1)), 3.87], SUN, [0.45, 0, 0]))),
+    ...box([-0.5, -end + 0.2, 3.84], [0.5, side, 3.94], LINE), ...mirror((k) => box([k * 0.8 - 0.16, -4.5, 3.7], [k * 0.8 + 0.16, 3, 3.98], GREY)),
+    ...(nose ? [
+      ...box([-1.47, side, 1.4], [1.47, end, 2], SUN, [0.03, 0.12, 0]), ...box([-1.45, side, 2], [1.45, end - 0.1, 3.45], SUN, [0.1, 0.85, 0]),
+      ...box([-1.35, side, 3.45], [1.35, end - 0.95, 3.88], [0.55, 0.57, 0.6], [0.4, 0.4, 0]), ...box([-1.44, side, 0.35], [1.44, end + 0.12, 1.4], BUMPER, [0, 0.1, 0]),
+      ...box([-1.12, side, 1.55], [1.12, end + 0.05, 3.32], [0.05, 0.05, 0.07], [0.06, 0.88, 0]), ...box([-0.6, end - 0.78, 2.98], [0.6, end - 0.58, 3.2], SIGN, [0, 0.12, 0]),
+      ...mirror((k) => box([k * 1.24 - 0.18, end - 0.12, 1.5], [k * 1.24 + 0.18, end + 0.06, 1.82], lamp)),
+    ] : []),
+  ];
+};
+const trainPortoFront = [...trainPortoCar(1, LAMP), ...beam(8.4, 14), ...coupling(-8.25)];
+const trainPortoMid = [...trainPortoCar(0), ...coupling(-8.25)];
+const trainPortoRear = [...trainPortoCar(1, REAR), ...coupling(-8.25)];
+
+export const MODELS = { trainFront, trainMid, trainRear, trainPortoFront, trainPortoMid, trainPortoRear, boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('train:') ? 'train' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
@@ -374,6 +434,9 @@ export const PARTS = {
     { model: 'portoFront', at: 13.05, base: 5 }, { model: 'portoMid', at: 4.35, base: 5 },
     { model: 'portoMid', at: -4.35, base: 5 }, { model: 'portoRear', at: -13.05, base: 5, reversed: true },
   ] },
+  // Four cars each. CP's timetable does not say how long a train is: some are two of these coupled.
+  train: { length: 92, height: 4.1, parts: [34.5, 11.5, -11.5, -34.5].map((at, i) => ({ model: ['trainFront', 'trainMid', 'trainMid', 'trainRear'][i], at, base: 15.6, reversed: i === 3 })) },
+  trainPorto: { length: 66, height: 4, parts: [24.75, 8.25, -8.25, -24.75].map((at, i) => ({ model: ['trainPortoFront', 'trainPortoMid', 'trainPortoMid', 'trainPortoRear'][i], at, base: 11.9, reversed: i === 3 })) },
   ferry: { length: 44, height: 13, parts: [{ model: 'boat', at: 0, base: 26 }] }, // our size too
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   suburb: { length: 12, height: 3.3, parts: [{ model: 'busSuburb', at: 0, base: 6.4 }] },

@@ -72,6 +72,7 @@ test('vehicles heading to a stop: order, passed stops and estimates', () => {
   const c = s.approaching(tt, 'C', 1040);
   assert.deepEqual(c.map((v) => [v.id, v.stopsAway, v.eta]), [['W', 1, 1000 + 72], ['V', 2, 1000 + 60 + 120]]);
   assert.deepEqual(s.approaching(tt, 'B', 1040).map((v) => v.id), ['V']);
+  assert.deepEqual([c[0].ends, s.approaching(tt, 'D', 1040)[0].ends], [false, true]);
   assert.deepEqual(s.approaching(tt, 'C', 1000 + 241), []); // too old to promise anything
 });
 

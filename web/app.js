@@ -575,7 +575,7 @@ function stopPanel(id) {
     ...top,
     el('h2', { textContent: s.coming }),
     coming.length ? el('ul', {}, ...coming.map((c) => row(
-      { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.dest,
+      { type: 'button', onclick: () => openVehicle(c.id, 'follow') }, c.line, c.ends ? s.ends : c.dest,
       `${s.stopsAway(c.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - c.t) / 5) * 5))}`,
       c.eta == null ? '' : s.minutes(Math.round((c.eta - now()) / 60)),
     ))) : muted(feed === 'down' ? s.down : feed === 'frozen' ? s.frozen : s.nobody),

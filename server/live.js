@@ -99,6 +99,7 @@ export class LiveState {
       const run = runSeconds(timetable, leg, fix, next.index, now);
       out.push({
         id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t,
+        ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
         eta: run == null ? null : Math.round(fix.t + run),
       });
     }

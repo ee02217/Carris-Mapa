@@ -11,7 +11,7 @@ const [zip, ...dirs] = process.argv.slice(2);
 const timetable = await readTimetable(zip);
 // An estimate counts only if the recording goes on this long after it. Otherwise the vehicles
 // that turned out late would be missing from the long estimates, and those would look too good.
-const LATER = Number(process.env.LATER ?? 900);
+const LATER = 600;
 const BANDS = [[120, 'under 2 min'], [300, '2 to 5 min'], [600, '5 to 10 min'], [900, '10 to 15 min'], [1200, '15 to 20 min'], [1800, '20 to 30 min'], [2700, '30 to 45 min'], [Infinity, 'over 45 min']];
 const groups = new Map(['on the way', 'waiting to leave', 'at the first stop, trip not in the timetable'].map((g) => [g, new Map(BANDS.map(([, name]) => [name, []]))]));
 

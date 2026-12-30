@@ -792,7 +792,7 @@ function aheadOf(title, list) {
   ];
 }
 /** The margin that held 9 in 10 of the estimates we measured this far ahead, see docs/feed-findings.md. Too small to mention for the nearest. */
-const marginOf = (minutes) => { if (demo) return null; const m = city.margins.find(([from]) => minutes >= from)?.[1]; return m ? `± ${m} min` : null; };
+const marginOf = (minutes) => { const m = !demo && city.margins.find(([from]) => minutes >= from)?.[1]; return m ? `± ${m} min` : null; };
 function nextStops(p, lost) {
   const s = t();
   if (!nextInfo) return [el('h2', { textContent: s.nextPlain }), muted('…')];

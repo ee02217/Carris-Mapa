@@ -43,6 +43,14 @@ where you get on, as when you tap a stop.
 - Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known. It never walks across the Tagus.
 - Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 350 KB for Lisbon). House numbers are not included. Refresh them with `node scripts/make-places.js`.
 
+## Saved stops
+
+- The star on a stop's card saves it in the browser's own storage, apart for Lisbon and Porto. The map then opens with the next three departures of each saved stop, unless the address opens a line or a stop. Without saved stops, nothing about them shows on the map.
+- Departures come from the same shared answer as the card of a stop. The page asks every 20 seconds, only for the saved stops that can be seen in the open panel, and not while the page is hidden or the panel folded.
+- `~` marks an estimate from GPS. Times from the timetable say so.
+- The name and place are saved with the id. If a new timetable gives the stop another id, the page finds it again by its name, within 150 m. If it is gone, the panel says so and offers to remove it.
+- Clearing the browser's data deletes the list, and so may the browser itself. Safari does it after seven days of use without a visit to the site, but not for a site added to the home screen.
+
 ## How visits are counted
 
 - **Here now** is the number of maps on a screen in Lisbon and Porto together. Each page calls the server once a minute while it is visible, and once more when it is closed or put in the background. A page that goes silent is forgotten after about two minutes. After a restart the number stays hidden for about a minute, until every open page has called again.

@@ -1,30 +1,56 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" width="80" height="80" alt="">
+
 # Olá Bus
 
-Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros and the Tagus ferries are there too, by timetable.
-In Lisbon, all Carris city lines move live, except the funiculars and the Santa Justa lift.
+**Lisbon and Porto on the move, on a live 3D map.**<br>
+Buses, trams, metro and ferries, and how to get where you are going.
 
-In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
+*Os autocarros de Lisboa e do Porto e os elétricos de Lisboa, ao vivo num mapa 3D.*
 
-- Search for a place, street, stop or line. Press **Go here** (**Ir para aqui**) on any of them, or on any point of the map, for up to three ways to get there from where you are or from a point you choose.
-- Each way shows when to leave, its steps, its route on the map and the next vehicle coming to your stop, live. Metro and ferries included, by timetable.
-- Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
-- The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.
-- Filter by trams, buses, metro or ferries, or search for a line or stop. A line shows its route and stops.
-- Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
-- Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
-- Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
-- Find the stops nearest to you, and save stops with the star. Your location never leaves the browser, and neither do your searches.
-- A line lists its vehicles by direction, and says when several are off the planned route.
-- The information button in the search bar says why the project exists, what it uses and what inspired it.
-- Day and night maps that change at the real sunrise and sunset of the city, also while the page is open. The ☾ or ☀ button overrides that until the next sunrise or sunset.
-- Portuguese and English.
-- `/?line=28E` and `/?stop=2110` open a line or a stop directly.
+<a href="https://olabus.sasnas.org/"><img src="docs/images/open-map.svg" width="280" height="56" alt="Open the live map"></a>
 
-| Phone | Desktop |
-|---|---|
-| ![Live map at 375 px](docs/images/live375.jpg) | ![Live map at 1280 px](docs/images/live1280.jpg) |
+**[olabus.sasnas.org](https://olabus.sasnas.org/)** · [Porto](https://olabus.sasnas.org/porto) · [Tram 28E](https://olabus.sasnas.org/?line=28E)
 
-## Run
+Nothing to install and no account. Made for phones, in Portuguese and English.
+
+<a href="https://olabus.sasnas.org/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/lisbon-night.jpg">
+    <img src="docs/images/lisbon-day.jpg" alt="Central Lisbon in 3D, with buses, trams and metro trains, each with its line number">
+  </picture>
+</a>
+
+</div>
+
+## What you can do
+
+| Plan a trip | Check a stop | Follow a tram | Switch to Porto |
+|:---:|:---:|:---:|:---:|
+| ![Three ways to get to Torre de Belém, with times](docs/images/trip.jpg) | ![A stop with its lines and the vehicles on the way](docs/images/stop.jpg) | ![A 28E tram on the night map](docs/images/tram-night.jpg) | ![Blue STCP buses and the metro in the centre of Porto](docs/images/porto.jpg) |
+| Up to three ways to get there, with walking and changes | What is coming, and in about how many minutes | See its route and last stop, or ride along | Every STCP bus, and the metro |
+
+- **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
+- **Filter** by trams, buses, metro or ferries, or search for a line.
+- **Find the stops near you**, and save the ones you use with the star.
+- **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
+- **Private:** your location and your searches never leave the browser.
+
+## What is live and what is not
+
+| | Lisbon | Porto |
+|---|---|---|
+| Buses | **Live**, Carris | **Live**, STCP |
+| Trams | **Live**, Carris | Not shown, not in STCP's data |
+| Metro | By timetable | By timetable |
+| Ferries | By timetable, Transtejo Soflusa | |
+
+- **Live** vehicles are shown at an estimate of where they are now, from their last GPS position. A button switches to real GPS positions, 2 minutes behind. Tap a vehicle to see how old its data is.
+- **By timetable** means where the timetable puts them, not where they really are. We found no public data on where the trains and ferries are, and the page says so.
+- Carris's funiculars and the Santa Justa lift are not shown.
+
+## Run your own
 
 Needs Node 22 or later.
 
@@ -35,84 +61,29 @@ npm install
 npm start
 ```
 
-- Live map: http://localhost:8080
-- Porto: http://localhost:8080/porto
-- Demo with simulated vehicles, clearly labelled: http://localhost:8080/?demo=1 and http://localhost:8080/porto?demo=1
-
+Then open http://localhost:8080, or http://localhost:8080/porto for Porto.
 The first start downloads the timetables (about 50 MB for Lisbon and 6 MB for Porto), so give it a minute. After that it refreshes daily.
 On a new visit, vehicles stand still for up to a minute or so until each has sent a second position.
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `PORT` | `8080` | Web port |
-| `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
-| `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
-| `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
-| `DATA_DIR` | `./data` | Where the timetable is kept |
+No connection to the feeds? http://localhost:8080/?demo=1 and http://localhost:8080/porto?demo=1 show simulated vehicles, clearly labelled.
 
-## Run it all the time at home
-
-With Docker, which restarts it after a crash or reboot:
+To keep it running at home with Docker:
 
 ```sh
 docker build -t ola-bus .
 docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-data:/app/data ola-bus
 ```
 
-If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
+## Learn more
 
-The same two commands work on a paid server later. See `docs/hosting.md`.
+| Guide | What is in it |
+|---|---|
+| [How it works](docs/how-it-works.md) | Movement, arrival estimates, trip planning, and what happens when a source fails |
+| [Running it](docs/running.md) | Settings, Docker, tests and measurements |
+| [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
+| What the feeds contain | [Carris](docs/feed-findings.md), [STCP](docs/porto-findings.md), [the metros](docs/metro-findings.md) and [the ferries](docs/ferry-findings.md) |
 
-## Check
-
-```sh
-npm test                                    # decoding, snapping, loops, playback, server
-npm run inspect -- --minutes 10 --every 3   # measures the real feeds
-node scripts/load.js 300                  # simulates 300 open pages against your own running server
-node scripts/replay.js data/gtfs.zip data/inspect/live-<number>            # measures movement on that recording
-node scripts/check-now.js data/gtfs.zip data/inspect/live-<number>         # measures "estimated now" against the real positions
-node scripts/check-estimates.js data/gtfs.zip data/inspect/live-<number>   # measures the arrival estimates
-```
-
-For Porto, `node scripts/record-porto.js 10` makes the recording, `AHEAD=2` goes before the `check-now.js` command, and the timetable is `data/porto/gtfs.zip`.
-
-## How movement works
-
-1. The server polls Carris every 5 seconds and STCP every 10, for everybody, and only while someone has the page open.
-2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
-3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
-4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
-5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
-6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
-
-## How arrival estimates work
-
-From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
-corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
-This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
-The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
-
-Measurements behind these numbers are in `docs/feed-findings.md`.
-
-## How trips are planned
-
-The page does it, not the server, so neither the start nor the destination is sent anywhere. The server only sends the timetable
-of the next five hours, about 60 KB, the same for everybody and cached for ten minutes. After you choose a way, the page asks for the vehicles coming to the stop
-where you get on, as when you tap a stop.
-
-- `core/planner.js` finds the earliest arrival with one, two, three and four vehicles, and a second time with little walking. It shows the most sensible of these, with a penalty of six minutes for each change.
-- Times are from the published timetable. In Porto the page warns when the buses on the road do not follow it. Without a timetable for today, it says so and suggests nothing.
-- Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known. It never walks across the Tagus.
-- Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 350 KB for Lisbon). House numbers are not included. Refresh them with `node scripts/make-places.js`.
-
-## When something fails
-
-- **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
-- **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
-- **The browser has no WebGL 2:** the page says what to turn on.
-- **The base map is down:** vehicles, routes and stops are shown on a plain background.
-
-## Layout
+## Inside the code
 
 | Path | Purpose |
 |---|---|

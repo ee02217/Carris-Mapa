@@ -1,6 +1,6 @@
 # Olá Bus
 
-Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros are there too, by timetable.
+Live buses in Lisbon and Porto, and Lisbon's trams, on a 3D map. Both metros and the Tagus ferries are there too, by timetable.
 In Lisbon, all Carris city lines move live, except the funiculars and the Santa Justa lift.
 
 In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in its data. What its feeds contain is in `docs/porto-findings.md`.
@@ -8,7 +8,8 @@ In Porto, `/porto` shows every STCP bus the same way. STCP's trams are not in it
 - Search for a place, street, stop or line. Press **Go here** (**Ir para aqui**) on any of them, or on any point of the map, for up to three ways to get there from where you are or from a point you choose.
 - Each way shows when to leave, its steps, its route on the map and the next vehicle coming to your stop, live. Metro included, by timetable.
 - Both metros, with their lines, stations and trains. **Trains are shown where the timetable puts them, not live**, because neither metro publishes train positions. The page says so. See `docs/metro-findings.md`.
-- Filter by trams, buses or metro, or search for a line or stop. A line shows its route and stops.
+- The Transtejo Soflusa ferries in Lisbon, in the same way: **by timetable, not live**. See `docs/ferry-findings.md`.
+- Filter by trams, buses, metro or ferries, or search for a line or stop. A line shows its route and stops.
 - Tap a stop for its lines, the vehicles heading there with estimated arrival, and the next timetabled departures.
 - Vehicles are shown at an estimate of where they are now. A switch shows real GPS positions instead, 2 minutes behind.
 - Tap a vehicle for its planned route, destination, last stop, last GPS position and data age. Follow it, or ride along.
@@ -131,12 +132,13 @@ The idea comes from [metropolitano.pt](https://metropolitano.pt), a live 3D map 
 Transit data:
 
 - Lisbon: [Carris](https://www.carris.pt), and [Metropolitano de Lisboa](https://www.metrolisboa.pt/dados-abertos/) (timetable, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). If the metro's site does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716).
+- Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
 - Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page).
 
 Metro tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 
 Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
-Vehicle models are original. This is not an official product of Carris, STCP or either metro.
+Vehicle models are original. This is not an official product of Carris, STCP, Transtejo Soflusa or either metro.
 
 ## Licence
 

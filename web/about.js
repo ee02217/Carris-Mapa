@@ -3,16 +3,17 @@
 const CITIES = {
   lisbon: {
     data: [['Carris GTFS', 'https://www.carris.pt']],
+    ferry: [['Transtejo Soflusa GTFS', 'https://ttsl.pt'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/mdb-2921', null]],
     metro: [['Metropolitano de Lisboa GTFS', 'https://www.metrolisboa.pt/dados-abertos/', 'CC BY-SA 4.0'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/tld-716', null]],
     pt: {
-      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, e o metro.',
+      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro e os barcos do Tejo.',
       data: 'horários, percursos e posições GPS',
-      official: 'Este projeto não é um produto oficial da Carris nem do Metropolitano de Lisboa.',
+      official: 'Este projeto não é um produto oficial da Carris, do Metropolitano de Lisboa nem da Transtejo Soflusa.',
     },
     en: {
-      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, and the metro.',
+      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro and the Tagus ferries.',
       data: 'timetables, routes and GPS positions',
-      official: 'This is not an official Carris or Metropolitano de Lisboa product.',
+      official: 'This is not an official Carris, Metropolitano de Lisboa or Transtejo Soflusa product.',
     },
   },
   porto: {
@@ -38,17 +39,17 @@ const TEXT = {
   pt: {
     button: 'Sobre este projeto', title: 'Sobre o',
     why: 'Porquê este projeto', reason: 'Sobretudo porque é um projeto divertido. E, com sorte, ajuda Portugal a avançar na qualidade da digitalização.', uses: 'O que usa', inspiration: 'Inspiração', source: 'o código desse projeto', honest: 'O que está a ver', code: 'Código',
-    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro', metro: 'horários do metro', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
+    tiles: 'mapa de base', schema: 'esquema dos dados do mapa de base', tracks: 'dados do mapa, locais da pesquisa e linhas do metro', metro: 'horários do metro', ferry: 'horários dos barcos', ferryCopy: 'cópia do horário dos barcos, usada se o site da Transtejo Soflusa não responder', copy: 'cópia do horário do metro, usada se o site do metro não responder', drawing: 'desenho do mapa 3D',
     inspired: 'A ideia vem do metropolitano.pt, o mapa 3D ao vivo do metro de Lisboa, de Jose Maria Martins. O código deste projeto é independente.',
-    estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.',
+    estimated: 'As posições são estimadas para agora, a partir do último GPS e do horário. O botão "Estimado agora" muda para posições reais, com 2 minutos de atraso. O metro é diferente: os comboios aparecem onde o horário os põe, porque o metro não divulga a posição deles.', ferries: 'Os barcos também aparecem pelo horário: não encontrámos dados públicos com a posição deles.',
     licence: 'Feito por Sérgio Sá. Código aberto, com licença MIT.',
   },
   en: {
     button: 'About this project', title: 'About',
     why: 'Why this project', reason: 'Mostly because it is a fun project. And hopefully it helps Portugal move ahead in the quality of its digitalisation.', uses: 'What it uses', inspiration: 'Inspiration', source: 'the code of that project', honest: 'What you are seeing', code: 'Code',
-    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places and metro tracks', metro: 'metro timetables', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
+    tiles: 'base map', schema: 'schema of the base map data', tracks: 'map data, searchable places and metro tracks', metro: 'metro timetables', ferry: 'ferry timetables', ferryCopy: 'copy of the ferry timetable, used if the Transtejo Soflusa site does not answer', copy: 'copy of the metro timetable, used if the metro site does not answer', drawing: 'drawing the 3D map',
     inspired: 'The idea comes from metropolitano.pt, the live 3D map of the Lisbon metro by Jose Maria Martins. This project has its own separate code.',
-    estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.',
+    estimated: 'Positions are estimated for now, from the last GPS and the timetable. The "Estimated now" button switches to real positions, 2 minutes behind. The metro is different: trains are shown where the timetable puts them, because the metro does not publish their positions.', ferries: 'The ferries are shown by timetable too: we found no public data on their positions.',
     licence: 'Made by Sérgio Sá. Open source, under the MIT licence.',
   },
 };
@@ -62,10 +63,11 @@ export function about(lang, city = 'lisbon') {
     title: `${s.title} Olá Bus`,
     sections: [
       { title: s.why, text: s.reason },
-      { title: s.honest, text: `${own[lang].what} ${s.estimated}` },
+      { title: s.honest, text: `${own[lang].what} ${s.estimated}${own.ferry ? ` ${s.ferries}` : ''}` },
       { title: s.uses, links: [
         ...own.data.map(([name, address]) => [name, address, own[lang].data]),
         ...own.metro.map(([name, address, licence]) => [name, address, licence === null ? s.copy : s.metro + (licence ? `, ${licence}` : '')]),
+        ...(own.ferry ?? []).map(([name, address, copy]) => [name, address, copy === null ? s.ferryCopy : s.ferry]),
         ['OpenStreetMap', 'https://www.openstreetmap.org/copyright', s.tracks],
         ['OpenFreeMap', 'https://openfreemap.org', s.tiles],
         ['OpenMapTiles', 'https://openmaptiles.org', s.schema],

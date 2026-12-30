@@ -93,7 +93,7 @@ test('says when the timetable is not the one being run', () => {
 
 test('the newest listed timetable is used, whatever the order', () => {
   const file = (url, last_modified, format = 'ZIP') => ({ url, last_modified, format });
-  assert.equal(newestTimetable({ result: { resources: [file('a', '2026-09-04T11:00:00'), file('b', '2026-12-16T12:23:05'), file('c', '2026-11-16T16:47:12'), file('d', '2027-01-01T00:00:00', 'PDF')] } }), 'b');
+  assert.equal(newestTimetable({ result: { resources: [file('https://x/a', '2026-09-04T11:00:00'), file('https://x/b', '2026-12-16T12:23:05'), file('https://x/c', '2026-11-16T16:47:12'), file('https://x/d', '2027-01-01T00:00:00', 'PDF')] } }), 'https://x/b');
   assert.throws(() => newestTimetable({ result: { resources: [] } }), /No timetable/);
 });
 

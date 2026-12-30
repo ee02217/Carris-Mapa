@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { decodeEntities } from '../core/fiware.js';
 import { decodeVehiclePositions } from '../core/gtfs-rt.js';
 import { readableName } from '../core/names.js';
+import { atMost } from './protect.js';
 
 const CARRIS = 'https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS';
 const PORTO_DATA = 'https://dadosabertos.cm-porto.pt/api/3/action/package_show?id=horarios-paragens-e-rotas-stcp';
@@ -24,10 +25,12 @@ const BERTHS = {
 const kept = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const tracks = (city) => kept(`./tracks/${city}.json`);
 
-async function get(url, timeout = 10_000) {
+const LARGEST = 250e6; // bytes; the largest today is the Carris timetable, 50 MB
+const LARGEST_LIVE = 20e6;
+async function get(url, timeout = 10_000, largest = LARGEST) {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res;
+  return atMost(res, largest);
 }
 /** The Porto servers now and then drop a connection, and answer the next one. */
 async function patiently(action, tries = 3) {
@@ -42,7 +45,7 @@ async function patiently(action, tries = 3) {
 /** Porto publishes every timetable at a new address, next to all the old ones. */
 export function newestTimetable({ result }) {
   const when = (r) => Date.parse(r.last_modified ?? r.created) || 0;
-  const zips = (result?.resources ?? []).filter((r) => /zip|gtfs/i.test(r.format) && r.url);
+  const zips = (result?.resources ?? []).filter((r) => /zip|gtfs/i.test(r.format) && /^https:/.test(r.url));
   if (!zips.length) throw new Error('No timetable listed');
   return zips.reduce((a, b) => (when(b) > when(a) ? b : a)).url;
 }
@@ -54,7 +57,7 @@ export const CITIES = {
     every: 5000,
     ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
-    live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`)).arrayBuffer())),
+    live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`, 10_000, LARGEST_LIVE)).arrayBuffer())),
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
     ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },
   },
@@ -68,7 +71,7 @@ export const CITIES = {
       const url = newestTimetable(await patiently(async () => (await get(PORTO_DATA, 20_000)).json()));
       return patiently(() => get(url, timeout));
     },
-    raw: () => patiently(async () => (await get(PORTO_LIVE)).text()),
+    raw: () => patiently(async () => (await get(PORTO_LIVE, 10_000, LARGEST_LIVE)).text()),
     live: async () => decodeEntities(JSON.parse(await CITIES.porto.raw())),
     metro: { tracks: tracks('porto'), timetable: (timeout) => patiently(() => get(METRO_PORTO, timeout)) },
     tram: { data: kept('./trams/porto.json'), tracks: tracks('porto-trams') }, // copied by hand, see server/trams.js

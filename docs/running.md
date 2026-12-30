@@ -25,6 +25,8 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 
 If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
 
+Open to the internet? Use the stricter command and the checklist in [security.md](security.md).
+
 The same two commands work on a paid server later. See [hosting.md](hosting.md), which also covers how many people one server takes and the Cloudflare cache.
 
 ## Porto's tram times

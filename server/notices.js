@@ -8,6 +8,7 @@ import { lisbonSeconds } from './schedule.js';
 /** What a notice can be about. */
 export const TARGETS = {
   carris: { city: 'lisboa', kind: 'live' },
+  metropolitana: { city: 'lisboa', kind: 'cm' },
   'metro-lisboa': { city: 'lisboa', kind: 'metro' },
   ferries: { city: 'lisboa', kind: 'ferry' },
   stcp: { city: 'porto', kind: 'live' },

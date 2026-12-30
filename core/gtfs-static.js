@@ -4,12 +4,16 @@ import { createRequire } from 'node:module';
 
 const yauzl = createRequire(import.meta.url)('yauzl');
 
-/** Streaming CSV: quotes, escaped quotes, newlines in quotes, CRLF and BOM. */
-export async function* parseCsv(chunks) {
+/**
+ * Streaming CSV: quotes, escaped quotes, newlines in quotes, CRLF and BOM.
+ * @param keep optional: (line, head) => false for lines not worth taking apart, which is most of the work
+ */
+export async function* parseCsv(chunks, keep = null) {
   const dec = new TextDecoder();
   let head = null;
   let rest = '';
   const row = (line) => {
+    if (head && keep && !keep(line, head)) return null;
     const cells = line.includes('"') ? quotedCells(line) : line.split(',');
     if (cells.length === 1 && cells[0] === '') return null;
     if (!head) { head = cells.map((h) => h.trim()); return null; }
@@ -74,10 +78,10 @@ export async function openGtfs(path) {
   return {
     files: [...entries].map(([name, e]) => ({ name, bytes: e.uncompressedSize })),
     has: (name) => entries.has(name),
-    async* rows(name) {
+    async* rows(name, keep) {
       const e = entries.get(name);
       if (!e) return;
-      yield* parseCsv(await zip.openReadStreamPromise(e));
+      yield* parseCsv(await zip.openReadStreamPromise(e), keep);
     },
     close: () => zip.close(),
   };

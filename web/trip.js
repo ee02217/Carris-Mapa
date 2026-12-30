@@ -7,6 +7,7 @@ import { network, plan } from '../core/planner.js';
 import { pointAt, stopPositions, toLatLon, toMetres } from '../core/shape.js';
 import { t } from './i18n.js';
 import { bare, timetabled } from './metro.js';
+import { suburban } from './suburb.js';
 
 const FRESH = 120_000; // milliseconds a known position of the person is good for
 const SOON = 3 * 3600; // seconds ahead: notices that begin by then are shown with the ways
@@ -68,11 +69,12 @@ export class Trips {
   // --- Working out the ways ---
 
   async #network() {
-    const { api, now, stop, nets } = this.app;
+    const { api, now, stop, nets, suburb } = this.app;
     const hour = Math.floor(now() / 3600);
     const notices = this.app.notices();
-    if (this.net?.hour === hour && this.net.notices === notices && this.net.version === api.version && !this.net.left.some(([, why]) => why === 'missing')) return this.net;
-    const [bus, ...others] = await Promise.all([api.plan(hour), ...[...nets.values()].map((n) => n.api.plan(hour).catch(() => null))]);
+    if (this.net?.hour === hour && this.net.notices === notices && this.net.version === api.version && this.net.suburb === (suburb?.on ? suburb.api.version : false) && !this.net.left.some(([, why]) => why === 'missing')) return this.net;
+    const around = suburb?.on ? suburb.api : null;
+    const [bus, far, ...others] = await Promise.all([api.plan(hour), around?.plan(hour).catch(() => null), ...[...nets.values()].map((n) => n.api.plan(hour).catch(() => null))]);
     // Right after opening the page its stops may still be on their way.
     for (let i = 0; bus.stops.length && !(api.version === bus.version && stop(bus.stops[0])); i++) {
       if (i === 60) throw new Error('the page has no stops yet');
@@ -80,13 +82,17 @@ export class Trips {
     }
     const parts = [{ data: withoutHalted(bus, 'live', notices), stopOf: stop }];
     const left = []; // what cannot be part of the ways, and why
+    if (around) {
+      if (far?.inForce && far.version === around.version) parts.push({ data: withoutHalted(far, 'cm', notices), stopOf: (id) => suburb.stops.get(id), prefix: 'cm:' });
+      else left.push(['cm', far && !far.inForce ? 'expired' : 'missing']);
+    }
     for (const [i, net] of [...nets.values()].entries()) {
       const data = others[i];
       if (data?.inForce && net.api.version !== data.version) await net.look().catch(() => {}); // its stations are not loaded yet
       if (data?.inForce && net.api.version === data.version) parts.push({ data: withoutHalted(data, net.kind, notices), stopOf: (id) => net.stops.get(id), prefix: net.keyOf('') });
       else left.push([net.kind, data && !data.inForce ? 'expired' : 'missing']);
     }
-    this.net = { hour, notices, version: bus.version, net: network(parts), expired: !bus.inForce, left };
+    this.net = { hour, notices, version: bus.version, suburb: around ? around.version : false, net: network(parts), expired: !bus.inForce, left };
     return this.net;
   }
   async #search() {
@@ -141,7 +147,7 @@ export class Trips {
         this.app.changed();
         return;
       }
-      const { coming } = await this.app.api.stop(leg.stops[0].id);
+      const { coming } = await this.app.sourceOf(leg.line).stop(bare(leg.stops[0].id));
       if (this.trip !== trip || this.way !== way) return;
       const same = coming.filter((c) => c.line === leg.line && c.eta != null && !c.ends && (k === 0 || c.eta >= way.legs[k - 1].alight));
       // The very trip, or else the next vehicle going the same way.
@@ -168,11 +174,11 @@ export class Trips {
     map.addLayer({ id: 'trip', type: 'line', source: 'trip', filter: ['!', ['get', 'walk']], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': width } }, before);
     map.addLayer({ id: 'trip-walk', type: 'line', source: 'trip', filter: ['get', 'walk'], layout, paint: { 'line-color': ['get', 'colour'], 'line-width': 4, 'line-dasharray': [0.2, 1.8] } }, before);
   }
-  #colour(line) { return this.app.netOf(line)?.colours.get(line) ?? (this.app.badge(line).classList.contains('tram') ? '#c98a00' : '#1558c0'); }
+  #colour(line) { return this.app.colourOf(line) ?? (this.app.badge(line).classList.contains('tram') ? '#c98a00' : '#1558c0'); }
 
   /** The part of a line's path between two stops, or straight from stop to stop when it has none. */
   #path(leg) {
-    const own = (this.app.netOf(leg.line)?.api ?? this.app.api).shapes.get(bare(leg.shape));
+    const own = this.app.sourceOf(leg.line).shapes.get(bare(leg.shape));
     const at = own && stopPositions(own, leg.all);
     if (!at) return leg.stops.map((s) => [s.lon, s.lat]);
     const [a, b] = [at[leg.i], at[leg.j]];
@@ -182,8 +188,9 @@ export class Trips {
     return [end(a), ...between, end(b)];
   }
   async #needPaths(way) {
-    await Promise.all([undefined, ...this.app.nets.values()].map((net) => (net?.api ?? this.app.api)
-      .needShapes(way.legs.filter((l) => l.shape && this.app.netOf(l.line) === net).map((l) => bare(l.shape)))));
+    const { sourceOf } = this.app;
+    const legs = way.legs.filter((l) => l.shape);
+    await Promise.all([...new Set(legs.map((l) => sourceOf(l.line)))].map((source) => source.needShapes(legs.filter((l) => sourceOf(l.line) === source).map((l) => bare(l.shape)))));
   }
   draw() {
     const { map } = this.app;
@@ -282,11 +289,11 @@ export class Trips {
   }
   #again() { return this.app.el('div', { class: 'actions' }, this.app.el('button', { type: 'button', textContent: t().again, onclick: () => { Object.assign(this.trip, { chosen: null, live: null }); this.#search(); } })); }
   #warnings(ways) {
-    const buses = ways.some((w) => w.legs.some((l) => !timetabled(l.line)));
+    const misfit = ways.some((w) => w.legs.some((l) => !timetabled(l.line) && !this.app.fits(l.line)));
     const s = t();
     const notice = (textContent) => this.app.el('p', { class: 'notice', textContent });
     return [
-      this.net.expired ? notice(s.expired) : buses && !this.app.fits() && notice(s.misfit),
+      this.net.expired ? notice(s.expired) : misfit && notice(s.misfit),
       ...this.#told(ways).map((n) => this.app.noticeBox(n, this.way ? '' : s.leftOut)),
       ...this.net.left.map(([kind, why]) => this.app.muted(s[kind + (why === 'expired' ? 'Expired' : 'Missing')])),
     ];
@@ -295,8 +302,8 @@ export class Trips {
   #told(ways) {
     const { now } = this.app;
     const all = this.app.notices();
-    const used = (n) => ways.some((w) => w.legs.some((l) => noticesFor([n], timetabled(l.line) ?? 'live', bare(l.line), l.board, l.alight).length));
-    return all.filter((n) => used(n) || (!this.way && !n.warn && n.from < now() + SOON && now() < n.until));
+    const used = (n) => ways.some((w) => w.legs.some((l) => noticesFor([n], timetabled(l.line) ?? (suburban(l.line) ? 'cm' : 'live'), bare(l.line), l.board, l.alight).length));
+    return all.filter((n) => (n.kind !== 'cm' || this.app.suburb?.on) && (used(n) || (!this.way && !n.warn && n.from < now() + SOON && now() < n.until)));
   }
   #option(way, i) {
     const { el } = this.app;
@@ -338,9 +345,9 @@ export class Trips {
         leg.later.length ? el('small', { textContent: s.nextOnes(leg.later.map(clock).join(', ')) }) : null,
         live?.metro ? el('button', { type: 'button', class: 'live', disabled: !live.id, onclick: () => this.app.openVehicle(live.id, 'follow') }, s.metroTrain(clock(live.eta), Math.round(wait))) : null,
         live && !live.metro ? el('button', { type: 'button', class: 'live', onclick: () => this.app.openVehicle(live.id, 'follow') },
-          s.liveAt(live.line, Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })) : null,
+          s.liveAt(bare(live.line), Math.max(0, Math.round(wait))), el('small', { textContent: `${s.stopsAway(live.stopsAway)}, ${s.ago(duration(Math.round(Math.max(0, now() - live.t) / 5) * 5))}` })) : null,
         tight ? el('small', { textContent: s.tight }) : null,
-        live && !live.metro && this.app.fits() && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
+        live && !live.metro && this.app.fits(leg.line) && live.trip !== leg.trip && live.eta > leg.board + 180 ? el('small', { textContent: s.unseen(clock(leg.board)) }) : null);
       steps.push(step(this.#badge(leg.line), s.towards((ferry ? leg.stops[leg.stops.length - 1].name : leg.dest) ?? ''), s.boardAt(nameAt(leg.stops[0]), leg.j - leg.i), clock(leg.board), more));
       steps.push(step(el('span', { class: 'pin' }), s.getOff(leg.stops[leg.stops.length - 1].name), null, clock(leg.alight)));
     });

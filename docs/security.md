@@ -43,7 +43,7 @@ Under Settings, Rules, Rulesets, a branch ruleset for `main` with **Require a pu
      --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 200 ola-bus
    ```
 
-   GitHub starts the app with these same limits on every pull request. Memory reached about 400 MB in a test with both cities.
+   GitHub starts the app with these same limits on every pull request. Memory reached about 550 MB in a test with both cities and Carris Metropolitana.
    With `127.0.0.1`, other devices at home can no longer open it by the computer's own address.
 3. **Keep it up to date.** Turn on automatic security updates of the system, update `cloudflared`, and build again with `--pull` once a month, which also brings a patched Node.
 4. **Keep the tunnel token and the metro key secret.** Never put them in the repository. If one was ever shown somewhere, make a new one, in the Cloudflare dashboard or the metro's API store.

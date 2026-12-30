@@ -102,7 +102,19 @@ const makeBus = ({ side, skirt, posts, top, skirtTop = 0.5, extra = [] }) => [
     ...box([s * 1.42 - 0.1, 5.8, 1.75], [s * 1.42 + 0.1, 5.98, 2.3], DARK),
   ]),
 ];
-const bus = makeBus({ side: YELLOW, skirt: DEEP, posts: YELLOW, top: YELLOW });
+const BLACK = [0.07, 0.08, 0.09];
+const at = (s, from, to, y0, z0, y1, z1, colour) => box([Math.min(s * from, s * to), y0, z0], [Math.max(s * from, s * to), y1, z1], colour);
+
+// Carris: a warm yellow over a blue-grey skirt, black from the windows up to a white roof, and yellow corners.
+const AMBER = [0.97, 0.68, 0.05];
+const bus = makeBus({
+  side: AMBER, skirt: [0.17, 0.27, 0.37], posts: BLACK, top: WHITE, skirtTop: 0.62,
+  extra: [
+    ...mirror((s) => at(s, 1.2, 1.262, -5.7, 2.42, 5.5, 2.62, BLACK)),
+    ...mirror((s) => [...at(s, 1.1, 1.275, -6, 1.33, -5.62, 2.72, AMBER), ...at(s, 1.17, 1.272, 5.42, 1.33, 5.74, 2.4, AMBER)]),
+    ...box([-1.1, 5.4, 2.55], [1.1, 5.82, 2.92], BLACK, [0.1, 0.1, 0]), ...box([-0.85, 5.72, 2.56], [0.85, 5.9, 2.82], SIGN, [0, 0.04, 0]),
+  ],
+});
 
 // STCP: blue above dark windows, white sides, an orange line and a grey skirt. The real roof
 // is mostly white, but this map is seen from above, so here the blue covers it.
@@ -115,6 +127,25 @@ const busPorto = makeBus({
     ...mirror((s) => box([Math.min(s * 1.2, s * 1.275), -5.9, 2.5], [Math.max(s * 1.2, s * 1.275), 5.3, 2.86], BLUE)), // the band is tall
     ...box([-1.2, 5.4, 2.55], [1.2, 5.84, 3.02], DARK, [0.1, 0.1, 0]), // black round the front sign
     ...box([-0.85, 5.72, 2.58], [0.85, 5.9, 2.86], SIGN, [0, 0.04, 0]),
+  ],
+});
+
+// Carris Metropolitana: a brighter yellow down to the road, a tall black band, and a white roof inside a broad
+// yellow edge. The white arches are a hint of the pattern on the real ones, and not the operator's logo.
+const LEMON = [1, 0.84, 0.03];
+const arches = (s, y0) => [0, 1].flatMap((n) => Array.from({ length: 8 }, (_, i) => {
+  const [a, b] = [i, i + 1].map((k) => (k / 8) * Math.PI);
+  const on = (angle, r) => [s * 1.285, y0 + n * 0.9 - Math.cos(angle) * r, 1.62 + Math.sin(angle) * r * 1.5];
+  const f = [on(a, 0.5), on(b, 0.5), on(b, 0.4), on(a, 0.4)];
+  return face(s > 0 ? f.reverse() : f, WHITE);
+}).flat());
+const busSuburb = makeBus({
+  side: LEMON, skirt: LEMON, posts: BLACK, top: LEMON, skirtTop: 0.33,
+  extra: [
+    ...mirror((s) => at(s, 1.2, 1.275, -5.9, 1.2, 5.5, 1.5, BLACK)), ...mirror((s) => at(s, 1.2, 1.262, -5.9, 2.36, 5.5, 2.62, BLACK)),
+    ...mirror((s) => [...arches(s, -4.9), ...arches(s, s > 0 ? 2 : 2.6)]),
+    ...box([-0.86, -5.5, 2.98], [0.86, 5.3, 3.03], WHITE), ...box([-0.7, 1, 3.03], [0.7, 3.2, 3.22], WHITE, [0.1, 0.1, 0.1]),
+    ...box([-1.1, 5.4, 2.5], [1.1, 5.82, 2.78], BLACK, [0.1, 0.1, 0]), ...box([-0.85, 5.72, 2.5], [0.85, 5.9, 2.74], SIGN, [0, 0.04, 0]),
   ],
 });
 
@@ -328,10 +359,10 @@ const boat = [
   ...box([-0.18, -4.25, 13], [0.18, -3.85, 13.4], LAMP), ...mirror((s) => box([s * 4.05 - 0.2, 14.6, 3.4], [s * 4.05 + 0.2, 15, 3.8], LAMP)),
 ];
 
-export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, historic, historicPorto, articEnd, articMid, articRear };
+export const MODELS = { boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
@@ -345,6 +376,7 @@ export const PARTS = {
   ] },
   ferry: { length: 44, height: 13, parts: [{ model: 'boat', at: 0, base: 26 }] }, // our size too
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
+  suburb: { length: 12, height: 3.3, parts: [{ model: 'busSuburb', at: 0, base: 6.4 }] },
   historic: { length: 8.5, height: 4.6, parts: [{ model: 'historic', at: 0, base: 2.9 }] },
   tram: { length: 9.4, height: 4.8, parts: [{ model: 'historicPorto', at: 0, base: 2.9 }] }, // the trams of Porto
   artic: {

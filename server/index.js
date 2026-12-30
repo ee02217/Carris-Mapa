@@ -30,7 +30,7 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro, ferry, tram } = CITIES[city];
+  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro, ferry, tram, cm } = CITIES[city];
   const store = new TimetableStore(join(DATA, prefix), timetable, { name });
   const state = new LiveState({ only, ahead });
   // The demo uses today's network when we have it, and a small bundled one when we do not.
@@ -38,12 +38,19 @@ async function open(city) {
   const demoStore = { get current() { return store.current ?? bundled; } };
   const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
+  // The other buses around Lisbon: a second operator with a feed of its own.
+  const polled = (dir, { timetable, live, every, ahead, spacing, ...reading }) => {
+    const store = new TimetableStore(dir, timetable, reading);
+    const state = new LiveState({ ahead, spacing });
+    return { store, state, poller: new LivePoller({ store, state, source: live, every }) };
+  };
   // The metro, the ferries and the trams of Porto have a timetable only, so there is nothing to poll.
   const byTimetable = (dir, source) => ({
     store: source.data ? tramStore(source) : new TimetableStore(join(DATA, prefix, dir), source.timetable, { metro: source }),
     state: new LiveState(), poller: { status: 'timetable', error: null, running: false, watch() {} }, timetableOnly: true,
   });
   return {
+    ...(cm && process.env.METROPOLITANA !== 'off' && { cm: polled(join(DATA, prefix, 'cm'), cm) }),
     metro: byTimetable('metro', metro),
     ...(ferry && { ferry: byTimetable('ferry', ferry) }),
     ...(tram && { tram: byTimetable('tram', tram) }),
@@ -238,7 +245,7 @@ async function answer(req, res, url, { store, state, poller, timetableOnly }, [w
       const halts = told();
       const order = new Intl.Collator('pt', { numeric: true }).compare;
       return {
-        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now, { halted: (line, t) => halted(halts, timetableOnly ? kind : 'live', line, t) }),
+        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now, { halted: (line, t) => halted(halts, kind === 'demo' ? 'live' : kind, line, t) }),
         lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
       };
     });
@@ -271,7 +278,7 @@ async function handle(req, res) {
     }
     return json(req, res, 200, visits.counts());
   }
-  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|tram\/)?(.+)$/.exec(path);
+  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|tram\/|cm\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
@@ -309,7 +316,7 @@ server.keepAliveTimeout = 120_000;
 
 // One after the other: reading a timetable is the heaviest thing the server does.
 async function refresh() {
-  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry, c.tram]).filter(Boolean)) {
+  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry, c.tram, c.cm]).filter(Boolean)) {
     await store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
   }
 }

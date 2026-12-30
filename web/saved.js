@@ -1,6 +1,7 @@
 // The stops somebody has saved, and what leaves from them next. They are kept in this
 // browser only. Nobody without a saved stop sees anything of this on the map.
 import { bare, timetabled } from './metro.js';
+import { suburban } from './suburb.js';
 
 const EVERY = 20_000; // milliseconds between looks at one stop
 const STALE = 90_000; // an estimate older than this is no longer shown
@@ -27,7 +28,7 @@ export function findStop(saved, stops) {
   if (!saved.name || (same && (same.name === saved.name || metres(same, saved) < 150))) return same;
   let best = null;
   for (const s of stops.values()) {
-    if (s.name !== saved.name || timetabled(s.id) !== timetabled(saved.id)) continue;
+    if (s.name !== saved.name || timetabled(s.id) !== timetabled(saved.id) || suburban(s.id) !== suburban(saved.id)) continue;
     const d = metres(s, saved);
     if (d < 150 && (!best || d < best.d)) best = { d, s };
   }
@@ -113,6 +114,8 @@ export class Saved {
         return this.#row(stop);
       }
       if (!saved.name || demo) return null; // the demo has only a few stops
+      const turnOn = this.app.off(saved.id);
+      if (turnOn) return el('li', { class: 'saved' }, el('strong', { textContent: saved.name }), el('small', { textContent: s.cmOff }), el('button', { type: 'button', class: 'drop', textContent: s.cmTurnOn, onclick: turnOn }));
       if (!loaded) return el('li', { class: 'saved' }, el('strong', { textContent: saved.name }), el('small', { textContent: '…' }));
       return el('li', { class: 'saved' }, el('strong', { textContent: saved.name }), el('small', { textContent: s.savedGone }),
         el('button', { type: 'button', class: 'drop', textContent: s.unkeep, onclick: () => this.#drop(saved) }));

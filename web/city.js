@@ -3,9 +3,9 @@ const CITIES = {
   lisboa: {
     path: '/', api: '/api', name: 'Lisboa', operator: 'Carris', about: 'lisbon', saved: 'stops', places: 'lisboa',
     centre: [-9.1385, 38.714], centrePhone: [-9.1375, 38.7165], bearing: -15,
-    bounds: [[-9.6, 38.35], [-8.75, 39.1]],
+    bounds: [[-9.6, 38.35], [-8.35, 39.15]],
     margins: [[45, '7+'], [30, 7], [20, 6], [15, 5], [10, 5], [5, 4]], // from so many minutes ahead: minutes that held 9 in 10 estimates
-    trams: true, ferries: true, bus: 'bus', metro: 'metro', side: {},
+    trams: true, ferries: true, suburb: true, bus: 'bus', metro: 'metro', side: {},
   },
   porto: {
     path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', about: 'porto', saved: 'stops-porto', places: 'porto',

@@ -20,7 +20,7 @@ const KIND = /^(metro|ferry|tram):/;
 /** 'metro', 'ferry' or 'tram' for what is known by timetable only, null for the rest. */
 export const timetabled = (key) => KIND.exec(key)?.[1] ?? null;
 export const isMetro = (key) => timetabled(key) === 'metro';
-export const bare = (key) => String(key).replace(KIND, '');
+export const bare = (key) => String(key).replace(/^(metro|ferry|tram|cm):/, '');
 
 /** Black or white, whichever reads better on this colour ("#rrggbb"). */
 export function inkOn(colour) {

@@ -3,12 +3,12 @@
 import { LiveState } from '../server/live.js';
 import { runsOn, serviceDays } from '../server/schedule.js';
 import { readTimetable } from '../server/timetable.js';
-import { readRecording } from './recording.js';
+import { READING, SPACING, readRecording } from './recording.js';
 
 const [zip, ...dirs] = process.argv.slice(2);
-const timetable = await readTimetable(zip);
+const timetable = await readTimetable(zip, READING);
 for (const dir of dirs) {
-  const state = new LiveState();
+  const state = new LiveState({ spacing: SPACING });
   const before = new Map(); // vehicle -> { trip, late, t }
   const steps = []; // change between two positions of one trip
   const snaps = await readRecording(dir);
@@ -31,7 +31,7 @@ for (const dir of dirs) {
     const trip = timetable.trips.get(leg.of);
     const reason = leg.late != null ? 'known' : !trip ? 'trip not in timetable' : fix.s == null ? 'off route or no path'
       : !serviceDays(now).some(({ date }) => runsOn(timetable.services.get(trip.service), date)) ? 'trip not of today'
-        : fix.s < leg.pattern.at[0] + 60 ? 'waiting to leave' : leg.pattern.at.at(-1) - fix.s < 60 ? 'arrived' : 'no times, or over an hour off';
+        : !leg.pattern.at ? 'a stop too far from its path' : fix.s < leg.pattern.at[0] + 60 ? 'waiting to leave' : leg.pattern.at.at(-1) - fix.s < 60 ? 'arrived' : 'no times, or over an hour off';
     why[reason] = (why[reason] ?? 0) + 1;
     if (leg.late != null) late.push(leg.late / 60);
   }

@@ -18,14 +18,15 @@ export class Api {
     return res.json();
   }
 
-  /** Calls back for ever: with an update, or with null when the server cannot be reached. */
-  async run(onUpdate) {
+  /** Calls back while it is wanted: with an update, or with null when the server cannot be reached. */
+  async run(onUpdate, wanted = () => true) {
     let every = 5000;
     let failures = 0;
-    for (;;) {
+    while (wanted()) {
       try {
         const data = await this.get(`/live?after=${this.cursor}`, true);
         await onUpdate(data);
+        if (!wanted()) return;
         this.cursor = data.cursor; // only once it has been used, so a failure repeats it
         every = data.every ?? every; // no point in asking more often than the server looks
         failures = 0;

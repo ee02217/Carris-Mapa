@@ -43,6 +43,8 @@ The file ends on 1 January 2027. After that, live buses, routes and estimates go
 
 ## Accuracy
 
+**Newer figures, and the margins now shown, are in [travel-times.md](travel-times.md).** What follows was measured before the estimates learnt from the last vehicles on each stretch.
+
 | Arrival estimate | Usual error | 9 in 10 within |
 |---|---|---|
 | Under 2 minutes | 22 s | 1 min 16 s |

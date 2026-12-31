@@ -67,5 +67,5 @@ All 69 of 30 December 2026, 17:54:
 ## Not checked
 
 - A night, a weekday rush hour, and a day when the operator publishes a new timetable.
-- How right the arrival estimates are. So they show no ± margin.
+- How right the arrival estimates are on a school day. For a holiday morning, see [travel-times.md](travel-times.md).
 - How smooth it is on a real phone. In a cloud browser without a graphics chip, preparing a frame took 1.2 to 1.9 ms with these buses, against 0.1 to 0.5 ms without.

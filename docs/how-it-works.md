@@ -6,7 +6,7 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 
 1. The server polls Carris every 5 seconds, STCP every 10 and Carris Metropolitana every 15, for everybody, and only while someone has the page open, unless it [saves travel times](#real-travel-times).
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
-3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
+3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable and of the vehicles before it, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
 4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
 5. More than 75 m from its path, a vehicle is shown at its raw GPS position.
 6. Data older than 2 minutes fades. After 5 minutes the vehicle is removed.
@@ -15,19 +15,20 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 
 Its buses, around Lisbon, more than double what the page has to load, so they load after Carris's, and the **Metropolitana** button switches them off. The browser remembers the choice.
 Then they work like Carris's buses: live positions, on-time marks, next stops, saved stops and "Go here". Both operators have yellow buses. Those of Carris have a blue-grey skirt and a white roof, and these are a brighter yellow with a yellow edge round the roof. Their numbers, stops and routes are red.
-Their estimates have no ± margin yet, because that needs longer recordings. The operator's own alerts are shown on what they affect, see [notices.md](notices.md#carris-metropolitanas-alerts).
+The operator's own alerts are shown on what they affect, see [notices.md](notices.md#carris-metropolitanas-alerts).
 What the operator publishes, and what was measured, is in [metropolitana-findings.md](metropolitana-findings.md).
 
 ## How arrival estimates work
 
 From the last GPS position, the vehicle is assumed to need the time its own timetable allows up to the stop,
 corrected by how fast vehicles have really been going on that line in about the last 20 minutes.
-This correction needs trips that are in the published timetable, so for now it does nothing in Porto.
+That correction needs trips that are in the published timetable, so for now it does nothing in Porto.
+Where vehicles of any line have just driven from one stop to the next, the time they took counts most. So a jam delays the next bus too. What this gains is in [travel-times.md](travel-times.md).
 A vehicle still waiting at its first stop is expected after its timetabled departure.
 The page marks them as estimates, gives the age of the GPS position, and keeps them apart from timetabled departures.
 
 Tap a vehicle to see the stops ahead of it, the first three at first and then all. They use the same estimates, so the vehicle and the stop always say the same.
-From 5 minutes ahead each has a margin, such as ± 4 min, which held 9 in 10 of the estimates we measured that far ahead (`margins` in `web/city.js`).
+From 5 minutes ahead each has a margin, such as ± 3 min, which held 9 in 10 of the estimates we measured that far ahead (`margins` in `web/city.js`).
 The page asks the server only for the vehicle that is open, and again only once it has sent a new position: under half a kilobyte, about once a minute.
 
 - **May have passed:** by the estimate it reached the stop over half a minute ago, but no newer position has confirmed it. The stop itself still says "arriving".
@@ -37,7 +38,7 @@ The page asks the server only for the vehicle that is open, and again only once 
 - **Lisbon's metro, with its key set:** the waiting times it announces at each platform, see [metro-findings.md](metro-findings.md#lisbons-trains). Estimated, and labelled so.
 - **CP's urban trains, Porto's metro, the ferries and Porto's trams, and Lisbon's metro without waiting times:** the arrival times of the timetable, and labelled so.
 
-Measurements behind these numbers are in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
+Measurements behind these numbers are in [travel-times.md](travel-times.md), and older ones in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
 
 ## Real travel times
 

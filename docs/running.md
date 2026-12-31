@@ -37,7 +37,7 @@ The same two commands work on a paid server later. See [hosting.md](hosting.md),
 ## Saving real travel times
 
 With `-e COLLECT=on` in the `docker run` command, the server saves how long every bus and tram takes from stop to stop, to improve the arrival estimates and to show later where buses are slowed down.
-It works for Carris, Carris Metropolitana and STCP's buses, the ones that send positions. **It does not change the estimates yet:** that comes once the saved times prove better.
+It works for Carris, Carris Metropolitana and STCP's buses, the ones that send positions. The estimates use only what was driven in about the last hour or two, see [travel-times.md](travel-times.md). Usual times by hour and kind of day come later, once the saved times prove better.
 
 | | Carris | Carris Metropolitana | STCP |
 |---|---|---|---|

@@ -67,12 +67,14 @@ With the key, trains are also placed by the metro's waiting times, see [metro-fi
 The server then asks for the state of the lines once a minute, for everybody, and only while somebody has the map open:
 
 - **A line is not normal:** the page shows the metro's own words, in Portuguese.
-- **Its trains disappear** only if, in two looks in a row, no platform of that line expects a train either. Planned times of the next hour are then left out, and return when the line does.
-- **The service fails:** what it last said counts for 5 minutes. After that the metro is shown by its timetable alone, and the page says that closures do not show.
+- **Trains disappear** when, in two looks in a row, no platform of a line expects one, also if the metro still calls the line normal, as it might in a strike. The timetable must then have at least 3 trains under way there, so the first and last of the day prove nothing. Planned times of the next hour are left out too, and return when the line does.
+- **The service fails:** what it last said counts for 5 minutes. After that trains follow the timetable, and the map warns that they may not be running. The app cannot tell a strike from a normal day then, so on a strike day also switch on a notice by hand. The server tries less and less often, up to once in 5 minutes.
 
 **What is assumed:** on 30 December 2026 all lines were normal, so how the service describes a stopped line has not been seen yet. We take anything other than "Ok" and "normal" as trouble,
 and `--` in place of a waiting time as no train, as at three unused platforms that day. If a stopped line keeps old numbers instead, its trains stay on the map beside the metro's message: then switch on a notice by hand.
-When a line has trouble, `check-metro.js` also prints the answer as it came. Keep it: it settles this.
+When a line has trouble, `check-metro.js` also prints the answer as it came, and with `--raw` it always prints all of them. Keep them: they settle this.
+
+**The strike of 31 December 2026** did not settle it. From 19:14 the evening before, the service gave the home server nothing at all, and on the day it did not answer a laptop within the time allowed either.
 
 ## Carris Metropolitana's alerts
 

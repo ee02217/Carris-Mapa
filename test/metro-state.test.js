@@ -66,6 +66,15 @@ test('trains go only after two looks without arrivals, and all is forgotten when
     const [n, ...more] = metro.notices(tt);
     assert.deepEqual([n.kind, n.lines, n.warn, n.text, more.length], ['metro', ['Vd'], false, 'Circulação interrompida. Pedimos desculpa', 0]);
     assert.ok(n.until >= now() + 3600);
+    // In a strike the metro may call the line normal and still announce no train. One planned train proves nothing, several do.
+    state = normal;
+    await metro.look(tt);
+    assert.deepEqual(metro.notices(tt), []);
+    const busy = { ...tt, trips: new Map([...tt.trips].flatMap(([id, trip]) => [0, 1, 2].map((k) => [`${id} ${k}`, { ...trip, id: `${id} ${k}` }]))) };
+    const [quiet] = metro.notices(busy);
+    assert.deepEqual([quiet.lines, quiet.reason, quiet.warn], [['Vd'], 'quiet', false]);
+    state = stopped;
+    await metro.look(tt);
     down = true;
     metro.watch(tt);
     await new Promise((r) => setTimeout(r, 200));

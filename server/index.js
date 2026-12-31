@@ -114,7 +114,7 @@ async function load(file, porto = false) {
 const budget = new Budget();
 const visits = new Visits(join(DATA, 'visits.json'));
 const notices = new Notices(join(DATA, 'notices.json'));
-const metroState = new MetroState();
+const metroState = new MetroState({ recent: () => metroLive.recent() });
 const metroLive = new MetroLive({ ask: (what) => metroState.ask(what) });
 /** Where the trains are, for the only metro that announces waiting times and only with its key, or null. */
 const liveOf = (city, kind) => (city === 'lisboa' && kind === 'metro' && metroState.ready ? metroLive : null);

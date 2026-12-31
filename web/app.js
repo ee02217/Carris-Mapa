@@ -351,13 +351,16 @@ function addTrains() {
 
 const kindFor = (key) => timetabled(key) ?? (suburban(key) ? 'cm' : 'live');
 const haltedNow = (key) => halted(notices, kindFor(key), bare(key), now());
+/** The lines of a notice, or only "Metro" when it is all of them. */
+const lineNames = ({ kind, lines: own }) => (own.length === nets.get(kind)?.lines.size ? t().noticeWho[kind] : own.map((l) => nameOf(`${kind}:${l}`)).join(', '));
 /** What a notice says: why, until when, and about whom. */
 function noticeWords(n) {
   const s = t();
   const day = (time) => new Date(time * 1000).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long' });
   const at = (time) => (day(time) === day(now()) ? hhmm.format(time * 1000) : s.dayAt(day(time), hhmm.format(time * 1000)));
   if (n.reason === 'silent') return s.metroSilent;
-  if (n.reason === 'operator') return `${n.lines.map((l) => nameOf(`${n.kind}:${l}`)).join(', ')}: “${n.text}” (${s.saysMetro}).${n.warn ? '' : ` ${s.noTrains}`}`;
+  if (n.reason === 'quiet') return `${lineNames(n)}: ${s.metroQuiet}`;
+  if (n.reason === 'operator') return `${lineNames(n)}: “${n.text}” (${s.saysMetro}).${n.warn ? '' : ` ${s.noTrains}`}`;
   const names = n.lines?.map((l) => (n.kind === 'live' || n.kind === 'cm' ? l : nameOf(`${n.kind}:${l}`) || l)).join(', ');
   const who = names ? s.noticeLines[n.kind](names) : s.noticeWho[n.kind];
   return `${s.reasons[n.reason]} ${n.from > now() ? s.fromUntil(at(n.from), at(n.until)) : s.until(at(n.until))}. ${who}: ${n.warn ? s.mayDelay : s.notSure}.`;

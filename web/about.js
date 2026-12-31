@@ -69,7 +69,7 @@ const TEXT = {
   },
 };
 
-/** @returns {{button, title, sections: {id?, title, text?, links?: [name, address, detail?][]}[]}} */
+/** @returns {{button, title, sections: {title, text?, links?: [name, address, detail?][]}[]}} */
 export function about(lang, city = 'lisbon', visits = null) {
   const s = TEXT[lang];
   const own = CITIES[city];
@@ -79,7 +79,7 @@ export function about(lang, city = 'lisbon', visits = null) {
     sections: [
       { title: s.why, text: s.reason },
       { title: s.honest, text: `${own[lang].what} ${s.estimated} ${own[lang].metro} ${s.trains}${own.ferry ? ` ${s.ferries}` : ''}${own.tram ? ` ${s.trams}` : ''}` },
-      { id: 'about-visits', title: s.visits, text: s.counted(visits?.since?.split('-').reverse().join('/')) },
+      { title: s.visits, text: s.counted(visits?.since?.split('-').reverse().join('/')) },
       { title: s.kept, text: s.keeps },
       { title: s.uses, links: [
         ...own.data.map(([name, address]) => [name, address, own[lang].data]),

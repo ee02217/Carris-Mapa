@@ -1045,7 +1045,7 @@ function aboutPanel() {
   return [
     heading(el('h1', { textContent: title })),
     ...sections.flatMap((s) => [
-      el('h2', { textContent: s.title, id: s.id ?? '' }),
+      el('h2', { textContent: s.title }),
       s.text && el('p', { textContent: s.text }),
       s.links && el('ul', { class: 'links' }, ...s.links.map(([name, href, detail]) => el('li', {},
         el('a', { textContent: name, href, target: '_blank', rel: 'noopener' }), detail ? `: ${detail}` : ''))),
@@ -1167,13 +1167,7 @@ function showVisits() {
   const parts = visits ? [visits.here && s.here(number(visits.here)), visits.total && s.visits(number(visits.total), visits.total)].filter(Boolean) : [];
   $('visits').hidden = !parts.length;
   $('visits').textContent = parts.join(' · ');
-  $('visits').title = s.aboutVisits;
 }
-$('visits').onclick = () => {
-  $('results').hidden = true;
-  open({ type: 'about' });
-  document.getElementById('about-visits')?.scrollIntoView();
-};
 countVisits((counts) => { visits = counts; showVisits(); });
 function showLang() {
   const s = t();

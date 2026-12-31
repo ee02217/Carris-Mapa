@@ -11,6 +11,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 | `PORT` | `8080` | Web port |
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
 | `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its button and its 150 MB daily download |
+| `COLLECT` | off | `on` saves how long vehicles really take between stops, all day, also when nobody has the map open. See [below](#saving-real-travel-times) |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
 | `DATA_DIR` | `./data` | Where the timetables, the total of visits and the notices are kept |
@@ -27,11 +28,28 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 
 If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
 
-The volume `ola-bus-data` also holds the total of visits, so keep it when you update.
+The volume `ola-bus-data` also holds the total of visits and the saved travel times, so keep it when you update.
 
 Open to the internet? Use the stricter command and the checklist in [security.md](security.md).
 
 The same two commands work on a paid server later. See [hosting.md](hosting.md), which also covers how many people one server takes and the Cloudflare cache.
+
+## Saving real travel times
+
+With `-e COLLECT=on` in the `docker run` command, the server saves how long every bus and tram takes from stop to stop, to improve the arrival estimates and to show later where buses are slowed down.
+It works for Carris, Carris Metropolitana and STCP's buses, the ones that send positions. **It does not change the estimates yet:** that comes once the saved times prove better.
+
+| | Carris | Carris Metropolitana | STCP |
+|---|---|---|---|
+| Asks for positions, with nobody watching | every 20 s | every 30 s | every 45 s |
+| Requests a day | 3,700 | 2,500 | 1,600 |
+| Download a day | 150 MB | 360 MB | 300 MB |
+
+It rests from 01:30 to 05:00, unless somebody has the map open. These are the least frequent requests that still catch nearly every position.
+On the disk it is about 50 MB for the current day and 15 MB for each day before, so just under 1 GB for the 60 days it keeps. These are estimates, from five minutes on the morning of 31 December 2026.
+
+To see that it works, open `/api/health`, `/api/cm/health` and `/api/porto/health`: `travel` gives the days and megabytes saved, the stretches written since the last start, and `error`, which should be `null`.
+The files are in the data folder, under `travel`, `cm/travel` and `porto/travel`, one a day. What is in them: [how-it-works.md](how-it-works.md#real-travel-times).
 
 ## On a strike day
 

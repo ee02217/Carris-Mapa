@@ -4,7 +4,7 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 
 ## How movement works
 
-1. The server polls Carris every 5 seconds, STCP every 10 and Carris Metropolitana every 15, for everybody, and only while someone has the page open.
+1. The server polls Carris every 5 seconds, STCP every 10 and Carris Metropolitana every 15, for everybody, and only while someone has the page open, unless it [saves travel times](#real-travel-times).
 2. Each GPS position is snapped to the trip's path. Where a path doubles back, several answers are kept until movement settles it.
 3. **Estimated now**, the usual view: from its last GPS position, a vehicle drives on at the pace of its timetable, but only to the next stop. There it waits until GPS confirms it has moved on. In Porto it may go two stops, because positions come only once a minute. Corrections make it wait or catch up, never drive backwards.
 4. **GPS, 2 min behind**, the other view: movement is played 120 seconds late, between two positions that were both really received. Nothing is guessed.
@@ -38,6 +38,18 @@ The page asks the server only for the vehicle that is open, and again only once 
 - **CP's urban trains, Porto's metro, the ferries and Porto's trams, and Lisbon's metro without waiting times:** the arrival times of the timetable, and labelled so.
 
 Measurements behind these numbers are in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
+
+## Real travel times
+
+With `COLLECT=on`, the server saves a line for every stretch from one stop to the next that a vehicle drives, see `server/learn.js`:
+
+`time,journey,line,from,to,metres,plan,seconds,stood`
+
+- **time** is when it passed the first of the two stops, worked out between the GPS positions before and after. **seconds** is what it took to the next, and **plan** what its timetable allows.
+- Stops are the operator's own numbers, so lines that share a street share its stretches.
+- **stood** is how much of the time it was seen standing within 40 m of a stop. Only a lower limit: Carris sends a position every 40 seconds, STCP every minute, and most stops are shorter than that.
+- **journey** is a number made up for one trip, to put its stretches together again. The vehicle's own number is not saved, so nobody can follow a vehicle or its driver through the day.
+- Left out: the stretch from the first stop, where vehicles wait to leave, silences of over 2 minutes, vehicles off their route, and those driving against it.
 
 ## On time, late or early
 

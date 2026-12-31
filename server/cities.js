@@ -79,11 +79,13 @@ export const CITIES = {
     prefix: '', // of its addresses
     demo: 'demo/timetable.json',
     every: 5000,
+    always: 20_000, // to save travel times while nobody watches: every vehicle sends a position about every 40 s
     ahead: 1, // stops a vehicle may be estimated past its last position
     timetable: (timeout) => get(CARRIS, timeout),
     live: async () => decodeVehiclePositions(new Uint8Array(await (await get(`${CARRIS}/realtime/vehiclepositions`, 10_000, LARGEST_LIVE)).arrayBuffer())),
     cm: {
       every: 15_000,
+      always: 30_000,
       ahead: 1,
       spacing: 25, // it sends one every 19 seconds or so, about double what the map needs
       tolerance: 3, // metres its paths may differ, so that several hundred of them load quickly
@@ -101,6 +103,7 @@ export const CITIES = {
     prefix: 'porto/',
     demo: 'demo/porto.json',
     every: 10_000, // new positions come once a minute
+    always: 45_000, // any less often would miss some
     ahead: 2, // so one stop is too few: buses would stand still half the time
     name: readableName,
     timetable: async (timeout) => {

@@ -22,7 +22,7 @@ A single process is also easier to follow, debug and change.
 
 ## How much one server carries
 
-However many people watch, the server asks Carris once every 5 seconds and STCP once every 10, and nobody when nobody is watching.
+However many people watch, the server asks Carris once every 5 seconds and STCP once every 10, and nobody when nobody is watching, unless it [saves travel times](running.md#saving-real-travel-times).
 
 Measured again on 30 December 2026, from about 10:15, with about 420 Lisbon and 200 Porto vehicles running. The version before the metros, ferries, trip planning,
 on-time marks and historic trams ran beside the version with them, in one cloud container that also ran the simulated pages.

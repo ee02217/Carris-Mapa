@@ -2,6 +2,7 @@
 import { Matcher } from '../core/matcher.js';
 import { PathChooser } from '../core/paths.js';
 import { AGEING } from '../core/playback.js';
+import { driven } from './learn.js';
 import { lisbonSeconds, runsOn, serviceDays } from './schedule.js';
 import { patternFor, possiblePatterns } from './timetable.js';
 
@@ -15,8 +16,10 @@ export class LiveState {
    * @param {Set<string>|null} only line numbers to follow, or null for all
    * @param {number} spacing seconds between the positions of a vehicle that are used: more would only be more to send
    * @param {number} ahead how many stops past its last position a vehicle may be estimated to be
+   * @param {object|null} collector is given every stretch between two stops that was driven, see learn.js
    */
-  constructor({ only = null, ahead = 1, spacing = 0 } = {}) {
+  constructor({ only = null, ahead = 1, spacing = 0, collector = null } = {}) {
+    this.collector = collector;
     this.only = only;
     this.ahead = ahead;
     this.spacing = spacing;
@@ -86,8 +89,10 @@ export class LiveState {
         seq, t, s: m?.mode === 'shape' ? +m.s.toFixed(1) : null, lat: +lat.toFixed(6), lon: +lon.toFixed(6),
         stop: timetable.stops.has(v.stopId) ? v.stopId : null,
       };
-      this.pace.learn(timetable, leg, leg.fixes[leg.fixes.length - 1], fix);
-      leg.against = against(leg, leg.fixes[leg.fixes.length - 1], fix);
+      const before = leg.fixes[leg.fixes.length - 1];
+      this.pace.learn(timetable, leg, before, fix);
+      this.collector?.add(leg, driven(timetable, leg, before, fix));
+      leg.against = against(leg, before, fix);
       // STCP does not send the last stop, so take it from the place on the route.
       if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
       fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line) });
@@ -349,10 +354,15 @@ export function runSeconds(timetable, leg, fix, index, now) {
   return Math.max(0, times[first + index] - here);
 }
 
-/** Polls once for everybody, and only while somebody is watching. */
+const smallHours = (t) => { const s = lisbonSeconds(t); return s > 1.5 * 3600 && s < 5 * 3600; };
+
+/**
+ * Polls once for everybody, and only while somebody is watching. With `always`, it goes on
+ * when nobody is, every so many milliseconds, except in the small hours when little runs.
+ */
 export class LivePoller {
-  constructor({ store, state, source, every = 5000, idleAfter = 30_000, log = console }) {
-    Object.assign(this, { store, state, source, every, idleAfter, log });
+  constructor({ store, state, source, every = 5000, idleAfter = 30_000, always = null, resting = () => smallHours(Date.now() / 1000), log = console }) {
+    Object.assign(this, { store, state, source, every, idleAfter, always, resting, log });
     this.lastWatched = 0;
     this.running = false;
     this.lastOk = null;
@@ -370,20 +380,31 @@ export class LivePoller {
 
   /** Call on every request for live data. Resolves once there is a first answer. */
   watch() {
+    const alone = !this.watched;
     this.lastWatched = Date.now();
-    if (!this.running) {
-      this.running = true;
-      this.ready = this.poll();
-      this.loop();
-    }
+    if (!this.running) this.start();
+    else if (alone) this.wake?.(); // somebody came: do not let them wait for the next slow look
     return this.ready;
+  }
+
+  get watched() { return Date.now() - this.lastWatched < Math.max(this.idleAfter, this.every); }
+
+  /** Call now and then to poll with nobody watching. */
+  collect() { if (this.always && !this.resting()) this.start(); }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.ready = this.poll();
+    this.loop();
   }
 
   async loop() {
     await this.ready;
-    while (Date.now() - this.lastWatched < Math.max(this.idleAfter, this.every)) {
+    while (this.watched || (this.always && !this.resting())) {
       // While the feed is failing, ask less and less often, up to once a minute.
-      await new Promise((r) => setTimeout(r, Math.min(60_000, this.every * 2 ** Math.min(this.failures, 6))));
+      const every = this.watched ? this.every : this.always;
+      await new Promise((r) => { this.wake = r; setTimeout(r, Math.min(60_000, every * 2 ** Math.min(this.failures, 6))); });
       await this.poll();
     }
     this.running = false;

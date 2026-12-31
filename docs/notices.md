@@ -76,7 +76,7 @@ When a line has trouble, `check-metro.js` also prints the answer as it came. Kee
 
 ## Carris Metropolitana's alerts
 
-The operator publishes its detours, delays and timetable changes. No key or setting is needed. They show only while **+ Metropolitana** is switched on:
+The operator publishes its detours, delays and timetable changes. No key or setting is needed. They show unless the visitor has switched **Metropolitana** off:
 
 | Where | Which alerts |
 |---|---|

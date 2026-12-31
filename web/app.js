@@ -192,7 +192,7 @@ map.on('style.load', () => {
   api.run(async (data) => {
     await update(data);
     // What is live comes first. The metro, trains, ferries and trams by timetable follow, also when the live data fails.
-    if (first) { first = false; for (const net of nets.values()) net.run(); if (stored('cm') === 'on' || ['line', 'stop'].some((p) => suburban(params.get(p)))) setSuburb(true, false); }
+    if (first) { first = false; for (const net of nets.values()) net.run(); if (stored('cm') !== 'off' || ['line', 'stop'].some((p) => suburban(params.get(p)))) setSuburb(true, false); }
   });
   requestAnimationFrame(tick);
 });
@@ -292,6 +292,7 @@ function useSuburb(data, resumed) {
 }
 /** Its lines and stops were loaded, or it was switched off. */
 function suburbChanged() {
+  if (suburb.absent) showGroups();
   for (const id of vehicles.keys()) if (suburban(id)) vehicles.delete(id);
   joinNetworks();
   drawStops();
@@ -758,7 +759,7 @@ function showGroups() {
   $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', ...nets.keys()].map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
     onclick: () => { group = g; openLine(null); $('search').value = ''; showLang(); },
-  })), ...(suburb ? [el('button', {
+  })), ...(suburb && !suburb.absent ? [el('button', {
     type: 'button', class: 'suburb', textContent: `${suburb.on ? '✓' : '+'} Metropolitana`, title: t().cmTitle, ariaLabel: t().cmTitle, pressed: suburb.on, onclick: () => setSuburb(!suburb.on),
   })] : []), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
 }

@@ -1,5 +1,5 @@
 // The buses of Carris Metropolitana, around Lisbon: a second operator with positions of its own.
-// They are off until somebody asks for them, because they more than double what the page has to load.
+// They show unless somebody switches them off, and load after Carris's, because they more than double what the page has to load.
 // In the page their lines, stops and vehicles carry the prefix "cm:", so that they never mix with Carris's.
 import { Api } from './sources.js';
 
@@ -26,7 +26,7 @@ class SuburbApi extends Api {
 export class Suburb {
   /** @param use called with each update, or null when the server cannot be reached; changed: called when the network is loaded, or everything is put away */
   constructor({ base, use, changed }) {
-    Object.assign(this, { fresh: () => new SuburbApi(false, `${base}/cm`, true), use, changed, keyOf, on: false });
+    Object.assign(this, { fresh: () => new SuburbApi(false, `${base}/cm`, true), use, changed, keyOf, on: false, absent: false });
     this.api = this.fresh();
     this.#empty();
   }
@@ -38,7 +38,11 @@ export class Suburb {
     const api = this.api = this.fresh(); // whatever the earlier one still has on its way counts no more
     if (!on) { this.#empty(); this.changed(); return; }
     const wanted = () => this.api === api;
-    api.run(async (data) => { if (wanted()) await this.#take(data, api, wanted); }, wanted);
+    api.run(async (data, error) => {
+      if (!wanted()) return;
+      if (error?.status === 404) { this.absent = true; this.set(false); return; } // this server leaves them out
+      await this.#take(data, api, wanted);
+    }, wanted);
   }
 
   async #take(data, api, wanted) {

@@ -948,8 +948,8 @@ function aheadOf(title, list) {
     } }),
   ];
 }
-/** The margin that held 9 in 10 of the estimates we measured this far ahead, see docs/feed-findings.md. Too small to mention for the nearest. */
-const marginOf = (minutes) => { const m = !demo && !suburban(picked?.id) && city.margins.find(([from]) => minutes >= from)?.[1]; return m ? `± ${m} min` : null; };
+/** The margin that held 9 in 10 of the estimates we measured this far ahead, see docs/travel-times.md. Too small to mention for the nearest. */
+const marginOf = (minutes) => { const m = !demo && (suburban(picked?.id) ? city.suburbMargins : city.margins).find(([from]) => minutes >= from)?.[1]; return m ? `± ${m} min` : null; };
 function nextStops(p, lost) {
   const s = t();
   if (!nextInfo) return [el('h2', { textContent: s.nextPlain }), muted('…')];
@@ -965,7 +965,7 @@ function nextStops(p, lost) {
       const minutes = Math.round((eta - now()) / 60);
       return [id, minutes < 0 ? s.passed : s.minutes(minutes), marginOf(minutes), maybe]; // the next GPS will tell
     })),
-    muted(timed ? (demo ? s.demoNote : suburban(p.info.line) ? s.cmNextNote : s.nextNote) : lost ? s.noTimesOff : s.noTimes),
+    muted(timed ? (demo ? s.demoNote : s.nextNote) : lost ? s.noTimesOff : s.noTimes),
   ];
 }
 

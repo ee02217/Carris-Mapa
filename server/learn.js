@@ -20,7 +20,7 @@ const NEAR = 40; // metres from a stop that count as standing at it
 const ARRIVED = 15; // metres before the last stop where a trip counts as over
 
 /** The trip of this pattern that is nearest to a time of day, for a vehicle whose own trip is not known. */
-function nearestRun({ times }, { runs }, t) {
+export function nearestRun({ times }, { runs }, t) {
   const clock = lisbonSeconds(t);
   const away = (r) => { const d = Math.abs((times[r.first] % 86400) - clock); return Math.min(d, 86400 - d); };
   return runs.length ? runs.reduce((a, b) => (away(b) < away(a) ? b : a)).first : null;

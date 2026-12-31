@@ -2,12 +2,14 @@
 // makes the estimate the app would have shown, then compares it with when the
 // vehicle really passed the stop. Grouped by the minutes the app would have shown,
 // because that is all a passenger can go by.
+// STRETCHES=off before the command leaves out what the last vehicles took from stop to stop.
 // Usage: node scripts/check-estimates.js data/gtfs.zip data/inspect/live-... [more recordings]
 import { LiveState, arrival, waitAtStart } from '../server/live.js';
 import { readTimetable } from '../server/timetable.js';
 import { READING, SPACING, readRecording } from './recording.js';
 
 const [zip, ...dirs] = process.argv.slice(2);
+const stretches = process.env.STRETCHES !== 'off';
 const timetable = await readTimetable(zip, READING);
 // An estimate counts only if the recording goes on this long after it. Otherwise the vehicles
 // that turned out late would be missing from the long estimates, and those would look too good.
@@ -27,7 +29,12 @@ for (const dir of dirs) {
         const key = `${v.id}|${leg.trip}`;
         if (!legs.has(key)) legs.set(key, { leg, fixes: new Map() });
         const { fixes } = legs.get(key);
-        for (const f of leg.fixes) if (f.s != null && !fixes.has(f.t)) fixes.set(f.t, { ...f, seenAt: now, pace: state.pace.of(leg.line) });
+        for (const f of leg.fixes) {
+          if (f.s == null || fixes.has(f.t)) continue;
+          // Right away, because what is known of the streets changes with every vehicle.
+          const eta = leg.pattern?.at?.map((s, i) => (i && s > f.s ? arrival(timetable, leg, f, i, state.pace.of(leg.line), stretches ? state.stretches : null) : null));
+          fixes.set(f.t, { ...f, seenAt: now, eta });
+        }
       }
     }
   }
@@ -42,7 +49,7 @@ for (const dir of dirs) {
       const real = a.t + ((b.t - a.t) * (at[i] - a.s)) / (b.s - a.s);
       for (const f of list.slice(0, k)) {
         if (f.s >= at[i] - 15 || f.seenAt >= real) continue;
-        const eta = arrival(timetable, leg, f, i, f.pace);
+        const eta = f.eta?.[i] ?? null;
         if (eta == null || eta + LATER > end) continue;
         const group = f.s >= at[0] + 60 ? 'on the way' : leg.first == null ? 'at the first stop, trip not in the timetable' : waitAtStart(timetable, leg, f) > 0 ? 'waiting to leave' : 'on the way';
         groups.get(group).get(BANDS.find(([limit]) => eta - f.seenAt < limit)[1]).push(eta - real);

@@ -2,7 +2,7 @@
 import { Matcher } from '../core/matcher.js';
 import { PathChooser } from '../core/paths.js';
 import { AGEING } from '../core/playback.js';
-import { driven } from './learn.js';
+import { driven, nearestRun } from './learn.js';
 import { lisbonSeconds, runsOn, serviceDays } from './schedule.js';
 import { patternFor, possiblePatterns } from './timetable.js';
 
@@ -28,6 +28,7 @@ export class LiveState {
     this.newest = 0; // time of the newest position from any vehicle
     this.seq = 0; // grows with every feed that brought something new
     this.pace = new Pace();
+    this.stretches = new Stretches();
     this.epoch = Date.now().toString(36); // tells pages apart from an earlier run of the server
   }
 
@@ -39,6 +40,7 @@ export class LiveState {
     }
     const seq = this.seq + 1;
     this.pace.age(now);
+    this.stretches.now = now;
     for (const v of feed.vehicles) {
       if (v.timestamp && v.timestamp - now <= MAX_AHEAD) this.newest = Math.max(this.newest, v.timestamp);
       const line = timetable.routes.get(v.trip?.routeId);
@@ -91,11 +93,13 @@ export class LiveState {
       };
       const before = leg.fixes[leg.fixes.length - 1];
       this.pace.learn(timetable, leg, before, fix);
-      this.collector?.add(leg, driven(timetable, leg, before, fix));
+      const rows = driven(timetable, leg, before, fix);
+      this.stretches.learn(rows);
+      this.collector?.add(leg, rows);
       leg.against = against(leg, before, fix);
       // STCP does not send the last stop, so take it from the place on the route.
       if (v.stopId === undefined && fix.s != null && leg.pattern?.at) fix.stop = leg.pattern.stops[lastReached(leg.pattern.at, fix.s)] ?? null;
-      fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line) });
+      fix.next = towardsNextStop(timetable, leg, fix, { ahead: this.ahead, pace: this.pace.of(line), stretches: this.stretches });
       // The demo makes up its own delays, because its trips run at any hour.
       if (v.demoLate !== undefined) leg.late = v.demoLate;
       else if (fix.s != null) leg.late = lateness(timetable, leg, fix);
@@ -154,7 +158,7 @@ export class LiveState {
       out.push({
         id, trip: leg.trip, line: leg.line, dest: leg.dest, stopsAway: next.stopsAway, t: fix.t, late: leg.late ?? null,
         ends: next.index === leg.pattern.stops.length - 1, // nobody can board here
-        eta: arrival(timetable, leg, fix, next.index, this.pace.of(leg.line)),
+        eta: arrival(timetable, leg, fix, next.index, this.pace.of(leg.line), this.stretches),
         ...(!surely(leg, stopId) && { maybe: true }),
       });
     }
@@ -180,7 +184,7 @@ export class LiveState {
     if (reached == null) return out;
     const pace = this.pace.of(leg.line);
     for (let i = reached + 1; i < stops.length; i++) {
-      out.stops.push([stops[i], old ? null : arrival(timetable, leg, fix, i, pace), ...(surely(leg, stops[i]) ? [] : [1])]);
+      out.stops.push([stops[i], old ? null : arrival(timetable, leg, fix, i, pace, this.stretches), ...(surely(leg, stops[i]) ? [] : [1])]);
     }
     return out;
   }
@@ -284,6 +288,37 @@ export class Pace {
   }
 }
 
+const FADE = 2400; // seconds after which a vehicle's time on a stretch counts half
+const PLAN = 0.5; // the timetable, at the pace of the line, counts as much as this many vehicles
+const LONGEST = 600; // seconds; one vehicle that broke down must not hold up all others
+
+/** How long the last vehicles of any line took from one stop to the next: a jam shows here first. */
+export class Stretches {
+  constructor() { this.known = new Map(); this.now = 0; }
+
+  /** @param rows as driven() in learn.js gives them */
+  learn(rows) {
+    for (const { from, to, seconds } of rows) {
+      const key = `${from}>${to}`;
+      const { count, sum } = this.of(key) ?? { count: 0, sum: 0 };
+      this.known.set(key, { count: count + 1, sum: sum + Math.min(seconds, LONGEST), t: this.now });
+    }
+  }
+
+  of(key) {
+    const x = this.known.get(key);
+    if (!x) return null;
+    const k = 0.5 ** (Math.max(0, this.now - x.t) / FADE);
+    return { count: x.count * k, sum: x.sum * k };
+  }
+
+  /** Seconds a stretch should take, where the timetable at the pace of the line says `plan`. */
+  expect(from, to, plan) {
+    const x = this.of(`${from}>${to}`);
+    return x ? (PLAN * plan + x.sum) / (PLAN + x.count) : plan;
+  }
+}
+
 function lastReached(at, s) {
   let passed = -1;
   while (passed + 1 < at.length && at[passed + 1] <= s + ARRIVED) passed++;
@@ -291,15 +326,15 @@ function lastReached(at, s) {
 }
 
 /** For the estimate of where it is now: [metres of the next stop, seconds to get there, seconds until it leaves], or null. */
-export function towardsNextStop(timetable, leg, fix, { ahead = 1, pace = 1 } = {}) {
+export function towardsNextStop(timetable, leg, fix, { ahead = 1, pace = 1, stretches = null } = {}) {
   const at = leg.pattern?.at;
   if (fix.s == null || !at) return null;
   const reached = lastReached(at, fix.s);
   if (reached + 1 >= at.length) return null; // end of the trip
   const index = Math.min(reached + ahead, at.length - 1);
-  const seconds = runSeconds(timetable, leg, fix, index, fix.t);
+  const seconds = driveSeconds(timetable, leg, fix, index, pace, stretches);
   if (seconds == null) return null;
-  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds * pace)), Math.round(waitAtStart(timetable, leg, fix))];
+  return [+at[index].toFixed(1), Math.max(1, Math.round(seconds)), Math.round(waitAtStart(timetable, leg, fix))];
 }
 
 /** Seconds until a vehicle still at its first stop leaves: at its timetabled time, not before. 0 for all others. */
@@ -310,9 +345,23 @@ export function waitAtStart({ times }, { pattern: { at }, first }, fix) {
 }
 
 /** When a vehicle should reach the stop at this place in its list, or null when that cannot be told. An estimate. */
-export function arrival(timetable, leg, fix, index, pace) {
-  const run = runSeconds(timetable, leg, fix, index, fix.t);
-  return run == null ? null : Math.round(fix.t + waitAtStart(timetable, leg, fix) + run * pace);
+export function arrival(timetable, leg, fix, index, pace, stretches = null) {
+  const run = driveSeconds(timetable, leg, fix, index, pace, stretches);
+  return run == null ? null : Math.round(fix.t + waitAtStart(timetable, leg, fix) + run);
+}
+
+/** Seconds from the vehicle's position to a stop: stretch by stretch, by the last vehicles there and the pace of its line. */
+function driveSeconds(timetable, leg, fix, index, pace, stretches) {
+  const first = runFor(timetable, leg, fix, fix.t);
+  if (first == null) return null;
+  const { stops, at } = leg.pattern;
+  const { i, part } = placeBetween(at, fix.s);
+  let seconds = 0;
+  for (let j = i + 1; j <= index; j++) {
+    const plan = (timetable.times[first + j] - timetable.times[first + j - 1]) * pace;
+    seconds += (stretches ? stretches.expect(stops[j - 1], stops[j], plan) : plan) * (j === i + 1 ? 1 - part : 1);
+  }
+  return seconds;
 }
 
 /** Place in its list of the last stop reached, -1 before the first, or null when that is not known. */
@@ -335,23 +384,30 @@ export function nextVisit(pattern, fix, stopId) {
  * this trip, or for the same pattern at the nearest time of day. An estimate.
  */
 export function runSeconds(timetable, leg, fix, index, now) {
+  const first = runFor(timetable, leg, fix, now);
+  if (first == null) return null;
+  const { times } = timetable;
+  const { i, part } = placeBetween(leg.pattern.at, fix.s);
+  const here = times[first + i] + (times[first + i + 1] - times[first + i]) * part;
+  return Math.max(0, times[first + index] - here);
+}
+
+/** Where the times to go by begin in the timetable: of this trip, or of the nearest one on its pattern. Null when there are none. */
+function runFor(timetable, leg, fix, now) {
   const { at, stops, runs } = leg.pattern;
   if (fix.s == null || !at || !runs.length) return null;
   const { times } = timetable;
-  let first = leg.first;
-  if (first == null) {
-    const clock = lisbonSeconds(now);
-    const away = (r) => { const d = Math.abs((times[r.first] % 86400) - clock); return Math.min(d, 86400 - d); };
-    first = runs.reduce((a, b) => (away(b) < away(a) ? b : a)).first;
-  }
+  const first = leg.first ?? nearestRun(timetable, leg.pattern, now);
   const n = stops.length;
-  if (n > 3 && times[first + n - 1] - times[first] < 60) return null; // line 770 has no real times
+  return n > 3 && times[first + n - 1] - times[first] < 60 ? null : first; // line 770 has no real times
+}
+
+/** Which stretch this place on the path is in, and how far into it, from 0 to 1. */
+function placeBetween(at, s) {
   let i = 0;
-  while (i + 2 < n && at[i + 1] <= fix.s) i++;
+  while (i + 2 < at.length && at[i + 1] <= s) i++;
   const span = at[i + 1] - at[i];
-  const part = span > 0 ? Math.min(1, Math.max(0, (fix.s - at[i]) / span)) : 0;
-  const here = times[first + i] + (times[first + i + 1] - times[first + i]) * part;
-  return Math.max(0, times[first + index] - here);
+  return { i, part: span > 0 ? Math.min(1, Math.max(0, (s - at[i]) / span)) : 0 };
 }
 
 const smallHours = (t) => { const s = lisbonSeconds(t); return s > 1.5 * 3600 && s < 5 * 3600; };

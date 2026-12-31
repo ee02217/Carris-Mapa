@@ -123,6 +123,8 @@ end of their route, which is the same spot. The timetable now settles which it i
 
 ## Stops further ahead
 
+**Newer figures, and the margins now shown, are in [travel-times.md](travel-times.md).** What follows was measured before the estimates learnt from the last vehicles on each stretch.
+
 Same day, 11:56 to 12:45, about 360 vehicles at a time. Grouped by the minutes the app shows, not by how long it really took, because that is all a passenger has to go by.
 Only estimates followed by at least 10 more minutes of recording than they promised count, or late vehicles would be missing.
 

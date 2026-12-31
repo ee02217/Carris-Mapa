@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { buildShape, offsetFrom, packPoints, pointAt, simplify, stopPositions, toLatLon, toMetres, unpackPoints } from '../core/shape.js';
 import { DemoFeed, readBundled } from '../server/demo.js';
-import { LivePoller, LiveState, Pace, lateness, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
+import { LivePoller, LiveState, Pace, Stretches, arrival, lateness, nextVisit, runSeconds, towardsNextStop } from '../server/live.js';
 import { departures, lisbonSeconds, runsOn, upcoming } from '../server/schedule.js';
 import { patternFor } from '../server/timetable.js';
 
@@ -123,6 +123,34 @@ test('a stop visited twice counts the next visit; without a path the last stop i
   assert.equal(nextVisit(p, { s: 1100 }, 'A'), null);
   assert.deepEqual(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: 'A' }, 'C'), { index: 2, stopsAway: 2 });
   assert.equal(nextVisit({ stops: ['A', 'B', 'C'], at: null }, { s: null, stop: null }, 'C'), null);
+});
+
+test('arrivals follow how long the last vehicles took on each stretch, and forget it with time', () => {
+  const tt = world();
+  const leg = { pattern: tt.byDirection.get('R|0')[0], first: 0 };
+  const t = winter(10, 1);
+  const fix = { s: 250, t }; // halfway from A to B, with two minutes planned for each of the next two stretches
+  const stretches = new Stretches();
+  stretches.now = t;
+  assert.equal(arrival(tt, leg, fix, 2, 1, stretches) - t, 180); // nothing known: the timetable
+  stretches.learn([{ from: 'B', to: 'C', seconds: 420 }]); // a jam, whatever the line of the vehicle in it
+  assert.equal(arrival(tt, leg, fix, 1, 1, stretches) - t, 60);
+  assert.equal(arrival(tt, leg, fix, 2, 1, stretches) - t, 380); // 60 + (half of 120 + 420) / 1.5
+  assert.equal(arrival(tt, leg, fix, 2, 1) - t, 180);
+  stretches.now += 12 * 3600;
+  assert.equal(arrival(tt, leg, fix, 2, 1, stretches) - t, 180);
+  stretches.learn([{ from: 'B', to: 'C', seconds: 90_000 }]); // one that broke down does not count in full
+  assert.equal(arrival(tt, leg, fix, 2, 1, stretches) - t, 500);
+});
+
+test('one vehicle in a jam makes the next one, of any trip, later on the same stretch', () => {
+  const tt = world();
+  const state = new LiveState();
+  const drive = (id, fixes) => fixes.forEach(([y, s]) => state.ingest({ vehicles: [vehicle(y, winter(10) + s, { vehicle: { id } })] }, tt, winter(10) + s));
+  drive('V', [[450, 0], [550, 30], [600, 130], [700, 230], [950, 330], [1050, 360]]);
+  drive('W', [[300, 400]]);
+  const eta = (stop) => state.approaching(tt, stop, winter(10) + 400).find((v) => v.id === 'W').eta - winter(10) - 400;
+  assert.ok(eta('C') > 48 + 200 && eta('C') < 48 + 330, String(eta('C'))); // the timetable says 168
 });
 
 test('towards the next stop: distance, pace, and waiting for departure', () => {

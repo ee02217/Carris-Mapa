@@ -9,7 +9,7 @@ import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
-import { Metro, bare, inkOn, isMetro, stopsLeft, timetabled, tintOf } from './metro.js';
+import { Metro, bare, inkOn, isMetro, stopsLeft, filterOf, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Places } from './places.js';
 import { Saved } from './saved.js';
@@ -29,7 +29,7 @@ const params = new URLSearchParams(location.search);
 const demo = params.has('demo');
 const api = new Api(demo, city.api);
 const now = () => Date.now() / 1000 + (skew ?? 0);
-const groupOf = (line) => { const k = kindOf(line); return k === 'suburb' ? 'bus' : ['metro', 'train', 'ferry', 'bus'].includes(k) ? k : 'tram'; };
+const groupOf = (line) => { const k = kindOf(line); return k === 'suburb' ? 'bus' : k === 'fertagus' ? 'train' : ['metro', 'train', 'ferry', 'bus'].includes(k) ? k : 'tram'; };
 const isTram = (line) => groupOf(line) === 'tram';
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -37,7 +37,7 @@ const vehicles = new Map(); // id -> { track, heading, previous, drawn, line }
 let lines = new Map(); // line number -> name
 let stops = new Map(); // stop id -> { id, name, lat, lon, lines }
 let road = { lines, stops }; // only what is live
-const nets = new Map(['metro', 'train', ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
+const nets = new Map(['metro', 'train', ...(city.fertagus ? ['fertagus'] : []), ...(city.ferries ? ['ferry'] : []), ...(city.tramsByTimetable ? ['tram'] : [])].map((kind) => [kind, new Metro({ kind, base: city.api, now, changed: netChanged })]));
 const netOf = (key) => nets.get(timetabled(key)); // undefined for what is live
 const suburb = city.suburb && !demo ? new Suburb({ base: city.api, use: useSuburb, changed: suburbChanged }) : null;
 const sourceOf = (key) => netOf(key)?.api ?? (suburban(key) && suburb ? suburb.api : api);
@@ -318,12 +318,12 @@ function netChanged(net, fresh) {
     map.getSource('metro').setData({
       type: 'FeatureCollection',
       features: [...nets.values()].flatMap((n) => n.paths).map(({ line: key, type, coordinates }) => ({
-        type: 'Feature', geometry: { type, coordinates }, properties: { kind: timetabled(key), line: key, colour: netOf(key).colours.get(key), side: city.side[bare(key)] ?? 0 },
+        type: 'Feature', geometry: { type, coordinates }, properties: { kind: filterOf(key), line: key, colour: netOf(key).colours.get(key), side: city.side[bare(key)] ?? 0 },
       })),
     });
     map.getSource('stations').setData({
       type: 'FeatureCollection',
-      features: [...nets.values()].flatMap((n) => [...n.stops.values()]).map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { kind: timetabled(s.id), id: s.id, name: s.name } })),
+      features: [...nets.values()].flatMap((n) => [...n.stops.values()]).map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { kind: filterOf(s.id), id: s.id, name: s.name } })),
     });
     if (netOf(line) === net) openLine(lines.has(line) ? line : null, false);
     filterStops();
@@ -456,13 +456,14 @@ function frame(zoom, metresPerPixel) {
     const kind = kindOf(p.info.line);
     const colour = colourOf(p.info.line);
     const under = kind === 'metro'; // the ground
+    const rail = groupOf(p.info.line) === 'train';
     const { length, height, parts } = PARTS[under || kind === 'train' ? city[kind] : kind];
     // Never smaller than about 26 px long, so vehicles stay visible on a phone. Trains are long and thin, boats are large.
-    const scale = Math.max(1, (({ metro: 64, train: 80, ferry: 44 }[kind] ?? 26) * metresPerPixel) / length);
+    const scale = Math.max(1, (({ metro: 64, train: 80, fertagus: 80, ferry: 44 }[kind] ?? 26) * metresPerPixel) / length);
     const { opacity } = p;
     // A train stops with its front at the end of the line, not with its middle.
-    const s = kind === 'train' ? Math.max(Math.min(p.s, p.shape.length - (length * scale) / 2), Math.min((length * scale) / 2, p.shape.length / 2)) : p.s;
-    const { x, y } = kind === 'train' ? pointAt(p.shape, s) : p;
+    const s = rail ? Math.max(Math.min(p.s, p.shape.length - (length * scale) / 2), Math.min((length * scale) / 2, p.shape.length / 2)) : p.s;
+    const { x, y } = rail ? pointAt(p.shape, s) : p;
     if (x < west - margin || x > east + margin || y < south - margin || y > north + margin) continue;
 
     const style = (kind === 'suburb' && chosen ? null : colour) ?? (chosen ? 'picked' : kind !== 'bus' ? 'tram' : dark ? 'busNight' : 'bus');
@@ -487,7 +488,7 @@ function frame(zoom, metresPerPixel) {
   return { models, signs };
 }
 
-const ASIDE = { metro: 1.9, train: -1.9, ferry: 8, tram: 0 }; // metres to the right of the line, so two can pass. Trains keep left in Portugal
+const ASIDE = { metro: 1.9, train: -1.9, fertagus: -1.9, ferry: 8, tram: 0 }; // metres to the right of the line, so two can pass. Trains keep left in Portugal
 function aside(pose, d) {
   const h = (pose.heading * Math.PI) / 180;
   pose.x += Math.cos(h) * d;
@@ -534,7 +535,7 @@ function drawPaths() {
 function filterStops() {
   if (!map.getLayer('stops')) return;
   const own = line && routeOf(line).stops;
-  const shows = (kind) => (line ? timetabled(line) === kind : group === 'all' || group === kind);
+  const shows = (kind) => (line ? filterOf(line) === kind : group === 'all' || group === kind);
   const onlyNet = nets.has(group);
   for (const id of ['stations', 'station-names']) {
     if (!map.getLayer(id)) continue;
@@ -729,7 +730,7 @@ document.addEventListener('visibilitychange', refreshSaved);
 setInterval(refreshSaved, 2000);
 function netBadge(key) {
   const colour = netOf(key).colours.get(key) ?? '#777777';
-  const e = el('span', { class: 'badge', textContent: { train: t().trainShort, ferry: t().boat, tram: label(key) }[timetabled(key)] ?? nameOf(key) });
+  const e = el('span', { class: 'badge', textContent: { train: t().trainShort, ferry: t().boat, fertagus: label(key), tram: label(key) }[timetabled(key)] ?? nameOf(key) });
   Object.assign(e.style, { background: colour, color: inkOn(colour) });
   return e;
 }
@@ -755,7 +756,7 @@ const badge = (name, tag = 'span', props = {}) => {
 };
 
 function showGroups() {
-  $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', ...nets.keys()].map((g) => el('button', {
+  $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', ...[...nets.keys()].filter((k) => k !== 'fertagus')].map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
     onclick: () => { group = g; openLine(null); $('search').value = ''; showLang(); },
   })));
@@ -764,7 +765,7 @@ function showGroups() {
   if (suburb) $('suburb').setAttribute('aria-pressed', String(suburb.on));
 }
 
-const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(timetabled(s.id) === 'tram' ? label : nameOf).join(', ')}` : s.lines.map(label).join(', '));
+const linesAt = (s) => (timetabled(s.id) ? `${t()[filterOf(s.id)]}: ${s.lines.map(['tram', 'fertagus'].includes(timetabled(s.id)) ? label : nameOf).join(', ')}` : s.lines.map(label).join(', '));
 function search() {
   const q = plain($('search').value.trim());
   const list = $('results');
@@ -772,7 +773,7 @@ function search() {
   const compare = new Intl.Collator('pt', { numeric: true }).compare;
   const pick = (action) => () => { list.hidden = true; $('search').value = ''; $('search').blur(); action(); };
   const near = q ? null : trips.choosing ? el('li', {}, el('button', { type: 'button', class: 'item', onclick: pick(() => trips.locate()) }, el('span', { class: 'star', textContent: '◎' }), el('span', { class: 'text', textContent: t().useMe }))) : nearButton();
-  const foundLines = !q || trips.choosing ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[timetabled(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => plain(label(n)).startsWith(q) || (q.length > 2 && plain(words).includes(q)))
+  const foundLines = !q || trips.choosing ? [] : [...lines].map(([n, name]) => [n, nameOf(n), timetabled(n) ? `${t()[filterOf(n)]} ${name} ${nameOf(n)}` : name]).filter(([n, , words]) => plain(label(n)).startsWith(q) || (q.length > 2 && plain(words).includes(q)))
     .sort((a, b) => (plain(label(b[0])) === q) - (plain(label(a[0])) === q) || Boolean(timetabled(b[0])) - Boolean(timetabled(a[0])) || compare(a[0], b[0])).slice(0, 5);
   places.load().then((fresh) => { if (fresh && !list.hidden && $('search').value) search(); });
   const foundPlaces = q.length < 2 ? [] : places.find(q, 6);
@@ -1125,14 +1126,21 @@ function netWords(net, key = line) {
   return (key ? [key] : [...net.lines.keys()]).some(haltedNow) ? t().notShown : say('None');
 }
 
+/** The same for a filter. That of the trains covers two operators, which are counted together. */
+function groupWords(own) {
+  const count = [...vehicles.values()].filter((v) => own.includes(v.metro) && visible(v.line)).length;
+  if (own.length > 1 && count && own.every((net) => net.state === 'ok')) return t().trainsStatus(count);
+  return [...new Set(own.map((net) => netWords(net)))].join(' · ');
+}
+
 const link = (textContent, href) => el('a', { textContent, href });
 function showStatus() {
   const s = t();
   showNotices();
   const out = $('status-text');
-  const only = line ? netOf(line) : nets.get(group);
-  $('view').hidden = Boolean(only); // there are no positions to choose between
-  if (only) { $('light').className = ''; out.textContent = netWords(only); return; }
+  const only = [...nets.values()].filter((net) => (line ? net === netOf(line) : filterOf(net.keyOf('')) === group));
+  $('view').hidden = only.length > 0; // there are no positions to choose between
+  if (only.length) { $('light').className = ''; out.textContent = groupWords(only); return; }
   if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
   $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
   let n = 0;

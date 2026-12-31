@@ -419,10 +419,40 @@ const trainPortoFront = [...trainPortoCar(1, LAMP), ...beam(8.4, 14), ...couplin
 const trainPortoMid = [...trainPortoCar(0), ...coupling(-8.25)];
 const trainPortoRear = [...trainPortoCar(1, REAR), ...coupling(-8.25)];
 
-export const MODELS = { trainFront, trainMid, trainRear, trainPortoFront, trainPortoMid, trainPortoRear, boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
+// Fertagus, after a photo and without the logo: blue double-deck cars with two rows of windows and white
+// doors over a grey strip, and a white front with a blue band above the windscreen.
+const COBALT = [0.13, 0.36, 0.76];
+const SNOW = [0.94, 0.95, 0.96];
+const fertagusCar = (nose, lamp) => {
+  const end = 12.3;
+  const side = end - nose * 3.2; // where the blue ends and the white front begins
+  const doors = [-9.6, side - 2.9 - (1 - nose) * 1.2];
+  const [from, wide] = [doors[0] + 2, doors[1] - doors[0] - 2.5];
+  return [
+    ...shadow(1.45, end + 0.1), ...wheels([-10, -7.4, 7.4, 10], 1.2, 0.45), ...box([-1.2, -5.8, 0.3], [1.2, 5.8, 1], DARK),
+    ...box([-1.45, -end, 0.8], [1.45, side, 3.95], COBALT),
+    ...mirror((k) => against(k, -end, 0.8, side + end, 0.45, 1.462, PALE)),
+    ...mirror((k) => [1.45, 2.8].flatMap((z) => against(k, from, z, wide, 0.78, 1.47, GLASS))),
+    ...mirror((k) => doors.flatMap((y) => [...against(k, y, 0.95, 1.5, 2.2, 1.48, SNOW), ...against(k, y + 0.18, 1.85, 0.45, 1, 1.49, GLASS), ...against(k, y + 0.87, 1.85, 0.45, 1, 1.49, GLASS)])),
+    ...box([-1.45, -end, 3.95], [1.45, side, 4.35], [0.1, 0.27, 0.58], [0.42, 0, 0]),
+    ...box([-0.5, -end + 0.3, 4.33], [0.5, side, 4.42], LINE), ...mirror((k) => box([k * 0.78 - 0.14, -7.5, 4.2], [k * 0.78 + 0.14, 4.5, 4.45], GREY)),
+    ...(nose ? [
+      ...box([-1.47, side, 0.8], [1.47, end + 0.05, 2.05], SNOW, [0.03, 0.08, 0]), ...box([-1.44, side, 2.05], [1.44, end - 0.03, 3.95], SNOW, [0.1, 0.62, 0]),
+      ...box([-1.34, side, 3.95], [1.34, end - 0.65, 4.35], COBALT, [0.36, 0.9, 0]),
+      ...box([-1.16, side + 1, 2.15], [1.16, end + 0.03, 3.2], [0.06, 0.07, 0.08], [0.06, 0.4, 0]), ...box([-1.24, side + 1, 3.36], [1.24, end - 0.38, 3.9], COBALT, [0.05, 0.2, 0]),
+      ...box([-0.62, side, 0.75], [0.62, end + 0.09, 1.35], COAL, [0, 0.03, 0]), ...box([-1.2, side, 0.25], [1.2, end - 0.1, 0.8], COAL, [0.05, 0, 0]),
+      ...mirror((k) => box([k * 0.95 - 0.26, end - 0.05, 1.5], [k * 0.95 + 0.26, end + 0.1, 1.76], lamp)),
+    ] : []),
+  ];
+};
+const fertagusFront = [...fertagusCar(1, LAMP), ...beam(12.6, 14), ...coupling(-12.5)];
+const fertagusMid = [...fertagusCar(0), ...coupling(-12.5)];
+const fertagusRear = [...fertagusCar(1, REAR), ...coupling(-12.5)];
+
+export const MODELS = { fertagusFront, fertagusMid, fertagusRear, trainFront, trainMid, trainRear, trainPortoFront, trainPortoMid, trainPortoRear, boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
-export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('train:') ? 'train' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
+export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('train:') ? 'train' : line.startsWith('fertagus:') ? 'fertagus' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');
 
 /** Rigid parts of each vehicle: model, centre and wheelbase in metres along the route, reversed or not. */
 export const PARTS = {
@@ -437,6 +467,8 @@ export const PARTS = {
   // Four cars each. CP's timetable does not say how long a train is: some are two of these coupled.
   train: { length: 92, height: 4.1, parts: [34.5, 11.5, -11.5, -34.5].map((at, i) => ({ model: ['trainFront', 'trainMid', 'trainMid', 'trainRear'][i], at, base: 15.6, reversed: i === 3 })) },
   trainPorto: { length: 66, height: 4, parts: [24.75, 8.25, -8.25, -24.75].map((at, i) => ({ model: ['trainPortoFront', 'trainPortoMid', 'trainPortoMid', 'trainPortoRear'][i], at, base: 11.9, reversed: i === 3 })) },
+  // Four cars, as in the photo. The timetable does not say which trains are two of these coupled.
+  fertagus: { length: 100, height: 4.5, parts: [37.5, 12.5, -12.5, -37.5].map((at, i) => ({ model: ['fertagusFront', 'fertagusMid', 'fertagusMid', 'fertagusRear'][i], at, base: 17.4, reversed: i === 3 })) },
   ferry: { length: 44, height: 13, parts: [{ model: 'boat', at: 0, base: 26 }] }, // our size too
   bus: { length: 12, height: 3.3, parts: [{ model: 'bus', at: 0, base: 6.4 }] },
   suburb: { length: 12, height: 3.3, parts: [{ model: 'busSuburb', at: 0, base: 6.4 }] },

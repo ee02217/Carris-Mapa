@@ -1,7 +1,7 @@
-// The metro of the city, CP's urban trains, the ferries of Lisbon and the trams of Porto. No operator says where its trains or
+// The metro of the city, the urban trains of CP and Fertagus, the ferries of Lisbon and the trams of Porto. No operator says where its trains or
 // boats are, so they are drawn where the timetable puts them, and never called live. Only Lisbon's metro
 // announces waiting times: its trains are drawn where these put them, and called estimated. Lines,
-// stations and trains carry the prefix "metro:", "train:", "ferry:" or "tram:" in the page, because buses may
+// stations and trains carry the prefix "metro:", "train:" (CP), "fertagus:", "ferry:" or "tram:" in the page, because buses may
 // use the same numbers. A boat or a tram is a train here, and its terminal or stop a station.
 import { pointAt, toMetres } from '../core/shape.js';
 import { Api } from './sources.js';
@@ -9,18 +9,21 @@ import { Api } from './sources.js';
 const SLOT = 900; // seconds, as in server/index.js
 // Seconds at the first and last station (the server allows for 60 at most), and at others
 // where the timetable gives one time only.
-const WAITS = { metro: { end: 30, stop: 20 }, train: { end: 60, stop: 30 }, ferry: { end: 60, stop: 60 }, tram: { end: 60, stop: 15 } };
+const RAIL = { end: 60, stop: 30 };
+const WAITS = { metro: { end: 30, stop: 20 }, train: RAIL, fertagus: RAIL, ferry: { end: 60, stop: 60 }, tram: { end: 60, stop: 15 } };
 
 const RENEW = 10; // seconds between looks at the waiting times
 const OLD = 60; // seconds after which they are no longer used, and the timetable is
 const FASTEST = 25; // metres a second at which a train on screen may catch up with a new estimate
 const FAR = 800; // metres ahead of a new estimate that are too much to wait for
 
-const KIND = /^(metro|train|ferry|tram):/;
-/** 'metro', 'train', 'ferry' or 'tram' for what is known by timetable only, null for the rest. */
+const KIND = /^(metro|train|fertagus|ferry|tram):/;
+/** 'metro', 'train', 'fertagus', 'ferry' or 'tram' for what is known by timetable only, null for the rest. */
 export const timetabled = (key) => KIND.exec(key)?.[1] ?? null;
+/** The filter and the map layer it belongs to: the trains of both operators share one. */
+export const filterOf = (key) => { const kind = timetabled(key); return kind === 'fertagus' ? 'train' : kind; };
 export const isMetro = (key) => timetabled(key) === 'metro';
-export const bare = (key) => String(key).replace(/^(metro|train|ferry|tram|cm):/, '');
+export const bare = (key) => String(key).replace(/^(metro|train|fertagus|ferry|tram|cm):/, '');
 
 /** Black or white, whichever reads better on this colour ("#rrggbb"). */
 export function inkOn(colour) {
@@ -125,7 +128,7 @@ export const stopsLeft = ({ stops }, row, next) => stops.slice(next).map((stop, 
 const NONE = new Set();
 
 export class Metro {
-  /** @param kind 'metro', 'train', 'ferry' or 'tram'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */
+  /** @param kind 'metro', 'train', 'fertagus', 'ferry' or 'tram'; base address of the city's data; now: the server's clock; changed: called when lines or trains were loaded */
   constructor({ kind, base, now, changed }) {
     this.api = new Api(false, `${base}/${kind}`);
     this.keyOf = (id) => `${kind}:${id}`;
@@ -206,11 +209,12 @@ export class Metro {
     this.stops = new Map(net.stops.map(([id, name, lat, lon, at]) => [keyOf(id), { id: keyOf(id), name, lat, lon, lines: at.map((i) => keyOf(net.lines[i][0])) }]));
     const infos = await Promise.all(net.lines.map(([id]) => this.api.line(id)));
     if (this.kind !== 'metro') {
+      const rail = this.waits === RAIL;
       this.paths = infos.map(({ shapes }, i) => {
         let all = shapes.map((id) => this.api.shapes.get(id)).filter(Boolean);
         // Railway lines share long stretches. Drawn from north to south, all of them, they do not swap sides.
-        if (this.kind === 'train') all = all.sort((a, b) => b.length - a.length).map(({ points }) => ({ points: points[0][0] < points.at(-1)[0] ? [...points].reverse() : points }));
-        return { line: keyOf(net.lines[i][0]), type: 'MultiLineString', coordinates: once(all, this.kind === 'tram' ? 2 : 30, this.kind !== 'train') };
+        if (rail) all = all.sort((a, b) => b.length - a.length).map(({ points }) => ({ points: points[0][0] < points.at(-1)[0] ? [...points].reverse() : points }));
+        return { line: keyOf(net.lines[i][0]), type: 'MultiLineString', coordinates: once(all, this.kind === 'tram' ? 2 : 30, !rail) };
       });
       return;
     }

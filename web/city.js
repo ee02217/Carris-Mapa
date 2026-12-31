@@ -5,7 +5,7 @@ const CITIES = {
     centre: [-9.1385, 38.714], centrePhone: [-9.1375, 38.7165], bearing: -15,
     bounds: [[-9.6, 38.35], [-8.35, 39.15]],
     margins: [[45, '7+'], [30, 7], [20, 6], [15, 5], [10, 5], [5, 4]], // from so many minutes ahead: minutes that held 9 in 10 estimates
-    trams: true, ferries: true, suburb: true, bus: 'bus', metro: 'metro', train: 'train', side: { Azambuja: 1 },
+    trams: true, ferries: true, fertagus: true, suburb: true, bus: 'bus', metro: 'metro', train: 'train', side: { Azambuja: 1, Fertagus: -1 }, // beside the CP lines whose tracks it shares
   },
   porto: {
     path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', about: 'porto', saved: 'stops-porto', places: 'porto',

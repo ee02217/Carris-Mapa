@@ -34,7 +34,7 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, always, demo: file, prefix, name, ahead, metro, ferry, tram, train, cm } = CITIES[city];
+  const { timetable, live: source, every, always, demo: file, prefix, name, ahead, metro, ferry, tram, train, fertagus, cm } = CITIES[city];
   const store = new TimetableStore(join(DATA, prefix), timetable, { name });
   const collecting = (dir, always) => (COLLECT ? { always, collector: new Collector(join(dir, 'travel')) } : {});
   const saved = collecting(join(DATA, prefix), always);
@@ -51,7 +51,7 @@ async function open(city) {
     const state = new LiveState({ ahead, spacing, collector: saved.collector });
     return { store, state, poller: new LivePoller({ store, state, source: live, every, always: saved.always }), alerts: alerts && new Alerts(alerts) };
   };
-  // The metro, the ferries, CP's trains and the trams of Porto have a timetable only, so there is nothing to poll.
+  // The metro, the ferries, the trains and the trams of Porto have a timetable only, so there is nothing to poll.
   const byTimetable = (dir, source) => ({
     store: source.data ? tramStore(source) : new TimetableStore(join(DATA, prefix, dir), source.timetable, { metro: source, name: source.name }),
     state: new LiveState(), poller: { status: 'timetable', error: null, running: false, watch() {} }, timetableOnly: true,
@@ -61,6 +61,7 @@ async function open(city) {
     metro: byTimetable('metro', metro),
     ...(ferry && { ferry: byTimetable('ferry', ferry) }),
     train: byTimetable('train', train),
+    ...(fertagus && { fertagus: byTimetable('fertagus', fertagus) }),
     ...(tram && { tram: byTimetable('tram', tram) }),
     live: { store, state, poller: new LivePoller({ store, state, source, every, always: saved.always }) },
     demo: { store: demoStore, state: demoState, poller: new LivePoller({ store: demoStore, state: demoState, source: demoSource }) },
@@ -301,7 +302,7 @@ async function handle(req, res) {
     }
     return json(req, res, 200, visits.counts());
   }
-  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|train\/|tram\/|cm\/)?(.+)$/.exec(path);
+  const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|train\/|fertagus\/|tram\/|cm\/)?(.+)$/.exec(path);
   if (api) {
     const city = cities[api[1] ?? ''];
     if (!city) return json(req, res, 404, { error: 'this city is turned off' });
@@ -339,7 +340,7 @@ server.keepAliveTimeout = 120_000;
 
 // One after the other: reading a timetable is the heaviest thing the server does.
 async function refresh() {
-  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry, c.train, c.tram, c.cm]).filter(Boolean)) {
+  for (const { store } of Object.values(cities).flatMap((c) => [c.live, c.metro, c.ferry, c.train, c.fertagus, c.tram, c.cm]).filter(Boolean)) {
     await store.refresh().catch((e) => { store.error = e.message; console.error(`Timetable: ${e.message}`); });
   }
 }

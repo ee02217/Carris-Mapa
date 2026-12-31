@@ -35,7 +35,7 @@ The page asks the server only for the vehicle that is open, and again only once 
 - **Without times:** vehicles off their route, on a line without a published path or real times, or silent for 4 minutes. The stops are listed on their own.
 - **Without stops:** vehicles whose route is not known, or that drive the opposite way of the trip they report. About 1 in 100 in Lisbon does, often to get to where its trip begins. No stop expects it until it is there.
 - **Lisbon's metro, with its key set:** the waiting times it announces at each platform, see [metro-findings.md](metro-findings.md#lisbons-trains). Estimated, and labelled so.
-- **CP's urban trains, Porto's metro, the ferries and Porto's trams, and Lisbon's metro without waiting times:** the arrival times of the timetable, and labelled so.
+- **The urban trains of CP and Fertagus, Porto's metro, the ferries and Porto's trams, and Lisbon's metro without waiting times:** the arrival times of the timetable, and labelled so.
 
 Measurements behind these numbers are in [feed-findings.md](feed-findings.md) and [porto-findings.md](porto-findings.md).
 
@@ -61,7 +61,7 @@ On time is from 1 minute early to 5 minutes late, rounded to whole minutes. Noth
 - it would be more than an hour off, which means it is really running another trip
 - most vehicles do not follow the published timetable, as in Porto for now. It appears there by itself once they do
 
-The metros, CP's trains and the ferries are drawn from the timetable, so they carry no such mark. In the demo it is made up, and says so.
+The metros, the trains and the ferries are drawn from the timetable, so they carry no such mark. In the demo it is made up, and says so.
 
 ## How trips are planned
 
@@ -72,7 +72,7 @@ where you get on, as when you tap a stop.
 - `core/planner.js` finds the earliest arrival with one, two, three and four vehicles, and a second time with little walking. It shows the most sensible of these, with a penalty of six minutes for each change.
 - Times are from the published timetable. In Porto the page warns when the buses on the road do not follow it. Without a timetable for today, it says so and suggests nothing.
 - Walking is a straight line plus 30%, at 1.2 m/s. The page has no street map to walk by, so hills and detours are not known. It never walks across the Tagus.
-- Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 390 KB for Lisbon). Near CP's stations further away, only areas, sights, hospitals, stations and parks. House numbers are not included. Refresh them with `node scripts/make-places.js`.
+- Places and streets come from OpenStreetMap, in `web/places-<city>.json`, downloaded at the first search (about 390 KB for Lisbon). Near railway stations further away, only areas, sights, hospitals, stations and parks. House numbers are not included. Refresh them with `node scripts/make-places.js`.
 
 ## Saved stops
 

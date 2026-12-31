@@ -31,6 +31,9 @@ const BERTHS = {
 // CP's trains: one file for the whole country, a timetable without positions. See docs/cp-findings.md.
 const CP = 'https://publico.cp.pt/gtfs/gtfs.zip';
 const CP_COPY = 'https://files.mobilitydatabase.org/mdb-2057/latest.zip'; // the same timetable, up to a day older
+// Fertagus's trains over the bridge: a timetable with good paths of its own, so no tracks. See docs/fertagus-findings.md.
+const FERTAGUS = 'https://www.fertagus.pt/GTFSTMLzip/Fertagus_GTFS.zip';
+const FERTAGUS_COPY = 'https://files.mobilitydatabase.org/tld-715/latest.zip'; // the same timetable, up to a day older
 const kept = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const tracks = (city) => kept(`./tracks/${city}.json`);
 
@@ -98,6 +101,7 @@ export const CITIES = {
     metro: { tracks: tracks('lisboa'), timetable: (timeout) => get(METRO_LISBOA, 20_000).catch(() => get(METRO_LISBOA_COPY, timeout)) },
     ferry: { berths: BERTHS, timetable: (timeout) => get(FERRY, 20_000).catch(() => get(FERRY_COPY, timeout)) },
     train: trains('lisboa'),
+    fertagus: { tracks: {}, name: (n) => n.replace('Sete-Rios', 'Sete Rios'), timetable: (timeout) => get(FERTAGUS, 20_000).catch(() => get(FERTAGUS_COPY, timeout)) },
   },
   porto: {
     prefix: 'porto/',

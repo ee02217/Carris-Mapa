@@ -1,6 +1,6 @@
 # Strikes and disruptions
 
-The metros, CP's trains, the ferries and Porto's trams are shown by timetable, and a timetable knows nothing of a strike. Two things correct it, and a third, for buses, only informs:
+The metros, the trains, the ferries and Porto's trams are shown by timetable, and a timetable knows nothing of a strike. Two things correct it, and a third, for buses, only informs:
 
 1. **A notice switched on by hand**, for any operator.
 2. **The Lisbon metro's own service**, which says by itself when a line has trouble. It needs a free key.
@@ -20,7 +20,7 @@ Without Docker, leave out `docker exec ola-bus`.
 
 | Part | Meaning |
 |---|---|
-| Who | `carris`, `metropolitana`, `metro-lisboa`, `trains-lisboa`, `ferries`, `stcp`, `metro-porto`, `trains-porto` or `trams-porto`. A CP strike needs both `trains-` ones |
+| Who | `carris`, `metropolitana`, `metro-lisboa`, `trains-lisboa`, `fertagus`, `ferries`, `stcp`, `metro-porto`, `trains-porto` or `trams-porto`. A CP strike needs both `trains-` ones, and `fertagus` is apart |
 | `--until` | When it ends, in Lisbon time. `23:59` alone means today. Always needed, and at most 31 days after it begins, so a forgotten notice ends by itself |
 | `--from` | When it begins, to prepare it the day before. Now, if left out |
 | `--lines` | Only some lines, such as `28E,15E`, or `CA` for the Cacilhas ferry. A wrong name is refused, with the list of right ones |

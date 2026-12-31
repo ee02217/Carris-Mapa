@@ -719,7 +719,6 @@ function showSaved() {
 }
 function showSavedButton() {
   $('saved').hidden = !saved.any;
-  $('saved').textContent = `★ ${t().savedShort}`;
   $('saved').title = t().saved;
   $('saved').setAttribute('aria-label', t().saved);
 }
@@ -759,9 +758,10 @@ function showGroups() {
   $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', ...nets.keys()].map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
     onclick: () => { group = g; openLine(null); $('search').value = ''; showLang(); },
-  })), ...(suburb && !suburb.absent ? [el('button', {
-    type: 'button', class: 'suburb', textContent: `${suburb.on ? '✓' : '+'} Metropolitana`, title: t().cmTitle, ariaLabel: t().cmTitle, pressed: suburb.on, onclick: () => setSuburb(!suburb.on),
-  })] : []), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
+  })));
+  // The suburb may turn out to have no timetable, so its switch is looked at again here.
+  $('suburb').hidden = !suburb || suburb.absent;
+  if (suburb) $('suburb').setAttribute('aria-pressed', String(suburb.on));
 }
 
 const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(timetabled(s.id) === 'tram' ? label : nameOf).join(', ')}` : s.lines.map(label).join(', '));
@@ -1047,7 +1047,18 @@ function aboutPanel() {
     ]),
   ];
 }
-$('about').onclick = () => { $('results').hidden = true; open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
+/** What is used less often: the other city, Carris Metropolitana, the dark map, the language and the information. */
+function showMenu(shown) {
+  $('menu').hidden = !shown;
+  $('more').setAttribute('aria-expanded', String(shown));
+  if (shown) $('results').hidden = true;
+}
+$('more').onclick = () => showMenu($('menu').hidden);
+document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target) && !$('more').contains(e.target)) showMenu(false); }, true);
+document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) && !$('more').contains(e.target)) showMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
+$('suburb').onclick = () => setSuburb(!suburb.on);
+$('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 function stopPanel(id) {
@@ -1155,15 +1166,20 @@ countVisits((counts) => { visits = counts; showVisits(); });
 function showLang() {
   const s = t();
   document.documentElement.lang = htmlLang();
-  $('lang').textContent = s.other;
-  $('lang').setAttribute('aria-label', s.otherLabel);
-  $('theme').textContent = dark ? '☀' : '☾';
-  $('theme').setAttribute('aria-label', dark ? s.light : s.dark);
+  const say = (id, words) => { $(id).querySelector('span').textContent = words; };
+  $('more').setAttribute('aria-label', s.menu);
+  $('more').title = s.menu;
+  say('city', s.seeCity(otherCity.name));
+  $('city').href = otherCity.path + (demo ? '?demo=1' : '');
+  say('suburb', 'Carris Metropolitana');
+  $('suburb').title = s.cmTitle;
+  say('theme', s.dark);
+  $('theme').setAttribute('aria-pressed', String(dark));
+  say('lang', s.otherLabel);
   $('view').textContent = `${live ? s.viewNow : s.viewGps(DELAY / 60)} ⇄`;
   $('view').title = live ? s.toGps : s.toNow;
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
-  $('about').setAttribute('aria-label', about(language(), city.about).button);
-  $('about').title = about(language(), city.about).button;
+  say('about', about(language(), city.about).button);
   showStart();
   $('demo-banner').hidden = !demo;
   if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, city.path));

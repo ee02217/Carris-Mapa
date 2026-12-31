@@ -10,6 +10,7 @@ import { halted } from '../core/notices.js';
 import { Alerts } from './alerts.js';
 import { CITIES } from './cities.js';
 import { DemoFeed, readBundled } from './demo.js';
+import { Collector } from './learn.js';
 import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
 import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
@@ -27,23 +28,28 @@ const ONLY = (process.env.LINES_SHOWN ?? 'all').split(',').map((s) => s.trim()).
 
 const DATA = process.env.DATA_DIR ?? join(ROOT, 'data');
 const only = ONLY.includes('all') ? null : new Set(ONLY);
+// Real travel times are saved only where asked for, because it means asking the operators all day.
+const COLLECT = process.env.COLLECT === 'on';
 const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.trim()).filter((c) => CITIES[c]);
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, demo: file, prefix, name, ahead, metro, ferry, tram, train, cm } = CITIES[city];
+  const { timetable, live: source, every, always, demo: file, prefix, name, ahead, metro, ferry, tram, train, cm } = CITIES[city];
   const store = new TimetableStore(join(DATA, prefix), timetable, { name });
-  const state = new LiveState({ only, ahead });
+  const collecting = (dir, always) => (COLLECT ? { always, collector: new Collector(join(dir, 'travel')) } : {});
+  const saved = collecting(join(DATA, prefix), always);
+  const state = new LiveState({ only, ahead, collector: saved.collector });
   // The demo uses today's network when we have it, and a small bundled one when we do not.
   const bundled = await readBundled(join(ROOT, file));
   const demoStore = { get current() { return store.current ?? bundled; } };
   const demoState = new LiveState({ ahead });
   const demoSource = new DemoFeed({ vehicles: Number(process.env.DEMO_VEHICLES ?? 400) }).source(demoState);
   // The other buses around Lisbon: a second operator with a feed of its own.
-  const polled = (dir, { timetable, live, every, ahead, spacing, alerts, ...reading }) => {
+  const polled = (dir, { timetable, live, every, always, ahead, spacing, alerts, ...reading }) => {
+    const saved = collecting(dir, always);
     const store = new TimetableStore(dir, timetable, reading);
-    const state = new LiveState({ ahead, spacing });
-    return { store, state, poller: new LivePoller({ store, state, source: live, every }), alerts: alerts && new Alerts(alerts) };
+    const state = new LiveState({ ahead, spacing, collector: saved.collector });
+    return { store, state, poller: new LivePoller({ store, state, source: live, every, always: saved.always }), alerts: alerts && new Alerts(alerts) };
   };
   // The metro, the ferries, CP's trains and the trams of Porto have a timetable only, so there is nothing to poll.
   const byTimetable = (dir, source) => ({
@@ -56,7 +62,7 @@ async function open(city) {
     ...(ferry && { ferry: byTimetable('ferry', ferry) }),
     train: byTimetable('train', train),
     ...(tram && { tram: byTimetable('tram', tram) }),
-    live: { store, state, poller: new LivePoller({ store, state, source, every }) },
+    live: { store, state, poller: new LivePoller({ store, state, source, every, always: saved.always }) },
     demo: { store: demoStore, state: demoState, poller: new LivePoller({ store: demoStore, state: demoState, source: demoSource }) },
   };
 }
@@ -172,6 +178,7 @@ async function answer(req, res, url, { store, state, poller, alerts, timetableOn
     return json(req, res, 200, {
       timetable: store.current?.version ?? null, timetableError: store.error ?? null,
       live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size, ...(alerts && { alerts: alerts.known() ? alerts.list.length : null, alertsError: alerts.error }),
+      ...(state.collector && { travel: state.collector.known() }), // what was saved of real travel times
       process: { cpu: process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6, memory: Math.round(process.memoryUsage().rss / 2 ** 20) }, // seconds, MB
     });
   }
@@ -339,5 +346,13 @@ async function refresh() {
 refresh();
 setInterval(refresh, 3600 * 1000);
 setInterval(() => visits.save(), 30_000);
+const collected = Object.values(cities).flatMap((c) => [c.live, c.cm]).filter((source) => source?.state.collector);
+const saveTravel = () => Promise.all(collected.map(({ state }) => state.collector.save()));
+if (COLLECT) {
+  const collect = () => { for (const { poller } of collected) poller.collect(); }; // again every morning
+  collect();
+  setInterval(collect, 60_000);
+  setInterval(saveTravel, 300_000);
+}
 // Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { visits.save(); server.close(); process.exit(0); });
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, async () => { visits.save(); server.close(); await saveTravel(); process.exit(0); });

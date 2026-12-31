@@ -10,7 +10,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 |---|---|---|
 | `PORT` | `8080` | Web port |
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
-| `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its button and its 150 MB daily download |
+| `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its switch and its 150 MB daily download |
 | `COLLECT` | off | `on` saves how long vehicles really take between stops, all day, also when nobody has the map open. See [below](#saving-real-travel-times) |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
@@ -82,4 +82,4 @@ For Carris Metropolitana, `node scripts/record-cm.js 10` makes the recording, `S
 
 ## Opening a line or a stop directly
 
-`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`, and for CP `train:` before the line, such as `/?line=train:Sintra`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.
+`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`, and for CP `train:` before the line, such as `/?line=train:Sintra`. Fertagus is `/?line=fertagus:Fertagus`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.

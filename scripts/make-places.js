@@ -24,10 +24,12 @@ const KINDS = {
   food: ['restaurant', 'cafe', 'fast_food', 'bar', 'beer', 'ice_cream'],
   police: ['police'],
 };
-// South of the Tagus the app has only the ferries and line 753, so only places one can walk to from there.
+// South of the Tagus, places one can walk to from the ferries and line 753. More follow near the railway stations.
 const SOUTH = [[38.6741, -9.1737], [38.6679, -9.1641], [38.6779, -9.2067], [38.7002, -9.006], [38.6476, -9.0958], [38.688, -9.148], [38.6742, -9.231], [38.6518, -9.0784]];
-// CP's trains go much further. Near their other stations only what visitors look for, or the list would get too long.
+// The trains go much further. Near their other stations only what visitors look for, or the list would get too long.
 const BY_TRAIN = new Set(['area', 'sight', 'hospital', 'station', 'park']);
+// The stations of Fertagus where CP does not stop, from its timetable: Pragal, Corroios, Foros de Amora, Fogueteiro, Coina and Penalva.
+const FERTAGUS = [[38.66567, -9.17947], [38.63643, -9.151594], [38.62099, -9.1285], [38.61026, -9.10142], [38.5853, -9.05094], [38.59056, -8.99545]];
 const WALK = 2500; // metres from such a station
 const SHOPS = new Set(['mall', 'department_store', 'marketplace', 'supermarket']); // not every corner shop: the page has to download this
 const kindOf = Object.fromEntries(Object.entries(KINDS).flatMap(([kind, all]) => all.map((c) => [c, kind])));
@@ -46,10 +48,10 @@ async function get(url, tries = 4) {
   }
 }
 
-/** Where CP's trains stop: the ends of the stretches of track between stations. */
+/** Where the trains stop: for CP, the ends of the stretches of track between stations. */
 async function stationsOf(city) {
   const tracks = JSON.parse(await readFile(new URL(`../server/tracks/cp-${city}.json`, import.meta.url), 'utf8'));
-  return Object.values(tracks).flatMap((packed) => { const p = unpackPoints(packed); return [p[0], p.at(-1)]; });
+  return [...Object.values(tracks).flatMap((packed) => { const p = unpackPoints(packed); return [p[0], p.at(-1)]; }), ...(city === 'lisboa' ? FERTAGUS : [])];
 }
 
 async function collect([west, south, east, north], stations) {

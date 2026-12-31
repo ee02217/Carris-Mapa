@@ -19,7 +19,7 @@ Measured on 30 December 2026, from about 16:05 to 16:25, on the operator's own d
 
 ## Consequences
 
-- **On, with a button to switch it off.** It more than doubles what a page loads, so it was off at first. Since 31 December 2026 it is on unless the visitor switches it off, which the browser remembers.
+- **On, with a switch in the ☰ menu to turn it off.** It more than doubles what a page loads, so it was off at first. Since 31 December 2026 it is on unless the visitor switches it off, which the browser remembers.
 - **Only four days of the timetable are read**, from yesterday to the day after tomorrow, and again every day. All of it would not fit in the memory of a small server.
 - **Paths are simplified to 3 m** instead of 1 m, which makes them a third smaller to load. The same path published under several names is kept once.
 - **All paths come in one answer**, 754 KB, though only half of them are needed at a time. It is the same for everybody, so Cloudflare can keep it and the home server sends it seldom.

@@ -6,7 +6,7 @@ const CITIES = {
     bounds: [[-9.6, 38.35], [-8.35, 39.15]],
     suburbMargins: [[45, 10], [30, 9], [20, 7], [15, 5], [10, 4], [5, 3]], // of Carris Metropolitana
     margins: [[45, 11], [30, 9], [20, 6], [15, 5], [10, 4], [5, 3]], // from so many minutes ahead: minutes that held 9 in 10 estimates
-    trams: true, ferries: true, suburb: true, bus: 'bus', metro: 'metro', train: 'train', side: { Azambuja: 1 },
+    trams: true, ferries: true, fertagus: true, suburb: true, bus: 'bus', metro: 'metro', train: 'train', side: { Azambuja: 1, Fertagus: -1 }, // beside the CP lines whose tracks it shares
   },
   porto: {
     path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', about: 'porto', saved: 'stops-porto', places: 'porto',

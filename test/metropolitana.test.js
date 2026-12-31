@@ -138,6 +138,19 @@ test('the paths come in one answer, and in groups if that one fails', async () =
   } finally { globalThis.fetch = real; }
 });
 
+test('a server that leaves it out is not asked again', async () => {
+  const real = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async () => { asked++; return Response.json({ error: 'not found' }, { status: 404 }); };
+  try {
+    const s = await new Promise((resolve) => {
+      const own = new Suburb({ base: '/api', use() {}, changed: () => resolve(own) });
+      own.set(true);
+    });
+    assert.deepEqual([s.on, s.absent, asked], [false, true, 1]);
+  } finally { globalThis.fetch = real; }
+});
+
 test('it can have notices of its own, and is credited as its licence asks', () => {
   assert.deepEqual(TARGETS.metropolitana, { city: 'lisboa', kind: 'cm' });
   assert.equal(CITIES.porto.cm, undefined);

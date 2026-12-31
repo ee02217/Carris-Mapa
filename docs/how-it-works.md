@@ -13,7 +13,7 @@ How vehicles move, how arrivals and trips are worked out, and what happens when 
 
 ## Carris Metropolitana
 
-Its buses, around Lisbon, more than double what the page has to load, so they are off until somebody presses **+ Metropolitana**. The browser remembers the choice.
+Its buses, around Lisbon, more than double what the page has to load, so they load after Carris's, and the **Metropolitana** button switches them off. The browser remembers the choice.
 Then they work like Carris's buses: live positions, on-time marks, next stops, saved stops and "Go here". Both operators have yellow buses. Those of Carris have a blue-grey skirt and a white roof, and these are a brighter yellow with a yellow edge round the roof. Their numbers, stops and routes are red.
 Their estimates have no ± margin yet, because that needs longer recordings. The operator's own alerts are shown on what they affect, see [notices.md](notices.md#carris-metropolitanas-alerts).
 What the operator publishes, and what was measured, is in [metropolitana-findings.md](metropolitana-findings.md).

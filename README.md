@@ -42,7 +42,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
 - **Next stops:** tap any vehicle to see the stops ahead of it, and in about how many minutes. Tap a stop to open it.
-- **+ Metropolitana** adds the buses of Carris Metropolitana around Lisbon, with red numbers. Its detours and delays show on the lines they affect. It starts off, to keep the map light on a phone.
+- **Carris Metropolitana**, around Lisbon, has red numbers. Its detours and delays show on the lines they affect. The **Metropolitana** button takes its buses off the map, which uses less data.
 - **Filter** by trams, buses, metro, trains or ferries, or search for a line.
 - **Find the stops near you.**
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
@@ -56,7 +56,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 
 | | Lisbon | Porto |
 |---|---|---|
-| Buses | **Live**, Carris, and Carris Metropolitana with its button | **Live**, STCP |
+| Buses | **Live**, Carris, and Carris Metropolitana | **Live**, STCP |
 | Trams | **Live**, Carris | By timetable, lines 1, 18 and 22 |
 | Metro | Estimated from the metro's own waiting times, or by timetable without them | By timetable |
 | Urban trains | By timetable, CP: Sintra, Azambuja, Cascais and Sado lines | By timetable, CP: Aveiro, Braga, Guimarães, Marco and Leixões lines |

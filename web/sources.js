@@ -17,11 +17,11 @@ export class Api {
   /** `live` answers may be shared on the way here, but never come from this browser's own store. */
   async get(path, live = false) {
     const res = await fetch(this.base + path, { signal: AbortSignal.timeout(20_000), cache: live ? 'no-store' : 'default' });
-    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`${path}: HTTP ${res.status}`), { status: res.status });
     return res.json();
   }
 
-  /** Calls back while it is wanted: with an update, or with null when the server cannot be reached. */
+  /** Calls back while it is wanted: with an update, or with null and the error when the server cannot be reached. */
   async run(onUpdate, wanted = () => true) {
     let every = 5000;
     let failures = 0;
@@ -35,7 +35,8 @@ export class Api {
         failures = 0;
       } catch (e) {
         console.warn(`Live data: ${e.message}`);
-        await onUpdate(null);
+        await onUpdate(null, e);
+        if (!wanted()) return;
         failures++;
       }
       // Ask less often while the server is in trouble, up to every 30 s or so, and not all pages together.

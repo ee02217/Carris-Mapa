@@ -40,10 +40,22 @@ Differences this small are within what changes from run to run, because Carris s
 Memory is about 270 MB with both cities, metros, trains, ferries and trams, and 400 to 550 MB with Carris Metropolitana, most of it while the timetables are read. The daily timetable takes about 10 seconds to read, and holds up other answers for at most about 0.1 s.
 The timetable for planning trips holds them up for just under 0.1 s, once every ten minutes and only when somebody plans a trip.
 
-**With Carris Metropolitana switched on**, a page left open needs about 71 KB more a minute, and about 1,080 KB when it is switched on, most of which the browser keeps for the day. Its button starts off, so this counts only for those who press it.
-The server downloads 150 MB for it once a day, and reads it in about 18 seconds without holding up answers for more than about 0.05 s.
+**Carris Metropolitana is on unless a visitor switches it off.** Measured on 31 December 2026, from about 09:10, with 845 of its buses running, in a cloud browser at phone size:
 
-**Your upload speed is the limit, not the computer.** Without Cloudflare's cache:
+| | Switched off | On |
+|---|---|---|
+| First visit, our part only | 0.6 MB | 1.7 MB |
+| Data for a page left open, a minute | 53 KB | 130 KB |
+| Open pages for each 10 Mbit/s of upload, without Cloudflare's cache | about 1,400 | about 560 |
+| First live buses, with the phone conditions below, three visits | 2.2 to 3.3 s | 2.1 to 2.4 s |
+| First buses of Carris Metropolitana | | 4.7 to 5.3 s |
+
+It loads after Carris, so it does not hold up the first buses. A later visit the same day loads about 1 MB less, as the browser keeps its routes and stops.
+The server downloads 150 MB for it once a day, and reads it in about 18 seconds without holding up answers for more than about 0.05 s.
+With 1,000 simulated pages, all with these buses on, it used 4% of one core and 412 MB.
+The server asks for their positions every 15 seconds while anybody has Lisbon open, about 160 KB each before any compression, so up to roughly 0.9 GB of download on a day when somebody always has.
+
+**Your upload speed is the limit, not the computer.** Without Cloudflare's cache, and measured before Carris Metropolitana was added:
 
 - Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare, counting on the busiest run.
 - A first visit to Lisbon needs about 730 KB, of which about 490 KB is the program. It was 680 KB before the new features. Each 10 Mbit/s carries roughly 100 first visits a minute. Porto needs about 660 KB.

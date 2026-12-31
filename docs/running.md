@@ -82,4 +82,4 @@ For Carris Metropolitana, `node scripts/record-cm.js 10` makes the recording, `S
 
 ## Opening a line or a stop directly
 
-`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`, and for CP `train:` before the line, such as `/?line=train:Sintra`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.
+`/?line=28E` opens a line and `/?stop=2110` opens a stop. For Carris Metropolitana put `cm:` before the number, such as `/?line=cm:4600`, and for CP `train:` before the line, such as `/?line=train:Sintra`. Fertagus is `/?line=fertagus:Fertagus`. `/porto` takes the same. Add `lang=en` or `lang=pt` to choose the language.

@@ -59,7 +59,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 | Buses | **Live**, Carris, and Carris Metropolitana | **Live**, STCP |
 | Trams | **Live**, Carris | By timetable, lines 1, 18 and 22 |
 | Metro | Estimated from the metro's own waiting times, or by timetable without them | By timetable |
-| Urban trains | By timetable, CP: Sintra, Azambuja, Cascais and Sado lines | By timetable, CP: Aveiro, Braga, Guimarães, Marco and Leixões lines |
+| Urban trains | By timetable, CP: Sintra, Azambuja, Cascais and Sado lines, and Fertagus | By timetable, CP: Aveiro, Braga, Guimarães, Marco and Leixões lines |
 | Ferries | By timetable, Transtejo Soflusa | |
 
 - **Live** vehicles are shown at an estimate of where they are now, from their last GPS position. A button switches to real GPS positions, 2 minutes behind. Tap a vehicle to see how old its data is.
@@ -100,7 +100,7 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 | [Strikes and disruptions](docs/notices.md) | How to switch a notice on, and the Lisbon metro's own messages |
 | [Hosting](docs/hosting.md) | Where to host it, how many people one server takes, and the Cloudflare cache |
 | [Security](docs/security.md) | What protects the app, and a checklist for a home server and Cloudflare |
-| What the feeds contain | [Carris](docs/feed-findings.md), [Carris Metropolitana](docs/metropolitana-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md), [CP's trains](docs/cp-findings.md) and [the ferries](docs/ferry-findings.md) |
+| What the feeds contain | [Carris](docs/feed-findings.md), [Carris Metropolitana](docs/metropolitana-findings.md), [STCP](docs/porto-findings.md), [Porto's trams](docs/porto-trams.md), [the metros](docs/metro-findings.md), [CP's trains](docs/cp-findings.md), [Fertagus](docs/fertagus-findings.md) and [the ferries](docs/ferry-findings.md) |
 
 ## Inside the code
 
@@ -127,12 +127,12 @@ Transit data:
 - Around Lisbon: [Carris Metropolitana](https://www.carrismetropolitana.pt), data of Transportes Metropolitanos de Lisboa (TML) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We change it: simpler paths, shorter alert titles, tidied stop names and estimated positions. If its site does not answer, the server takes the timetable copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2027).
 - Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
 - Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page). The trams: times and stops from the [STCP website](https://stcp.pt/pt/linhas), copied by hand.
-- Urban trains: [CP - Comboios de Portugal](https://www.cp.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2057).
+- Urban trains: [CP - Comboios de Portugal](https://www.cp.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2057). [Fertagus](https://www.fertagus.pt) (timetable and path, no licence stated in the file), with a [copy](https://mobilitydatabase.org/feeds/gtfs/tld-715) in the same way.
 
 Metro, railway and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 
 Map data: OpenStreetMap contributors. Tiles: OpenFreeMap, using the OpenMapTiles schema.
-Vehicle models are original. This is not an official product of Carris, Carris Metropolitana, STCP, CP, Transtejo Soflusa or either metro.
+Vehicle models are original. This is not an official product of Carris, Carris Metropolitana, STCP, CP, Fertagus, Transtejo Soflusa or either metro.
 
 ## Licence
 

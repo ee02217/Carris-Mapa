@@ -6,7 +6,7 @@ import { noticesFor, withoutHalted } from '../core/notices.js';
 import { network, plan } from '../core/planner.js';
 import { pointAt, stopPositions, toLatLon, toMetres } from '../core/shape.js';
 import { t } from './i18n.js';
-import { bare, timetabled } from './metro.js';
+import { bare, filterOf, timetabled } from './metro.js';
 import { suburban } from './suburb.js';
 
 const FRESH = 120_000; // milliseconds a known position of the person is good for
@@ -130,7 +130,7 @@ export class Trips {
       return;
     }
     const { way } = this;
-    // The vehicle to wait for next: of the first ride that has not left yet. Ferries and CP's trains send no positions, and only one metro announces its trains.
+    // The vehicle to wait for next: of the first ride that has not left yet. Ferries and trains send no positions, and only one metro announces its trains.
     const known = (l) => !timetabled(l.line) || Boolean(this.app.netOf(l.line)?.liveLines.has(l.line));
     const k = way.legs.findIndex((l) => l.board > this.app.now() - (timetabled(l.line) ? 60 : 300) && known(l));
     const leg = way.legs[k];
@@ -336,7 +336,7 @@ export class Trips {
     way.walks.forEach((w, k) => {
       const leg = way.legs[k];
       const ferry = leg && timetabled(leg.line) === 'ferry';
-      const nameAt = (stop) => (ferry ? s.terminal(stop.name) : leg && timetabled(leg.line) === 'train' ? s.railway(stop.name) : stop.name); // stations nearby have the same names
+      const nameAt = (stop) => (ferry ? s.terminal(stop.name) : leg && filterOf(leg.line) === 'train' ? s.railway(stop.name) : stop.name); // stations nearby have the same names
       foot(w, leg ? nameAt(leg.stops[0]) : trip.to.name ?? s.pin.toLowerCase());
       if (!leg) return;
       const live = trip.live?.leg === leg ? trip.live : null;

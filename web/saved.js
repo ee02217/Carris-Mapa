@@ -1,6 +1,6 @@
 // The stops somebody has saved, and what leaves from them next. They are kept in this
 // browser only. Nobody without a saved stop sees anything of this on the map.
-import { bare, timetabled } from './metro.js';
+import { bare, filterOf, timetabled } from './metro.js';
 import { suburban } from './suburb.js';
 
 const EVERY = 20_000; // milliseconds between looks at one stop
@@ -137,7 +137,7 @@ export class Saved {
     const next = fresh ? nextFrom(answer.data, now()) : [];
     const words = !fresh ? (answer?.failed ? s.failed : '…') : next.length ? null : this.app.noticesAt(stop).some((n) => !n.warn) ? s.noneLeft : s.savedQuiet;
     const button = el('button', { type: 'button', onclick: () => openStop(stop.id) },
-      el('strong', {}, stop.name, timetabled(stop.id) ? el('small', { textContent: ` ${s[timetabled(stop.id)]}` }) : null),
+      el('strong', {}, stop.name, timetabled(stop.id) ? el('small', { textContent: ` ${s[filterOf(stop.id)]}` }) : null),
       ...next.map((d) => {
         const line = keyOf(stop.id, d.line);
         const when = !d.live ? clock(d.t) : d.t == null ? s.stopsAway(d.stopsAway) : s.minutes(Math.round((d.t - now()) / 60));

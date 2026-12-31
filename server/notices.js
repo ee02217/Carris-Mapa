@@ -12,6 +12,7 @@ export const TARGETS = {
   'metro-lisboa': { city: 'lisboa', kind: 'metro' },
   ferries: { city: 'lisboa', kind: 'ferry' },
   'trains-lisboa': { city: 'lisboa', kind: 'train' },
+  fertagus: { city: 'lisboa', kind: 'fertagus' },
   stcp: { city: 'porto', kind: 'live' },
   'metro-porto': { city: 'porto', kind: 'metro' },
   'trains-porto': { city: 'porto', kind: 'train' },

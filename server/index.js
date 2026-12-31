@@ -114,7 +114,7 @@ async function load(file, porto = false) {
 const budget = new Budget();
 const visits = new Visits(join(DATA, 'visits.json'));
 const notices = new Notices(join(DATA, 'notices.json'));
-const metroState = new MetroState();
+const metroState = new MetroState({ recent: () => metroLive.recent() });
 const metroLive = new MetroLive({ ask: (what) => metroState.ask(what) });
 /** Where the trains are, for the only metro that announces waiting times and only with its key, or null. */
 const liveOf = (city, kind) => (city === 'lisboa' && kind === 'metro' && metroState.ready ? metroLive : null);
@@ -125,7 +125,10 @@ function noticesOf(city, demo) {
   if (!timetable) return byHand;
   metroState.watch(timetable);
   if (metroState.ready) metroLive.watch(timetable); // so that trains are ready when a page asks for them
-  return [...byHand, ...metroState.notices(timetable)];
+  // What was said by hand about the whole metro says more than that its service is silent.
+  const now = Date.now() / 1000;
+  const told = byHand.some((n) => n.kind === 'metro' && !n.lines && n.from <= now);
+  return [...byHand, ...metroState.notices(timetable).filter((n) => !(told && n.reason === 'silent'))];
 }
 function send(req, res, status, type, body, cache, zipped = null) {
   const headers = {

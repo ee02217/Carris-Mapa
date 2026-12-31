@@ -2,10 +2,11 @@
 // each platform. The metro publishes no positions: a train is known to be between the last
 // station that no longer expects it and the first one that does, and how far along follows from
 // the seconds left. So this is an estimate, never GPS. See docs/metro-findings.md.
+import { excerpt } from './metro-state.js';
 import { lisbonSeconds } from './schedule.js';
 
 const EVERY = 10_000; // milliseconds between looks: the metro renews its times about as often
-const REST = 60_000; // the longest pause between looks while the service fails
+const REST = 5 * 60_000; // the longest pause between looks while the service fails
 const FRESH = 90; // seconds a reading of one platform is believed. Unused platforms keep readings for months
 const VALID = 60; // seconds the trains are shown without a new answer
 const LOST = 45; // seconds a train is kept when no platform expects it any more, half way along its line
@@ -27,8 +28,9 @@ const DESTINATIONS = {
 };
 
 /** Readings of the platforms not older than FRESH: [{ station, dest, t, trains: [[number, time of arrival]] }]. */
-export function readWaits({ resposta }, now) {
-  if (!Array.isArray(resposta)) throw new Error('no waiting times in the answer');
+export function readWaits(answer, now) {
+  const { resposta } = answer;
+  if (!Array.isArray(resposta)) throw new Error(`no waiting times in the answer ${excerpt(answer)}`);
   const read = resposta.map((r) => {
     const [, y, mo, d, h, mi, s] = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(r.hora) ?? [];
     const trains = [[r.comboio, r.tempoChegada1], [r.comboio2, r.tempoChegada2], [r.comboio3, r.tempoChegada3]]
@@ -127,6 +129,8 @@ export class MetroLive {
     Object.assign(this, { ask, log, asked: -Infinity, busy: false, failures: 0, error: null });
     this.forget();
   }
+  /** The newest answer as it came, while it is new enough to use for something else, or null. */
+  recent(now = Date.now()) { return this.answer && now - this.answer.at < 30_000 ? this.answer.value : null; }
   forget() {
     this.version = null;
     this.t = 0; // time of the newest reading
@@ -152,13 +156,14 @@ export class MetroLive {
       const message = e.cause?.message ?? e.message;
       if (message !== this.error) this.log.error(`Lisbon metro waiting times: ${message}`);
       this.error = message;
-      this.failures = Math.min(4, this.failures + 1);
+      this.failures = Math.min(5, this.failures + 1);
     }).finally(() => { this.busy = false; });
   }
 
   /** Takes in one answer. */
   take(answer, timetable, now) {
     const rows = readWaits(answer, now);
+    this.answer = { value: answer, at: now * 1000 };
     if (this.version !== timetable.version || now - this.t > VALID) this.forget(); // nobody was looking for a while
     this.version = timetable.version;
     const ways = waysOf(timetable, now);

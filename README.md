@@ -42,12 +42,12 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **Go here** (**Ir para aqui**) works on any place, street, stop or point on the map.
 - **On time, late or early:** Lisbon's buses and trams say which. On the map, a red `+8` above the line number means 8 minutes late.
 - **Next stops:** tap any vehicle to see the stops ahead of it, and in about how many minutes. Tap a stop to open it.
-- **Carris Metropolitana**, around Lisbon, has red numbers. Its detours and delays show on the lines they affect. The **Metropolitana** button takes its buses off the map, which uses less data.
+- **Carris Metropolitana**, around Lisbon, has red numbers. Its detours and delays show on the lines they affect. The ☰ menu can take its buses off the map, which uses less data.
 - **Filter** by trams, buses, metro, trains or ferries, or search for a line.
 - **Find the stops near you.**
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
-- **Day and night maps** change at the city's real sunrise and sunset. The ☾ or ☀ button overrides that until the next one.
+- **Day and night maps** change at the city's real sunrise and sunset. **Dark map** in the ☰ menu overrides that until the next one.
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
 - **Strikes and disruptions:** a notice says what may not run, and takes it off the map and out of the routes.
 - **Private:** your location, your searches and your list of saved stops stay in the browser.

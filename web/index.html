@@ -44,17 +44,22 @@
     <div class="row">
       <div id="find">
         <input id="search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder=" ">
-        <button id="about" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg></button>
       </div>
-      <button id="theme" type="button"></button>
-      <button id="lang" type="button"></button>
+      <button id="saved" type="button" hidden>★</button>
+      <button id="more" type="button" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+    <div id="menu" hidden>
+      <a id="city"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span></span></a>
+      <button id="suburb" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M7.5 17v3M16.5 17v3"/></svg><span></span><i class="switch"></i></button>
+      <button id="theme" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span></span><i class="switch"></i></button>
+      <button id="lang" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span></span></button>
+      <button id="about" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg><span></span></button>
     </div>
     <ul id="results" hidden></ul>
     <div class="row" id="groups"></div>
     <div class="row" id="state">
       <div id="status" role="status"><span id="light"></span><span id="status-text"></span></div>
       <button id="view" type="button"></button>
-      <button id="saved" type="button" hidden></button>
     </div>
     <div id="notices" role="status" hidden></div>
   </header>

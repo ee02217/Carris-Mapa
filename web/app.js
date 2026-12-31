@@ -723,7 +723,6 @@ function showSaved() {
 }
 function showSavedButton() {
   $('saved').hidden = !saved.any;
-  $('saved').textContent = `★ ${t().savedShort}`;
   $('saved').title = t().saved;
   $('saved').setAttribute('aria-label', t().saved);
 }
@@ -763,9 +762,10 @@ function showGroups() {
   $('groups').replaceChildren(...['all', ...(city.trams ? ['tram'] : []), 'bus', ...nets.keys()].map((g) => el('button', {
     type: 'button', textContent: t()[g], pressed: !line && group === g,
     onclick: () => { group = g; openLine(null); $('search').value = ''; showLang(); },
-  })), ...(suburb && !suburb.absent ? [el('button', {
-    type: 'button', class: 'suburb', textContent: `${suburb.on ? '✓' : '+'} Metropolitana`, title: t().cmTitle, ariaLabel: t().cmTitle, pressed: suburb.on, onclick: () => setSuburb(!suburb.on),
-  })] : []), el('a', { class: 'city', href: otherCity.path + (demo ? '?demo=1' : ''), textContent: `${otherCity.name} ›` }));
+  })));
+  // The suburb may turn out to have no timetable, so its switch is looked at again here.
+  $('suburb').hidden = !suburb || suburb.absent;
+  if (suburb) $('suburb').setAttribute('aria-pressed', String(suburb.on));
 }
 
 const linesAt = (s) => (timetabled(s.id) ? `${t()[timetabled(s.id)]}: ${s.lines.map(timetabled(s.id) === 'tram' ? label : nameOf).join(', ')}` : s.lines.map(label).join(', '));
@@ -1051,7 +1051,18 @@ function aboutPanel() {
     ]),
   ];
 }
-$('about').onclick = () => { $('results').hidden = true; open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
+/** What is used less often: the other city, Carris Metropolitana, the dark map, the language and the information. */
+function showMenu(shown) {
+  $('menu').hidden = !shown;
+  $('more').setAttribute('aria-expanded', String(shown));
+  if (shown) $('results').hidden = true;
+}
+$('more').onclick = () => showMenu($('menu').hidden);
+document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target) && !$('more').contains(e.target)) showMenu(false); }, true);
+document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) && !$('more').contains(e.target)) showMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
+$('suburb').onclick = () => setSuburb(!suburb.on);
+$('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 function stopPanel(id) {
@@ -1128,7 +1139,6 @@ function showStatus() {
   if (only) { $('light').className = ''; out.textContent = netWords(only); return; }
   if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
   $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
-  const running = line || group !== 'all' ? [] : [...nets.values()].filter((net) => net.state === 'ok' && ![...net.lines.keys()].every(haltedNow)).map((net) => net.kind);
   let n = 0;
   let newest = 0;
   for (const v of vehicles.values()) if (!v.train && (trips.active || visible(v.line))) { n++; newest = Math.max(newest, v.track.newest); }
@@ -1137,10 +1147,9 @@ function showStatus() {
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
   else {
-    const estimated = running.includes('metro') && nets.get('metro').liveLines.size > 0;
-    const planned = estimated ? running.filter((kind) => kind !== 'metro') : running;
+    // Only vehicles with GPS count here. The rest say on their own card that they go by timetable or are estimated.
     const other = suburb?.on && !line ? { null: s.cmLoading, starting: s.cmLoading, down: s.cmDown, frozen: s.cmFrozen }[suburb.feed] : null;
-    out.textContent = [n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none, estimated && s.metroEstimated, planned.length && s.byTimetable(planned), other].filter(Boolean).join(' · ');
+    out.textContent = [n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none, other].filter(Boolean).join(' · ');
   }
 }
 let visits = null; // { here, total, since }, each null when it is not known
@@ -1161,15 +1170,20 @@ countVisits((counts) => { visits = counts; showVisits(); });
 function showLang() {
   const s = t();
   document.documentElement.lang = htmlLang();
-  $('lang').textContent = s.other;
-  $('lang').setAttribute('aria-label', s.otherLabel);
-  $('theme').textContent = dark ? '☀' : '☾';
-  $('theme').setAttribute('aria-label', dark ? s.light : s.dark);
+  const say = (id, words) => { $(id).querySelector('span').textContent = words; };
+  $('more').setAttribute('aria-label', s.menu);
+  $('more').title = s.menu;
+  say('city', s.seeCity(otherCity.name));
+  $('city').href = otherCity.path + (demo ? '?demo=1' : '');
+  say('suburb', 'Carris Metropolitana');
+  $('suburb').title = s.cmTitle;
+  say('theme', s.dark);
+  $('theme').setAttribute('aria-pressed', String(dark));
+  say('lang', s.otherLabel);
   $('view').textContent = `${live ? s.viewNow : s.viewGps(DELAY / 60)} ⇄`;
   $('view').title = live ? s.toGps : s.toNow;
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
-  $('about').setAttribute('aria-label', about(language(), city.about).button);
-  $('about').title = about(language(), city.about).button;
+  say('about', about(language(), city.about).button);
   showStart();
   $('demo-banner').hidden = !demo;
   if (demo) $('demo-banner').replaceChildren(`${s.demo} `, link(s.leaveDemo, city.path));

@@ -3,6 +3,7 @@ import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shap
 import { halted, noticesFor } from '../core/notices.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { AGEING, VehicleTrack } from '../core/playback.js';
+import { EXAMPLES } from '../core/weather.js';
 import { isDark, isNight, nextTurn } from '../core/sun.js';
 import { about } from './about.js';
 import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
@@ -18,6 +19,8 @@ import { RED, Suburb, suburban } from './suburb.js';
 import { Trips } from './trip.js';
 import { VehicleLayer } from './vehicle-layer.js';
 import { countVisits } from './visits.js';
+import { Weather, weatherWords } from './weather.js';
+import { WeatherLayers } from './weather-layer.js';
 
 // Measured on the real feed: a new position comes about every 40 s, or 60 s on
 // many 28E trams, and is about 45 s old on arrival. At 120 s nearly all movement
@@ -62,7 +65,7 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'saved', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'weather' | 'saved', id }
 let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let notices = []; // of strikes and disruptions, see core/notices.js
@@ -187,6 +190,7 @@ map.on('style.load', () => {
     });
   }
   map.addLayer(vehicleLayer);
+  showWeather();
   applyLook(map, dark);
   let first = true;
   api.run(async (data) => {
@@ -197,6 +201,31 @@ map.on('style.load', () => {
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
+
+// --- Weather ---
+
+const skyLayers = new WeatherLayers(() => dark);
+let sky = stored('weather') !== 'off'; // whether clouds and rain are drawn
+const weather = new Weather(city.api, {
+  el, muted: (words) => muted(words), heading: (...title) => heading(...title), lang: language, night: () => dark, now, on: () => sky, set: setWeather, still: () => skyLayers.still.matches,
+  clock: (time) => `${hhmm.format(time * 1000)}${Math.abs(time - now()) > 20 * 3600 || dayOf(time) !== dayOf(now()) ? ` (${dayOf(time)})` : ''}`,
+}, () => { showWeather(); if (picked?.type === 'weather') showPanel(); });
+const dayOf = (time) => new Date(time * 1000).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'short' });
+weather.example = Object.hasOwn(EXAMPLES, params.get('weather') ?? '') ? EXAMPLES[params.get('weather')] : null;
+/** Shows the weather as it is known now, or takes it off the map. */
+function showWeather() {
+  weather.button($('weather'));
+  $('clouds').setAttribute('aria-pressed', String(sky));
+  if (!started) return;
+  skyLayers.show(sky ? weather.scene : null);
+  if (skyLayers.active) skyLayers.addTo(map, 'train'); else skyLayers.removeFrom(map); // nothing to draw costs nothing
+}
+function setWeather(on) {
+  sky = on;
+  store('weather', on ? 'on' : 'off');
+  showWeather();
+  showPanel();
+}
 
 // Without the base map, vehicles, routes and stops still work on a plain background.
 const plainMap = () => {
@@ -418,13 +447,13 @@ function tick(time) {
   requestAnimationFrame(tick);
   // Vehicles cross few pixels a second. Redrawing the map 60 times a second for
   // that would only drain the battery. Touching the map still runs at full speed.
-  const every = camera ? 30 : map.getZoom() < detailFrom() ? 250 : 45;
+  const every = camera ? 30 : skyLayers.raining ? 40 : map.getZoom() < detailFrom() ? 250 : 45;
   if (time - lastPaint < every) return;
   lastPaint = time;
   // Phones may take the graphics away from a page in the background. The map
   // restores its own layers afterwards, but not ours.
   if (!map.getLayer('vehicles')) {
-    if (map.isStyleLoaded()) map.addLayer(vehicleLayer);
+    if (map.isStyleLoaded()) { map.addLayer(vehicleLayer); showWeather(); }
     return;
   }
   if (camera) moveCamera(); else map.triggerRepaint();
@@ -893,7 +922,7 @@ function fold(on) {
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, place: placePanel, trip: () => trips.panel(), saved: () => saved.panel() }[picked.type](picked.id);
+  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, weather: () => weather.panel(), place: placePanel, trip: () => trips.panel(), saved: () => saved.panel() }[picked.type](picked.id);
   panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
   if (body && phone()) {
@@ -1063,6 +1092,8 @@ document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.targ
 document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) && !$('more').contains(e.target)) showMenu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
 $('suburb').onclick = () => setSuburb(!suburb.on);
+$('clouds').onclick = () => setWeather(!sky);
+$('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
@@ -1179,6 +1210,7 @@ function showLang() {
   $('city').href = otherCity.path + (demo ? '?demo=1' : '');
   say('suburb', 'Carris Metropolitana');
   $('suburb').title = s.cmTitle;
+  say('clouds', weatherWords(language()).switch);
   say('theme', s.dark);
   $('theme').setAttribute('aria-pressed', String(dark));
   say('lang', s.otherLabel);
@@ -1192,6 +1224,7 @@ function showLang() {
   showGroups();
   showStatus();
   showVisits();
+  showWeather();
   showSavedButton();
   showPanel();
 }
@@ -1218,5 +1251,6 @@ $('view').onclick = () => {
 };
 $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
-setInterval(() => { showLook(); addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
-window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace }; // for browser checks
+weather.run();
+setInterval(() => { showLook(); showWeather(); addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
+window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace, skyLayers }; // for browser checks

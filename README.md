@@ -48,6 +48,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. **Dark map** in the ☰ menu overrides that until the next one.
+- **Weather:** clouds with moving shadows, rain and fog follow the weather in each city, with the temperature and IPMA's warnings. The clouds are an illustration. A switch in the ☰ menu turns them off. See [weather.md](docs/weather.md).
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
 - **Strikes and disruptions:** a notice says what may not run, and takes it off the map and out of the routes.
 - **Private:** your location, your searches and your list of saved stops stay in the browser.
@@ -128,6 +129,8 @@ Transit data:
 - Tagus ferries: [Transtejo Soflusa](https://ttsl.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2921).
 - Porto: [STCP](https://dadosabertos.cm-porto.pt/dataset/horarios-paragens-e-rotas-stcp) through Porto Digital (CC0), and [Metro do Porto](https://www.metrodoporto.pt/pages/337) (timetable, no licence stated on its page). The trams: times and stops from the [STCP website](https://stcp.pt/pt/linhas), copied by hand.
 - Urban trains: [CP - Comboios de Portugal](https://www.cp.pt) (timetable, no licence stated in the file). If its server does not answer, the server takes the copy kept by the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2057). [Fertagus](https://www.fertagus.pt) (timetable and path, no licence stated in the file), with a [copy](https://mobilitydatabase.org/feeds/gtfs/tld-715) in the same way.
+
+Weather: [IPMA](https://www.ipma.pt), Instituto Português do Mar e da Atmosfera.
 
 Metro, railway and tram tracks, in `server/tracks/`: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
 

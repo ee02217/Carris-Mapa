@@ -34,6 +34,14 @@ const CP_COPY = 'https://files.mobilitydatabase.org/mdb-2057/latest.zip'; // the
 // Fertagus's trains over the bridge: a timetable with good paths of its own, so no tracks. See docs/fertagus-findings.md.
 const FERTAGUS = 'https://www.fertagus.pt/GTFSTMLzip/Fertagus_GTFS.zip';
 const FERTAGUS_COPY = 'https://files.mobilitydatabase.org/tld-715/latest.zip'; // the same timetable, up to a day older
+// The weather, from the Portuguese weather institute. Its hourly forecast is the one its own website uses. See docs/weather.md.
+const IPMA = 'https://api.ipma.pt';
+const weather = (place, stations, area) => ({
+  place: { stations, area },
+  measured: async () => (await get(`${IPMA}/open-data/observation/meteorology/stations/observations.json`, 20_000, 10e6)).json(), // 1 MB: every station, 24 hours
+  forecast: async () => (await get(`${IPMA}/public-data/forecast/aggregate/${place}.json`, 20_000, 2e6)).json(),
+  warnings: async () => (await get(`${IPMA}/open-data/forecast/warnings/warnings_www.json`, 20_000, 5e6)).json(),
+});
 const kept = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const tracks = (city) => kept(`./tracks/${city}.json`);
 
@@ -81,6 +89,7 @@ export const CITIES = {
   lisboa: {
     prefix: '', // of its addresses
     demo: 'demo/timetable.json',
+    weather: weather(1110600, ['1210580', '1200535', '7240919', '1210762', '6215302'], 'LSB'), // Relógio, Geofísico, Amoreiras, Ajuda, Carnide
     every: 5000,
     always: 20_000, // to save travel times while nobody watches: every vehicle sends a position about every 40 s
     ahead: 1, // stops a vehicle may be estimated past its last position
@@ -106,6 +115,7 @@ export const CITIES = {
   porto: {
     prefix: 'porto/',
     demo: 'demo/porto.json',
+    weather: weather(1131200, ['1240903', '1240546', '1210649'], 'PTO'), // Massarelos, Serra do Pilar, S. Gens
     every: 10_000, // new positions come once a minute
     always: 45_000, // any less often would miss some
     ahead: 2, // so one stop is too few: buses would stand still half the time

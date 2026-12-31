@@ -22,6 +22,7 @@
   <link rel="modulepreload" href="/core/playback.js">
   <link rel="modulepreload" href="/core/shape.js">
   <link rel="modulepreload" href="/core/sun.js">
+  <link rel="modulepreload" href="/core/weather.js">
   <link rel="modulepreload" href="/about.js">
   <link rel="modulepreload" href="/city.js">
   <link rel="modulepreload" href="/i18n.js">
@@ -36,6 +37,8 @@
   <link rel="modulepreload" href="/trip.js">
   <link rel="modulepreload" href="/vehicle-layer.js">
   <link rel="modulepreload" href="/visits.js">
+  <link rel="modulepreload" href="/weather.js">
+  <link rel="modulepreload" href="/weather-layer.js">
 </head>
 <body>
   <div id="map"></div>
@@ -51,6 +54,7 @@
     <div id="menu" hidden>
       <a id="city"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span></span></a>
       <button id="suburb" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M7.5 17v3M16.5 17v3"/></svg><span></span><i class="switch"></i></button>
+      <button id="clouds" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14h10a3.6 3.6 0 0 0 .5-7.16A5.5 5.5 0 0 0 6.9 7.8 3.1 3.1 0 0 0 7 14zM8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3"/></svg><span></span><i class="switch"></i></button>
       <button id="theme" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span></span><i class="switch"></i></button>
       <button id="lang" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span></span></button>
       <button id="about" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg><span></span></button>
@@ -64,6 +68,7 @@
     <div id="notices" role="status" hidden></div>
   </header>
   <footer>
+    <button id="weather" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=""/></svg><span></span><i></i></button>
     <p id="visits" hidden></p>
     <!-- The map data licences ask for these two on the map itself. All other sources are in the information panel. -->
     <p id="credit"><a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>

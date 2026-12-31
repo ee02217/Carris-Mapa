@@ -8,13 +8,13 @@ const CITIES = {
     ferry: [['Transtejo Soflusa GTFS', 'https://ttsl.pt'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/mdb-2921', null]],
     metro: [['Metropolitano de Lisboa GTFS', 'https://www.metrolisboa.pt/dados-abertos/', 'CC BY-SA 4.0'], ['Mobility Database', 'https://mobilitydatabase.org/feeds/gtfs/tld-716', null]],
     pt: {
-      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro, os comboios urbanos da CP e os barcos do Tejo. Os autocarros da Carris Metropolitana têm o número a vermelho. O botão "Metropolitana" tira-os do mapa, o que reduz os dados usados.',
+      what: 'Mostra os autocarros e elétricos da Carris a circular num mapa 3D de Lisboa, o metro, os comboios urbanos da CP e os barcos do Tejo. Os autocarros da Carris Metropolitana têm o número a vermelho. Podem ser desligados no menu ☰, o que reduz os dados usados.',
       metro: 'O metro não divulga a posição dos comboios. Estimamo-la a partir dos tempos de espera que anuncia em cada estação. Quando faltam, os comboios aparecem onde o horário os põe, e a página diz qual dos dois está a usar.',
       data: 'horários, percursos e posições GPS',
       official: 'Este projeto não é um produto oficial da Carris, da Carris Metropolitana, do Metropolitano de Lisboa, da CP nem da Transtejo Soflusa.',
     },
     en: {
-      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro, CP\'s urban trains and the Tagus ferries. The buses of Carris Metropolitana have red numbers. The "Metropolitana" button takes them off the map, which uses less data.',
+      what: 'It shows Carris buses and trams moving on a 3D map of Lisbon, the metro, CP\'s urban trains and the Tagus ferries. The buses of Carris Metropolitana have red numbers. The ☰ menu can switch them off, which uses less data.',
       metro: 'The metro does not publish the positions of its trains. We estimate them from the waiting times it announces at each station. When these are missing, trains are shown where the timetable puts them, and the page says which of the two it is using.',
       data: 'timetables, routes and GPS positions',
       official: 'This is not an official Carris, Carris Metropolitana, Metropolitano de Lisboa, CP or Transtejo Soflusa product.',

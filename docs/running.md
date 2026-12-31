@@ -10,7 +10,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 |---|---|---|
 | `PORT` | `8080` | Web port |
 | `CITIES` | `lisboa,porto` | Cities to serve. Lisbon alone needs less memory |
-| `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its button and its 150 MB daily download |
+| `METROPOLITANA` | on | `off` leaves out Carris Metropolitana, its switch and its 150 MB daily download |
 | `COLLECT` | off | `on` saves how long vehicles really take between stops, all day, also when nobody has the map open. See [below](#saving-real-travel-times) |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |

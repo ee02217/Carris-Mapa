@@ -93,7 +93,7 @@ class Atlas {
   }
 }
 
-function program(gl, vs, fs) {
+export function program(gl, vs, fs) {
   const p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type);

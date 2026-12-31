@@ -99,6 +99,7 @@ The map always shows "© OpenMapTiles © OpenStreetMap", because their licences 
 
 - **A strike or a stopped line:** a notice, by hand or from the Lisbon metro itself, takes away what would not run. See [notices.md](notices.md).
 - **Carris is down, or keeps sending old positions:** the page says so, and vehicles fade as their data ages. Stops, routes and timetabled departures keep working. One failed download changes nothing, because two minutes of movement are still to be shown. The server asks less and less often until Carris answers.
+- **IPMA does not answer:** the temperature, clouds and rain go away once the last data is too old. See [weather.md](weather.md).
 - **A new timetable is broken:** the last good one stays in use, and the download is tried again every hour.
 - **The browser has no WebGL 2:** the page says what to turn on.
 - **The base map is down:** vehicles, routes and stops are shown on a plain background.

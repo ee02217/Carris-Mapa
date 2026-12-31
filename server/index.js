@@ -21,6 +21,7 @@ import { Notices } from './notices.js';
 import { TimetableStore } from './timetable.js';
 import { tramStore } from './trams.js';
 import { Visits } from './visits.js';
+import { Weather } from './weather.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -69,6 +70,12 @@ async function open(city) {
 }
 const cities = {};
 for (const city of wanted) cities[CITIES[city].prefix] = await open(city);
+
+// The same for the demo, whose vehicles are made up but whose sky need not be.
+const weathers = Object.fromEntries(wanted.map((city) => {
+  const { place, ...sources } = CITIES[city].weather;
+  return [CITIES[city].prefix, new Weather(sources, { place })];
+}));
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -161,6 +168,7 @@ const NOW = { keep: 3000, cache: 'public, max-age=3' };
 const SLOT = 900; // seconds, as in web/metro.js
 const PLAN = { keep: 600_000, cache: 'public, max-age=600' };
 const ALERTS = { keep: 60_000, cache: 'public, max-age=60' };
+const SKY = { keep: 60_000, cache: 'public, max-age=60' };
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
 const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
 const shared = new Map(); // what was asked -> { until, body, zipped }
@@ -304,6 +312,13 @@ async function handle(req, res) {
       else visits.seen(page, who, url.searchParams.has('first'));
     }
     return json(req, res, 200, visits.counts());
+  }
+  const sky = /^\/api\/(porto\/)?weather$/.exec(path);
+  if (sky) {
+    const weather = weathers[sky[1] ?? ''];
+    if (!weather) return json(req, res, 404, { error: 'this city is turned off' });
+    await weather.watch();
+    return share(req, res, `${sky[1] ?? ''}weather`, SKY, () => weather.now());
   }
   const api = /^\/api\/(porto\/)?(demo\/|metro\/|ferry\/|train\/|fertagus\/|tram\/|cm\/)?(.+)$/.exec(path);
   if (api) {

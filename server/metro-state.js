@@ -11,13 +11,17 @@ const VALID = 5 * 60_000; // milliseconds an answer is believed when no newer on
 const REST = 3600; // seconds that planned trains are left out ahead while a line stands still: nobody says until when
 const LINES = { Az: 'azul', Am: 'amarela', Vd: 'verde', Vm: 'vermelha' }; // our line -> its name in the answers
 
+/** The beginning of an answer we cannot use, for the log: what the service sends when it has trouble is not documented. */
+export const excerpt = (answer) => (JSON.stringify(answer) ?? '').slice(0, 200);
+
 /** What the metro says about each line that is not normal: line -> text. Normal, as measured, is "Ok" and "normal". */
-export function troubled({ resposta }) {
+export function troubled(answer) {
+  const { resposta } = answer;
   const out = new Map();
-  if (!resposta || typeof resposta !== 'object') throw new Error('no state of the lines in the answer');
+  if (!resposta || typeof resposta !== 'object') throw new Error(`no state of the lines in the answer ${excerpt(answer)}`);
   for (const [line, name] of Object.entries(LINES)) {
     const [text, short] = [resposta[name], resposta[`${name}_curta`]].map((x) => (typeof x === 'string' ? x.trim().replace(/\s+/g, ' ') : ''));
-    if (!text && !short) throw new Error(`no state of line ${line} in the answer`);
+    if (!text && !short) throw new Error(`no state of line ${line} in the answer ${excerpt(answer)}`);
     if (text && text.toLowerCase() !== 'ok') out.set(line, text.slice(0, 300));
     else if (short && short.toLowerCase() !== 'normal') out.set(line, short.slice(0, 300));
   }
@@ -42,15 +46,23 @@ export class MetroState {
     this.answered = -Infinity;
     this.lines = new Map(); // line -> { text, from, quiet: looks in a row without any arrival }
     this.error = null;
+    this.failing = null; // when it began to fail, in milliseconds
   }
 
   get ready() { return Boolean(this.key && this.secret); }
   /** False when nothing recent is known, so the page has to say that it only has the timetable. */
   known(now = Date.now()) { return now - this.answered < VALID; }
 
+  /** True when it has failed for a while, although somebody was looking. Then a strike cannot be told from a normal day. */
+  silent(now = Date.now()) { return this.failing != null && now - this.failing >= VALID && !this.known(now); }
+
   async #call(path, options) {
     const res = await fetch(this.base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) throw Object.assign(new Error(`${path.split('?')[0]}: HTTP ${res.status}`), { status: res.status });
+    if (!res.ok) {
+      const { fault } = await atMost(res, 1e5).json().catch(() => ({}));
+      const why = fault?.code ? ` (${fault.code} ${String(fault.message ?? '').slice(0, 100)})` : '';
+      throw Object.assign(new Error(`${path.split('?')[0]}: HTTP ${res.status}${why}`), { status: res.status });
+    }
     return atMost(res, 2e6).json();
   }
   async #login() {
@@ -77,6 +89,7 @@ export class MetroState {
     this.asked = Date.now();
     this.look(timetable).catch((e) => {
       const message = e.cause?.message ?? e.message;
+      this.failing ??= Date.now();
       if (message !== this.error) this.log.error(`Lisbon metro service: ${message}`);
       this.error = message;
     });
@@ -95,14 +108,17 @@ export class MetroState {
     this.answered = now;
     if (this.error) this.log.info('Lisbon metro service: answers again');
     this.error = null;
+    this.failing = null;
   }
 
   /** Notices as in core/notices.js, with the words of the metro. Lines that say the same share one. */
   notices(timetable, now = Date.now() / 1000) {
-    if (!this.lines.size || !timetable || !this.known(now * 1000)) return [];
+    const silent = this.silent(now * 1000);
+    if (!timetable || (!silent && (!this.lines.size || !this.known(now * 1000)))) return [];
     // At night, when no train is planned anyway, there is nothing to tell.
     const planned = new Set(trainsBetween(timetable, now, now + 1800).patterns.map((p) => p.line));
     const until = Math.ceil((now + REST) / 900) * 900; // in quarters of an hour, so that it does not change at each look
+    if (silent) return planned.size ? [{ kind: 'metro', lines: null, from: Math.floor(this.failing / 1000), until, reason: 'silent', warn: true }] : [];
     const out = new Map();
     for (const [line, { text, from, quiet }] of this.lines) {
       if (!planned.has(line)) continue;

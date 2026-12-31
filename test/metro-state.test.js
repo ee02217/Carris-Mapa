@@ -72,7 +72,18 @@ test('trains go only after two looks without arrivals, and all is forgotten when
     assert.equal(logged.length, 1);
     assert.doesNotMatch(logged.join(), /key|secret|Basic|Bearer/);
     assert.equal(metro.notices(tt).length, 1); // one failure changes nothing
-    assert.deepEqual([metro.known(Date.now() + 301_000), metro.notices(tt, now() + 301)], [false, []]);
+    // After five minutes of failures the page has to warn that nobody knows whether trains run.
+    const later = now() + 302;
+    assert.equal(metro.known(later * 1000), false);
+    const [silent, ...others] = metro.notices(tt, later);
+    assert.deepEqual([silent.kind, silent.lines, silent.reason, silent.warn, others.length], ['metro', null, 'silent', true, 0]);
+    down = false;
+    state = normal;
+    await metro.look(tt);
+    assert.deepEqual([metro.silent(Date.now() + 400_000), metro.notices(tt)], [false, []]);
+    // An answer in other words than we know is a failure, and the log shows how it began.
+    state = { resposta: 'Serviço encerrado', codigo: '500' };
+    await assert.rejects(metro.look(tt), /Serviço encerrado/);
   } finally { server.close(); }
 });
 

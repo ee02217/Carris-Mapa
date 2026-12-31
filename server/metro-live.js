@@ -2,6 +2,7 @@
 // each platform. The metro publishes no positions: a train is known to be between the last
 // station that no longer expects it and the first one that does, and how far along follows from
 // the seconds left. So this is an estimate, never GPS. See docs/metro-findings.md.
+import { excerpt } from './metro-state.js';
 import { lisbonSeconds } from './schedule.js';
 
 const EVERY = 10_000; // milliseconds between looks: the metro renews its times about as often
@@ -27,8 +28,9 @@ const DESTINATIONS = {
 };
 
 /** Readings of the platforms not older than FRESH: [{ station, dest, t, trains: [[number, time of arrival]] }]. */
-export function readWaits({ resposta }, now) {
-  if (!Array.isArray(resposta)) throw new Error('no waiting times in the answer');
+export function readWaits(answer, now) {
+  const { resposta } = answer;
+  if (!Array.isArray(resposta)) throw new Error(`no waiting times in the answer ${excerpt(answer)}`);
   const read = resposta.map((r) => {
     const [, y, mo, d, h, mi, s] = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(r.hora) ?? [];
     const trains = [[r.comboio, r.tempoChegada1], [r.comboio2, r.tempoChegada2], [r.comboio3, r.tempoChegada3]]

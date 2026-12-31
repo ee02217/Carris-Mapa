@@ -1124,7 +1124,6 @@ function showStatus() {
   if (only) { $('light').className = ''; out.textContent = netWords(only); return; }
   if (!feed || feed === 'starting') { out.textContent = s.loading; return; }
   $('light').className = demo ? '' : feed === 'ok' ? 'ok' : 'bad';
-  const running = line || group !== 'all' ? [] : [...nets.values()].filter((net) => net.state === 'ok' && ![...net.lines.keys()].every(haltedNow)).map((net) => net.kind);
   let n = 0;
   let newest = 0;
   for (const v of vehicles.values()) if (!v.train && (trips.active || visible(v.line))) { n++; newest = Math.max(newest, v.track.newest); }
@@ -1133,10 +1132,9 @@ function showStatus() {
   else if (!baseMap) out.textContent = s.noMap;
   else if (demo) out.textContent = s.demoStatus(n);
   else {
-    const estimated = running.includes('metro') && nets.get('metro').liveLines.size > 0;
-    const planned = estimated ? running.filter((kind) => kind !== 'metro') : running;
+    // Only vehicles with GPS count here. The rest say on their own card that they go by timetable or are estimated.
     const other = suburb?.on && !line ? { null: s.cmLoading, starting: s.cmLoading, down: s.cmDown, frozen: s.cmFrozen }[suburb.feed] : null;
-    out.textContent = [n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none, estimated && s.metroEstimated, planned.length && s.byTimetable(planned), other].filter(Boolean).join(' · ');
+    out.textContent = [n ? s.live(n, Math.max(0, Math.round(now() - newest))) : s.none, other].filter(Boolean).join(' · ');
   }
 }
 let visits = null; // { here, total, since }, each null when it is not known

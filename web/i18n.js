@@ -1,8 +1,5 @@
 import { city } from './city.js';
 
-/** "a, b and c" */
-const listOf = (words, and) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words.join());
-
 const TEXT = {
   pt: {
     reasons: { strike: 'Greve', disruption: 'Perturbação' }, until: (a) => `até às ${a}`, fromUntil: (a, b) => `das ${a} às ${b}`, dayAt: (d, h) => `${h} de ${d}`,
@@ -17,9 +14,9 @@ const TEXT = {
     demo: 'DEMO: veículos simulados.', leaveDemo: 'Ver em direto',
     search: 'Destino ou linha', noResults: 'Nada encontrado.',
     all: 'Todos', tram: 'Elétricos', bus: 'Autocarros', metro: 'Metro', train: 'Comboios', ferry: 'Barcos',
-    metroLine: (name) => `Linha ${name}`, byTimetable: (kinds) => `${listOf(kinds.map((k) => ({ metro: 'metro', train: 'comboios', ferry: 'barcos', tram: 'elétricos' }[k])), 'e')} pelo horário`,
+    metroLine: (name) => `Linha ${name}`,
     metroStatus: (n) => (n === 1 ? '1 comboio pelo horário, não em direto' : `${n} comboios pelo horário, não em direto`),
-    metroStatusLive: (n, planned) => `${n === 1 ? '1 comboio, posição estimada' : `${n} comboios, posições estimadas`} pelos tempos de espera${planned ? `, e ${planned} pelo horário` : ''}`, metroEstimated: 'metro estimado',
+    metroStatusLive: (n, planned) => `${n === 1 ? '1 comboio, posição estimada' : `${n} comboios, posições estimadas`} pelos tempos de espera${planned ? `, e ${planned} pelo horário` : ''}`,
     metroNoteLive: (age) => `Posição estimada a partir dos tempos de espera que o metro anuncia, recebidos há ${age}. Não é GPS: entre estações é aproximada.`,
     metroNextLive: 'Próximas estações, estimativa', nowAt: (name) => `Em ${name}`, metroCountLive: (n) => (n === 1 ? '1 comboio a circular' : `${n} comboios a circular`),
     metroComing: (age) => `Tempos de espera anunciados pelo metro há ${age}.`, metroTrain: (h, m) => (m < 1 ? `Comboio a chegar (${h}), segundo o metro` : `Comboio daqui a ~${m} min (${h}), segundo o metro`),
@@ -60,7 +57,7 @@ const TEXT = {
     cmOff: 'Paragem da Carris Metropolitana, que não está ligada no mapa.', cmTurnOn: 'Ligar',
     cmExpired: 'A Carris Metropolitana não está incluída: falta o horário publicado para hoje.', cmMissing: 'A Carris Metropolitana não está incluída: o horário não está disponível de momento.',
     loading: 'A ligar aos dados da Carris…',
-    live: (n, age) => `${n} veículos, último GPS há ${age} s`,
+    live: (n, age) => `${n} ${n === 1 ? 'veículo' : 'veículos'} · GPS há ${age} s`,
     viewNow: 'Estimado agora', viewGps: (m) => `GPS, ${m} min atrás`, toGps: 'Mudar para posições GPS reais, com atraso', toNow: 'Mudar para posições estimadas agora',
     guess: 'Posição estimada para agora. O ponto azul marca o último GPS.', held: 'Aguarda na próxima paragem até o GPS confirmar que avançou.',
     demoStatus: (n) => `${n} veículos simulados`,
@@ -125,9 +122,9 @@ const TEXT = {
     demo: 'DEMO: simulated vehicles.', leaveDemo: 'See live',
     search: 'Destination or line', noResults: 'Nothing found.',
     all: 'All', tram: 'Trams', bus: 'Buses', metro: 'Metro', train: 'Trains', ferry: 'Ferries',
-    metroLine: (name) => ({ Azul: 'Blue line', Amarela: 'Yellow line', Verde: 'Green line', Vermelha: 'Red line' }[name] ?? `Line ${name}`), byTimetable: (kinds) => `${listOf(kinds.map((k) => ({ metro: 'metro', train: 'trains', ferry: 'ferries', tram: 'trams' }[k])), 'and')} by timetable`,
+    metroLine: (name) => ({ Azul: 'Blue line', Amarela: 'Yellow line', Verde: 'Green line', Vermelha: 'Red line' }[name] ?? `Line ${name}`),
     metroStatus: (n) => (n === 1 ? '1 train by timetable, not live' : `${n} trains by timetable, not live`),
-    metroStatusLive: (n, planned) => `${n === 1 ? '1 train, estimated' : `${n} trains, estimated`} from waiting times${planned ? `, and ${planned} by timetable` : ''}`, metroEstimated: 'metro estimated',
+    metroStatusLive: (n, planned) => `${n === 1 ? '1 train, estimated' : `${n} trains, estimated`} from waiting times${planned ? `, and ${planned} by timetable` : ''}`,
     metroNoteLive: (age) => `Position estimated from the waiting times the metro announces, received ${age} ago. It is not GPS: between stations it is approximate.`,
     metroNextLive: 'Next stations, estimated', nowAt: (name) => `At ${name}`, metroCountLive: (n) => (n === 1 ? '1 train running' : `${n} trains running`),
     metroComing: (age) => `Waiting times announced by the metro ${age} ago.`, metroTrain: (h, m) => (m < 1 ? `Train arriving (${h}), says the metro` : `Train in ~${m} min (${h}), says the metro`),
@@ -168,7 +165,7 @@ const TEXT = {
     cmOff: 'A Carris Metropolitana stop, which is not switched on in the map.', cmTurnOn: 'Switch on',
     cmExpired: 'Carris Metropolitana is not included: no timetable has been published for today.', cmMissing: 'Carris Metropolitana is not included: its timetable is not available right now.',
     loading: 'Connecting to Carris data…',
-    live: (n, age) => `${n} vehicles, latest GPS ${age} s ago`,
+    live: (n, age) => `${n} ${n === 1 ? 'vehicle' : 'vehicles'} · GPS ${age} s ago`,
     viewNow: 'Estimated now', viewGps: (m) => `GPS, ${m} min behind`, toGps: 'Switch to real GPS positions, with a delay', toNow: 'Switch to estimated positions now',
     guess: 'Position estimated for now. The blue dot marks the last GPS.', held: 'Waiting at the next stop until GPS confirms it has moved on.',
     demoStatus: (n) => `${n} simulated vehicles`,

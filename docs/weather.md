@@ -1,6 +1,6 @@
 # The weather on the map
 
-Clouds with moving shadows, rain and fog, drawn over the map to match the weather in each city. The **Clouds and rain** switch in the ☰ menu, and on the weather card, turns them off. The choice stays in the browser. The small button at the bottom of the map shows the temperature and opens the card.
+Clouds with moving shadows, rain and fog, drawn over the map to match the weather in each city. The **Clouds and rain** switch in the ☰ menu, and on the weather card, turns them on. They start off. The choice stays in the browser. The small button at the bottom of the map shows the temperature and opens the card.
 
 ## Source
 
@@ -40,7 +40,7 @@ Stations: in Lisbon Relógio, Geofísico, Amoreiras, Ajuda and Carnide; in Porto
 
 ## Look at any weather
 
-Add `?weather=` with `clear`, `few`, `clouds`, `overcast`, `rain`, `heavy` or `fog`, such as `/?weather=heavy` or `/porto?weather=fog`. The card says that it is an example.
+Add `?weather=` with `clear`, `few`, `clouds`, `overcast`, `rain`, `heavy` or `fog`, such as `/?weather=heavy` or `/porto?weather=fog`. This shows them also when the switch was off. The card says that it is an example.
 
 ## To check later
 

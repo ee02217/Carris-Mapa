@@ -48,7 +48,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **Save your stops** with the star on their card. Next time, the map opens with their next departures. The list stays in your browser, with no account.
 - **On a phone**, press **See on map**, or swipe any panel down, to fold it and see the map.
 - **Day and night maps** change at the city's real sunrise and sunset. **Dark map** in the ☰ menu overrides that until the next one.
-- **Weather:** clouds with moving shadows, rain and fog follow the weather in each city, with the temperature and IPMA's warnings. The clouds are an illustration. A switch in the ☰ menu turns them off. See [weather.md](docs/weather.md).
+- **Weather:** clouds with moving shadows, rain and fog follow the weather in each city, with the temperature and IPMA's warnings. The clouds are an illustration. A switch in the ☰ menu turns them on. See [weather.md](docs/weather.md).
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
 - **Strikes and disruptions:** a notice says what may not run, and takes it off the map and out of the routes.
 - **Private:** your location, your searches and your list of saved stops stay in the browser.

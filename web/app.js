@@ -205,13 +205,14 @@ const vehicleLayer = new VehicleLayer(frame, () => dark);
 // --- Weather ---
 
 const skyLayers = new WeatherLayers(() => dark);
-let sky = stored('weather') !== 'off'; // whether clouds and rain are drawn
+const exampleSky = Object.hasOwn(EXAMPLES, params.get('weather') ?? '') ? EXAMPLES[params.get('weather')] : null;
+let sky = stored('weather') === 'on' || Boolean(exampleSky); // whether clouds and rain are drawn: only for who asks for them
 const weather = new Weather(city.api, {
   el, muted: (words) => muted(words), heading: (...title) => heading(...title), lang: language, night: () => dark, now, on: () => sky, set: setWeather, still: () => skyLayers.still.matches,
   clock: (time) => `${hhmm.format(time * 1000)}${Math.abs(time - now()) > 20 * 3600 || dayOf(time) !== dayOf(now()) ? ` (${dayOf(time)})` : ''}`,
 }, () => { showWeather(); if (picked?.type === 'weather') showPanel(); });
 const dayOf = (time) => new Date(time * 1000).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'short' });
-weather.example = Object.hasOwn(EXAMPLES, params.get('weather') ?? '') ? EXAMPLES[params.get('weather')] : null;
+weather.example = exampleSky;
 /** Shows the weather as it is known now, or takes it off the map. */
 function showWeather() {
   weather.button($('weather'));

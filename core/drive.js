@@ -14,7 +14,7 @@ const towards = (value, goal, step) => (value < goal ? Math.min(goal, value + st
 
 export class Drive {
   constructor({ x, y, heading }) {
-    Object.assign(this, { x, y, heading, speed: 0, wheel: 0, held: 0, driven: 0 }); // heading in degrees, speed in m/s, wheel in radians to the right
+    Object.assign(this, { x, y, heading, speed: 0, wheel: 0, held: 0, driven: 0, hits: 0 }); // heading in degrees, speed in m/s, wheel in radians to the right
   }
 
   /**
@@ -88,7 +88,7 @@ export class Drive {
     this.x += px; this.y += py;
     this.heading = (this.heading + (twist * 180) / Math.PI + 360) % 360;
     const against = (-(px * fx + py * fy) / size) * Math.sign(this.speed);
-    if (against > 0.6) this.speed = 0;
+    if (against > 0.6) { if (Math.abs(this.speed) > 2) this.hits++; this.speed = 0; }
     else if (against > 0) this.speed *= 1 - against * 0.1;
   }
 

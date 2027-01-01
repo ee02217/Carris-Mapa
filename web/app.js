@@ -298,11 +298,17 @@ async function startGame(id) {
   const key = v.line;
   const bus = { id, line: key, label: label(key), shape: v.drawn.info.shape, x: v.drawn.x, y: v.drawn.y, heading: v.heading ?? 0, model: kindOf(key) === 'suburb' ? 'busSuburb' : city.bus, colour: colourOf(key) ?? '#1d2329', ink: inkOn(colourOf(key) ?? '#1d2329') };
   try {
-    const [{ Game }, address] = await Promise.all([import('./drive.js'), tileAddress()]);
+    const { trip } = v.drawn.info;
+    const [{ Game }, address, ahead] = await Promise.all([import('./drive.js'), tileAddress(), sourceOf(key).vehicle(bare(id)).catch((e) => { console.warn(`Stops ahead: ${e.message}`); return null; })]);
+    if (v.drawn?.shape && v.drawn.mode === 'shape' && ahead?.trip === trip && !ahead.against) { // else it is driven without a shift
+      const of = suburban(key) ? suburb.keyOf : (stop) => stop;
+      bus.route = { shape: v.drawn.shape, s: v.drawn.s, stops: ahead.stops.map(([stop, eta]) => ({ stop: stops.get(of(stop)), eta })).filter((a) => a.stop)
+        .map(({ stop, eta }) => { const [x, y] = toMetres(stop.lat, stop.lon); return { id: stop.id, name: stop.name, x, y, eta }; }) };
+    }
     if (trips.active) trips.end();
     if (line) await openLine(null);
     open(null);
-    game = new Game({ map, el, lang: language, address, dark: () => dark, still: () => skyLayers.still.matches, ended: endGame }, bus);
+    game = new Game({ map, el, lang: language, address, best: (points) => { const was = Number(stored('drive-best')) || 0; if (points > was) store('drive-best', String(points)); return was; }, dark: () => dark, still: () => skyLayers.still.matches, ended: endGame }, bus);
     pace.reset();
     drawPaths();
     await game.start();
@@ -632,7 +638,7 @@ function frame(zoom, metresPerPixel) {
       v.previous = p;
     }
     v.drawn = p;
-    if (game?.covers(id, p.x, p.y)) continue;
+    if (game && (game.covers(id, p.x, p.y) || (kindOf(p.info.line) === 'metro' && city.key === 'lisboa'))) continue; // from the street nobody sees Lisbon's metro
     const kind = kindOf(p.info.line);
     const colour = colourOf(p.info.line);
     const under = kind === 'metro'; // the ground

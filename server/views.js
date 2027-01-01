@@ -48,8 +48,8 @@ export class Views {
       const day = dayOf(now);
       const { days } = this.data;
       if (!days[day]) for (const old of Object.keys(days)) if (old < before(day, KEPT)) delete days[old];
-      const own = (days[day] ??= {})[name] ??= {};
-      own[thing] = (own[thing] ?? 0) + 1;
+      const own = (days[day] ??= {})[name] ??= new Map();
+      own.set(thing, (own.get(thing) ?? 0) + 1);
       this.unsaved = true;
     }
   }
@@ -65,15 +65,17 @@ export class Views {
   save() {
     if (!this.unsaved) return;
     try {
-      replaceFile(this.file, JSON.stringify(this.data));
+      replaceFile(this.file, JSON.stringify(this.data, (_, value) => (value instanceof Map ? Object.fromEntries(value) : value)));
       this.unsaved = false;
     } catch (e) { console.error(`Views: not saved, trying again later. ${e.message}`); }
   }
 }
 
+/** The counts are kept in Maps, because their names come from visitors. */
 export function readViews(file) {
   const data = JSON.parse(readFileSync(file, 'utf8'));
   if (!/^\d{4}-\d\d-\d\d$/.test(data?.since) || typeof data.days !== 'object' || !data.days) throw new Error('not a count');
+  for (const cities of Object.values(data.days)) for (const name of Object.keys(cities)) cities[name] = new Map(Object.entries(cities[name]));
   return data;
 }
 
@@ -83,7 +85,7 @@ export function totalsOf({ since, days }, name, now = Date.now() / 1000, last = 
   const from = since > first ? since : first;
   const sum = new Map();
   for (const [day, cities] of Object.entries(days)) {
-    if (day >= from) for (const [thing, n] of Object.entries(cities[name] ?? {})) sum.set(thing, (sum.get(thing) ?? 0) + n);
+    if (day >= from) for (const [thing, n] of cities[name] ?? []) sum.set(thing, (sum.get(thing) ?? 0) + n);
   }
   return { from, totals: [...sum].sort(([a, n], [b, m]) => m - n || a.localeCompare(b, 'pt', { numeric: true })) };
 }

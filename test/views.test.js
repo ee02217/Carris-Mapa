@@ -46,7 +46,7 @@ test('a limit stops the count, and days older than 400 are dropped', () => {
   const v = new Views(file(), { now: noon('2027-01-01') });
   let left = 3;
   times(10, () => v.add('lisboa', city, ['line:28E'], () => left-- > 0, noon('2027-01-01')));
-  assert.equal(v.data.days['2027-01-01'].lisboa['line:28E'], 3);
+  assert.equal(v.data.days['2027-01-01'].lisboa.get('line:28E'), 3);
   v.add('lisboa', city, ['go'], undefined, noon('2028-03-01'));
   assert.deepEqual(Object.keys(v.data.days), ['2028-03-01']);
 });

@@ -131,14 +131,7 @@ map.on('style.load', () => {
     paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6], 'line-opacity': 0.75 },
   }, labels);
   if (baseMap) {
-    map.addLayer({
-      id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
-      filter: ['!=', ['get', 'hide_3d'], true],
-      paint: {
-        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
-        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-      },
-    }, labels);
+    map.addLayer(buildingLayer('openmaptiles'), labels);
   }
   // Above the buildings, because most of it is under the ground.
   map.addLayer({
@@ -191,7 +184,7 @@ map.on('style.load', () => {
   }
   map.addLayer(vehicleLayer);
   showWeather();
-  applyLook(map, dark);
+  paintMap();
   let first = true;
   api.run(async (data) => {
     await update(data);
@@ -201,6 +194,69 @@ map.on('style.load', () => {
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
+
+// --- A more realistic map, only for who asks for it: real building heights, and city lights when it is dark ---
+
+let detailed = params.get('lights') === 'on' || stored('detail') === 'on';
+let extras = null; // what it takes: { buildings, lights, lamps }. Code and data are fetched only when they are wanted
+const buildingLayer = (source) => ({
+  id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building', minzoom: 14,
+  filter: ['!=', ['get', 'hide_3d'], true],
+  paint: {
+    'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
+    'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+  },
+});
+async function loadExtras() {
+  const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
+  const [{ Buildings }, { LightsLayer }, lamps] = await Promise.all([
+    import('./buildings.js'), import('./lights-layer.js'),
+    city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
+  ]);
+  const buildings = new Buildings(city.heights ?? null);
+  buildings.from(await tileAddress());
+  return { buildings, lights: new LightsLayer(strength, buildings), lamps };
+}
+/** The address of the map's own tiles. The map may still be asking for it. */
+async function tileAddress() {
+  for (;;) {
+    const address = map.getSource('openmaptiles').tiles?.[0];
+    if (address) return address;
+    await new Promise((resolve) => { map.once('sourcedata', resolve); });
+  }
+}
+let loading = null;
+async function paintMap() {
+  $('detail').setAttribute('aria-pressed', String(detailed));
+  if (!started) return;
+  if (detailed && baseMap && !extras) {
+    applyLook(map, dark);
+    try { extras = await (loading ??= loadExtras()); } catch (e) { loading = null; console.warn(`Detailed map: ${e.message}`); return; }
+  }
+  // Something may have changed while it was on its way, so look again at what is wanted.
+  const on = detailed && baseMap && Boolean(extras);
+  const above = ['weather-sky', 'train'].find((id) => map.getLayer(id));
+  const layers = on && dark ? [[extras.lamps?.ground, 'paths'], [extras.lights, above], [extras.lamps?.heads, above]] : [];
+  for (const id of ['lamps-ground', 'lights', 'lamps']) if (map.getLayer(id)) map.removeLayer(id);
+  if (baseMap) {
+    const source = on && extras.buildings.real ? 'real-buildings' : 'openmaptiles';
+    if (source === 'real-buildings' && !map.getSource(source)) {
+      map.addSource(source, { type: 'vector', tiles: ['buildings://{z}/{x}/{y}'], minzoom: 14, maxzoom: 14 });
+    }
+    if (map.getLayer('buildings-3d').source !== source) {
+      map.removeLayer('buildings-3d');
+      map.addLayer(buildingLayer(source), above);
+    }
+  }
+  for (const [layer, before] of layers) if (layer) map.addLayer(layer, before);
+  applyLook(map, dark, on, Boolean(extras?.lamps));
+  if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
+}
+function setDetail(on) {
+  detailed = on;
+  store('detail', on ? 'on' : 'off');
+  paintMap();
+}
 
 // --- Weather ---
 
@@ -1094,6 +1150,7 @@ document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
 $('suburb').onclick = () => setSuburb(!suburb.on);
 $('clouds').onclick = () => setWeather(!sky);
+$('detail').onclick = () => setDetail(!detailed);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
@@ -1212,6 +1269,7 @@ function showLang() {
   say('suburb', 'Carris Metropolitana');
   $('suburb').title = s.cmTitle;
   say('clouds', weatherWords(language()).switch);
+  say('detail', s.detail);
   say('theme', s.dark);
   $('theme').setAttribute('aria-pressed', String(dark));
   say('lang', s.otherLabel);
@@ -1242,7 +1300,7 @@ function showLook() {
   if (wanted === dark) return;
   dark = wanted;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  if (started) { applyLook(map, dark); trips.drawn = null; drawPaths(); }
+  if (started) { paintMap(); trips.drawn = null; drawPaths(); }
   showLang();
 }
 $('view').onclick = () => {

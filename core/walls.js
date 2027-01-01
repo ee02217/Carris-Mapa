@@ -74,9 +74,9 @@ export function featuresIn(tile, wanted, each) {
     for (const feature of features) {
       let tags = []; let shape = []; let type = 0;
       read(feature, (f, v) => { if (f === 2) tags = numbers(v); else if (f === 3) type = v; else if (f === 4) shape = numbers(v); });
-      const own = {};
-      for (let i = 0; i + 1 < tags.length; i += 2) own[keys[tags[i]]] = values[tags[i + 1]];
-      each({ type, shape, value: (key) => own[key] && valueOf(own[key]) });
+      const own = new Map(); // not an object, as the names come from outside
+      for (let i = 0; i + 1 < tags.length; i += 2) own.set(keys[tags[i]], values[tags[i + 1]]);
+      each({ type, shape, value: (key) => (own.has(key) ? valueOf(own.get(key)) : undefined) });
     }
   });
   return extent;

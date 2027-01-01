@@ -63,6 +63,8 @@ function nearest(list, i, x, y) {
 /** The angle from heading a to b, from -180 to 180. */
 export const turnTo = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
 
+const step = (p, heading, metres) => ({ x: p.x + Math.sin((heading * Math.PI) / 180) * metres, y: p.y + Math.cos((heading * Math.PI) / 180) * metres });
+
 /** The streets around the bus, tile by tile as they come. */
 export class Streets {
   constructor() {
@@ -138,6 +140,48 @@ export class Streets {
       if (!best || cost < best.cost) best = { x: p.x, y: p.y, d: p.d, heading: (heading + turn + 360) % 360, cost };
     });
     return best;
+  }
+
+  /** A way along the streets from a place, straight on at crossings: points every 3 metres, with their heading. */
+  ahead(x, y, heading, metres) {
+    const way = [];
+    let p = { x, y, heading };
+    for (let gone = 0; gone <= metres; gone += 3) {
+      const next = step(p, p.heading, way.length ? 3 : 0);
+      const found = this.along(next.x, next.y, p.heading, way.length ? 3 : 9, 50);
+      if (!found) break;
+      p = { x: found.x, y: found.y, heading: found.heading };
+      way.push(p);
+    }
+    return way;
+  }
+
+  /**
+   * The way into a side street ahead.
+   * @param side 1 for right, -1 for left
+   * @param prefer tells of a place whether it is on the route, whose streets come before others
+   * @returns {{ way: { x, y, heading }[], corner: number, turn: number } | null} corner: where in the way the turn is; turn in degrees
+   */
+  turning(x, y, heading, side, metres, prefer = () => false) {
+    const own = this.ahead(x, y, heading, metres);
+    let best = null;
+    for (let i = 1; i < own.length; i++) {
+      const q = own[i];
+      this.near('streets', q.x, q.y, 2.5, (p, list, k) => {
+        for (const out of [p.heading, p.heading + 180]) {
+          const turn = turnTo(q.heading, out);
+          if (turn * side < 35 || turn * side > 150) continue;
+          const far = step(p, out, 14); // it has to lead somewhere, and not be a kink in our own street
+          const on = this.along(far.x, far.y, out, 4, 40);
+          if (!on || own.some((o) => Math.hypot(o.x - on.x, o.y - on.y) < 4)) continue;
+          const cost = i * 3 + (list[k + 4] < 3 ? 25 : 0) - (prefer(on.x, on.y) ? 60 : 0);
+          if (!best || cost < best.cost - 0.5) best = { i, from: p, out, turn, cost };
+        }
+      });
+    }
+    if (!best) return null;
+    const after = this.ahead(best.from.x, best.from.y, (best.out + 360) % 360, 45);
+    return { way: [...own.slice(0, best.i), ...after], corner: best.i, turn: best.turn };
   }
 
   inWater(x, y) {

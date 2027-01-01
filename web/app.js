@@ -19,7 +19,7 @@ import { Api } from './sources.js';
 import { RED, Suburb, suburban } from './suburb.js';
 import { Trips } from './trip.js';
 import { VehicleLayer } from './vehicle-layer.js';
-import { countVisits } from './visits.js';
+import { countVisits, opened } from './visits.js';
 import { Weather, weatherWords } from './weather.js';
 import { WeatherLayers } from './weather-layer.js';
 
@@ -66,7 +66,7 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'weather' | 'saved', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'weather' | 'saved' | 'top', id }
 let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let notices = []; // of strikes and disruptions, see core/notices.js
@@ -276,6 +276,7 @@ async function paintMap() {
   if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
 }
 function setDetail(on) {
+  if (!on) count('plain');
   detailed = on;
   byHand = true;
   store('detail', on ? 'on' : 'off');
@@ -302,6 +303,7 @@ function showWeather() {
   if (skyLayers.active) skyLayers.addTo(map, 'train'); else skyLayers.removeFrom(map); // nothing to draw costs nothing
 }
 function setWeather(on) {
+  if (on) count('weather');
   sky = on;
   store('weather', on ? 'on' : 'off');
   showWeather();
@@ -704,6 +706,9 @@ for (const event of ['dragstart', 'wheel']) map.on(event, (e) => { if (camera &&
 
 // --- Choosing things ---
 
+/** For the totals of what is opened, see web/visits.js. What is done in the demo does not count. */
+function count(thing) { if (!demo) opened(city.key, thing); }
+
 function open(next) {
   if (next?.type !== 'trip' || picked?.type !== 'trip') folded = false;
   if (!next || ['line', 'place'].includes(next.type)) trips.end(); // a vehicle or stop is only looked at on the way
@@ -732,6 +737,7 @@ async function openLine(name, fit = true) {
   showGroups();
   open(name ? { type: 'line', id: name } : null);
   if (name) {
+    count(`line:${name}`);
     try { await sourceOf(name).line(bare(name)); } catch (e) { console.warn(e.message); }
     if (line !== name) return;
   }
@@ -751,6 +757,7 @@ function openStop(id, fly = true) {
   const s = stops.get(id);
   if (!s) return;
   if (line && !s.lines.includes(line)) { line = null; showGroups(); filterStops(); }
+  count(`stop:${id}`);
   open({ type: 'stop', id });
   if (fly) map.easeTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 16.3), offset: phone() ? [0, -60] : [180, 0] });
 }
@@ -760,6 +767,7 @@ function openVehicle(id, mode = null) {
   if (!v || (!v.train && !v.track.legs.length)) return;
   if (line && v.line !== line) { line = null; showGroups(); filterStops(); }
   v.drawn ??= place(v, now());
+  if (v.line) count(`line:${v.line}`);
   open({ type: 'vehicle', id });
   if (mode) setCamera(mode);
 }
@@ -1003,7 +1011,7 @@ function fold(on) {
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, weather: () => weather.panel(), place: placePanel, trip: () => trips.panel(), saved: () => saved.panel() }[picked.type](picked.id);
+  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, weather: () => weather.panel(), place: placePanel, trip: () => trips.panel(), saved: () => saved.panel(), top: topPanel }[picked.type](picked.id);
   panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
   if (body && phone()) {
@@ -1033,7 +1041,7 @@ const heading = (...children) => el('div', { class: 'top' }, ...children,
   el('button', { type: 'button', class: 'close', textContent: '×', ariaLabel: t().close, onclick: () => (trips.active && picked?.type !== 'trip' ? open({ type: 'trip' }) : picked?.type === 'line' ? openLine(null) : line ? openLine(line, false) : open(null)) }));
 const muted = (textContent) => el('p', { class: 'muted', textContent });
 
-const goHere = (place) => el('button', { type: 'button', class: 'go', textContent: t().goHere, onclick: () => trips.goTo(place) });
+const goHere = (place) => el('button', { type: 'button', class: 'go', textContent: t().goHere, onclick: () => { count('go'); trips.goTo(place); } });
 function placePanel() {
   const { place } = picked;
   const about = [t().kinds[place.kind], place.area].filter(Boolean).join(', ');
@@ -1162,6 +1170,37 @@ function aboutPanel() {
     ]),
   ];
 }
+let topInfo = null; // the most viewed lines: { from, fewest, lines: [line, name, visits][] } or { failed }
+async function loadTop() {
+  try {
+    const res = await fetch(`${city.api}/top`, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    topInfo = await res.json();
+  } catch (e) { console.warn(`Most viewed lines: ${e.message}`); topInfo = { failed: true }; }
+  if (picked?.type === 'top') showPanel();
+}
+function topPanel() {
+  const s = t();
+  const title = heading(el('h1', { textContent: s.top }));
+  if (!topInfo) return [title, muted('…')];
+  if (topInfo.failed || !topInfo.from) return [title, muted(s.topFailed)];
+  const { from, fewest, lines: most } = topInfo;
+  const show = (key) => {
+    if (lines.has(key)) return () => openLine(key);
+    // Its operator is switched off: a link to one of its lines switches it on, and so does this.
+    if (suburban(key) && suburb && !suburb.on && !suburb.absent) return () => { params.set('line', key); setSuburb(true, false); };
+    return null;
+  };
+  return [
+    title,
+    most.length ? el('ol', { class: 'top-lines' }, ...most.map(([key, name, n]) => {
+      const onclick = show(key);
+      return el('li', {}, el(onclick ? 'button' : 'div', { class: 'item', ...(onclick && { type: 'button', onclick }) },
+        badge(key), el('span', { class: 'text', textContent: lines.has(key) ? nameOf(key) : name }), el('span', { class: 'when', textContent: s.visits(n.toLocaleString(htmlLang()), n) })));
+    })) : el('p', { textContent: s.topNone(fewest) }),
+    muted(s.topNote(dayName(from.replaceAll('-', '')), fewest)),
+  ];
+}
 /** What is used less often: the other city, Carris Metropolitana, the dark map, the language and the information. */
 function showMenu(shown) {
   $('menu').hidden = !shown;
@@ -1176,6 +1215,8 @@ $('suburb').onclick = () => setSuburb(!suburb.on);
 $('clouds').onclick = () => setWeather(!sky);
 $('detail').onclick = () => setDetail(!detailed);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
+$('top').onclick = () => { showMenu(false); open(picked?.type === 'top' ? null : { type: 'top' }); $('panel').scrollTop = 0; if (picked) loadTop(); };
+$('city').addEventListener('click', () => count('city'));
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
 /** A date from the timetable, such as 20270101, in words. */
@@ -1284,7 +1325,7 @@ function showVisits() {
   $('visits').hidden = !parts.length;
   $('visits').textContent = parts.join(' · ');
 }
-countVisits((counts) => { visits = counts; showVisits(); });
+countVisits(city.key, (counts) => { visits = counts; showVisits(); });
 function showLang() {
   const s = t();
   document.documentElement.lang = htmlLang();
@@ -1303,6 +1344,7 @@ function showLang() {
   $('view').textContent = `${live ? s.viewNow : s.viewGps(DELAY / 60)} ⇄`;
   $('view').title = live ? s.toGps : s.toNow;
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
+  say('top', s.top);
   say('about', about(language(), city.about).button);
   showStart();
   $('demo-banner').hidden = !demo;

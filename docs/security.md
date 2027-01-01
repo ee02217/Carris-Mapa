@@ -2,7 +2,7 @@
 
 There are no accounts, passwords or cookies, and no personal data is stored. Visitors' addresses are only in memory, for the limits below. Where somebody is and where they want to go
 never leaves their browser. Saved stops and map choices are stored in the browser too, not on the server. To show departures, the page asks the server
-about the saved stops that are on screen, exactly as when somebody taps a stop, and the server does not log it. What is left to protect is the visitor's browser, the server's time, and the home network behind it.
+about the saved stops that are on screen, exactly as when somebody taps a stop, and the server does not log it. Lines and stops that somebody opens are only added to totals of the day, without who. What is left to protect is the visitor's browser, the server's time, and the home network behind it.
 
 ## What the app does
 
@@ -13,6 +13,7 @@ about the saved stops that are on screen, exactly as when somebody taps a stop, 
 | Reading files of the server | Only `web/`, `core/` and the map library are served, checked by tests |
 | One visitor asking far too much | Each visitor has a budget: 600 at once, then 30 a second, and large answers cost more. An open page needs about 0.3 a second |
 | One visitor running up the visit count | At most 100 open pages count for one address at a time. The addresses are forgotten about two minutes after a page's last call |
+| One visitor pushing a line up the public list | One address can add 100 opened lines or stops, then one a minute, and only real ones count. Somebody determined can still move the list, and nothing depends on it |
 | Made-up questions that each need a new answer | Only what a page can really have had from us is answered separately. The memory for shared answers is limited |
 | Somebody putting up a false strike notice | Notices come from a file in the data folder. No address can write it, and the words of our own notices are fixed in the page |
 | The key of the Lisbon metro's service | It is a setting of the server, sent only to the metro over a secure connection, and never to a page or the log |

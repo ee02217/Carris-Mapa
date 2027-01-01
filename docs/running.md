@@ -14,7 +14,7 @@ Set these as environment variables, such as `PORT=3000 npm start`.
 | `COLLECT` | off | `on` saves how long vehicles really take between stops, all day, also when nobody has the map open. See [below](#saving-real-travel-times) |
 | `LINES_SHOWN` | `all` | Lines to follow, such as `28E,15E` |
 | `DEMO_VEHICLES` | `400` | Vehicles in demo mode |
-| `DATA_DIR` | `./data` | Where the timetables, the total of visits and the notices are kept |
+| `DATA_DIR` | `./data` | Where the timetables, the totals of visits and opened lines, and the notices are kept |
 | `METRO_LISBOA_KEY`, `METRO_LISBOA_SECRET` | none | The key of the Lisbon metro's own service: its waiting times place the trains, and its messages show. Without it the metro goes by timetable. See [notices.md](notices.md#the-lisbon-metros-own-service) |
 
 ## Run it all the time at home
@@ -28,7 +28,7 @@ docker run -d --name ola-bus --restart unless-stopped -p 8080:8080 -v ola-bus-da
 
 If it already runs under its earlier name, first remove that with `docker rm -f carris-mapa`. The timetables then download again by themselves.
 
-The volume `ola-bus-data` also holds the total of visits and the saved travel times, so keep it when you update.
+The volume `ola-bus-data` also holds the totals of visits and opened lines and the saved travel times, so keep it when you update.
 
 Open to the internet? Use the stricter command and the checklist in [security.md](security.md).
 

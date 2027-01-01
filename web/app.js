@@ -388,7 +388,7 @@ function noticeWords(n) {
   const s = t();
   const day = (time) => new Date(time * 1000).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long' });
   const at = (time) => (day(time) === day(now()) ? hhmm.format(time * 1000) : s.dayAt(day(time), hhmm.format(time * 1000)));
-  if (n.reason === 'silent') return s.metroSilent;
+  if (n.reason === 'silent') return n.state ? s.metroUntimed[n.state] : s.metroSilent;
   if (n.reason === 'quiet') return `${lineNames(n)}: ${s.metroQuiet}`;
   if (n.reason === 'operator') return `${lineNames(n)}: “${n.text}” (${s.saysMetro}).${n.warn ? '' : ` ${s.noTrains}`}`;
   const names = n.lines?.map((l) => (n.kind === 'live' || n.kind === 'cm' ? l : nameOf(`${n.kind}:${l}`) || l)).join(', ');

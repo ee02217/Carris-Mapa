@@ -28,5 +28,9 @@ try {
   console.error(`It does not work: ${e.cause?.message ?? e.message}`);
   if (e.status === 401 || e.status === 400) console.error('The metro does not accept this key and secret.');
   if (e.status === 403) console.error('The key is right, but the account is not subscribed to EstadoServicoML.');
+  try {
+    const trouble = await state.lookBackup();
+    console.error(`The backup, without waiting times, works. Lines with trouble: ${trouble.size ? [...trouble].map(([line, text]) => `${line} (${text})`).join(', ') : 'none'}`);
+  } catch (again) { console.error(`The backup does not work either: ${again.cause?.message ?? again.message}`); }
   process.exit(1);
 }

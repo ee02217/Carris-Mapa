@@ -50,7 +50,7 @@ test('trains go only after two looks without arrivals, and all is forgotten when
   await new Promise((r) => server.listen(0, r));
   try {
     const logged = [];
-    const metro = new MetroState({ key: ' key\n', secret: 'secret', base: `http://localhost:${server.address().port}`, log: { info() {}, error: (m) => logged.push(m) } });
+    const metro = new MetroState({ key: ' key\n', secret: 'secret', base: `http://localhost:${server.address().port}`, backup: null, log: { info() {}, error: (m) => logged.push(m) } });
     const tt = timetable();
     const now = () => Date.now() / 1000;
     assert.equal(metro.known(), false);
@@ -93,6 +93,60 @@ test('trains go only after two looks without arrivals, and all is forgotten when
     // An answer in other words than we know is a failure, and the log shows how it began.
     state = { resposta: 'Serviço encerrado', codigo: '500' };
     await assert.rejects(metro.look(tt), /Serviço encerrado/);
+  } finally { server.close(); }
+});
+
+test('while the service fails the backup gives the state of the lines, and never takes trains away', async () => {
+  const words = Object.fromEntries(Object.entries(normal.resposta).filter(([name]) => !name.endsWith('_curta'))); // as the backup answered on 1 January 2027
+  let down = true;
+  let backup = words;
+  const asked = { backup: 0, keys: 0 };
+  const server = createServer((req, res) => {
+    const say = (status, body) => { res.writeHead(status, { 'content-type': 'text/html' }); res.end(JSON.stringify(body)); };
+    if (req.url === '/backup') { asked.backup++; if (req.headers.authorization) asked.keys++; return say(backup ? 200 : 503, { resposta: backup }); }
+    if (down) return say(503, {});
+    return say(200, req.url === '/token' ? { access_token: 't', expires_in: 3600 } : req.url.includes('estadoLinha') ? normal : { resposta: [row('RM', 1, 2, 3)] });
+  });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const logged = [];
+    const base = `http://localhost:${server.address().port}`;
+    const metro = new MetroState({ key: 'key', secret: 'secret', base, backup: `${base}/backup`, log: { info() {}, error: (m) => logged.push(m) } });
+    const tt = timetable();
+    const settle = () => new Promise((r) => setTimeout(r, 200));
+    metro.watch(tt);
+    await settle();
+    assert.deepEqual([asked.backup, metro.heard()], [0, false]); // the service itself comes first
+    metro.watch(tt);
+    await settle();
+    metro.watch(tt); // not again so soon
+    await settle();
+    assert.deepEqual([asked.backup, asked.keys, metro.known(), metro.heard(), metro.notices(tt)], [1, 0, false, true, []]);
+    // After five minutes of failures the warning stays although all is called normal, and says so.
+    metro.failing -= 301_000;
+    const brief = () => metro.notices(tt).map((n) => [n.reason, n.lines, n.warn, n.state, n.text]);
+    assert.deepEqual(brief(), [['silent', null, true, 'normal', undefined]]);
+    backup = { ...words, verde: ' Circulação interrompida ' };
+    for (let i = 0; i < 3; i++) await metro.lookBackup();
+    assert.deepEqual(brief(), [['silent', null, true, 'trouble', undefined], ['operator', ['Vd'], true, undefined, 'Circulação interrompida']]);
+    // When the backup fails too, its last answer counts for five minutes.
+    backup = null;
+    metro.second.asked = -Infinity;
+    metro.watch(tt);
+    await settle();
+    assert.equal(logged.length, 2); // one line for each address
+    metro.second.answered -= 301_000;
+    assert.deepEqual([metro.heard(), brief()], [false, [['silent', null, true, undefined, undefined]]]);
+    // The service itself is believed again at once, and the backup is left alone.
+    backup = { ...words, verde: ' Circulação interrompida ' };
+    await metro.lookBackup();
+    down = false;
+    await metro.look(tt);
+    const before = asked.backup;
+    metro.second.asked = -Infinity;
+    metro.watch(tt);
+    await settle();
+    assert.deepEqual([metro.notices(tt), asked.backup], [[], before]);
   } finally { server.close(); }
 });
 

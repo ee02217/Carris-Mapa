@@ -25,6 +25,10 @@ const TEXT = {
     metroNote: 'Posição segundo o horário, não em direto. O metro não divulga onde estão os comboios.',
     metroTimesKnown: 'Partidas segundo o horário, não em direto. Se o metro comunicar uma perturbação na linha, aparece um aviso. Os atrasos não aparecem aqui.',
     metroQuiet: 'o Metro não anuncia nenhum comboio, por isso os do horário saíram do mapa.',
+    metroUntimed: {
+      normal: 'Metro: indica as linhas como normais, mas não dá tempos de espera. Os comboios seguem só o horário e podem não estar a circular.',
+      trouble: 'Metro: sem tempos de espera. Os comboios seguem só o horário e podem não estar a circular.',
+    },
     metroSilent: 'Metro: o serviço de informação não responde. Os comboios seguem só o horário e podem não estar a circular.',
     saysMetro: 'informação do Metro', noTrains: 'Sem chegadas anunciadas, por isso os comboios saíram do mapa.',
     metroTimes: 'Partidas segundo o horário, não em direto. Atrasos e interrupções não aparecem aqui.',
@@ -142,6 +146,10 @@ const TEXT = {
     metroNote: 'Position by the timetable, not live. The metro does not publish where its trains are.',
     metroTimesKnown: 'Departures by the timetable, not live. If the metro reports trouble on the line, a notice shows. Delays do not show here.',
     metroQuiet: 'the Metro announces no trains, so those of the timetable were taken off the map.',
+    metroUntimed: {
+      normal: 'Metro: it reports its lines as normal, but gives no waiting times. Trains follow the timetable only and may not be running.',
+      trouble: 'Metro: no waiting times. Trains follow the timetable only and may not be running.',
+    },
     metroSilent: 'Metro: its information service is not answering. Trains follow the timetable only and may not be running.',
     saysMetro: 'from the Metro, in Portuguese', noTrains: 'No arrivals are announced, so its trains were taken off the map.',
     metroTimes: 'Departures by the timetable, not live. Delays and closures do not show here.',

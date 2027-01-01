@@ -52,6 +52,7 @@ Filmed in the app in Portuguese, at real speed, with data recorded on 30 Decembe
 - **Signs for every stop:** buses, trams, metro, trains and ferries each have a shape of their own, in the colours of the real ones in each city. See [stop-signs.md](docs/stop-signs.md).
 - **Weather:** clouds with moving shadows, rain and fog follow the weather in each city, with the temperature and IPMA's warnings. The clouds are an illustration. A switch in the ☰ menu turns them on. See [weather.md](docs/weather.md).
 - **Visitors:** how many people have the map open now, and the total of visits, counted without cookies.
+- **Most viewed lines**, in the ☰ menu: the ten lines people open most in each city. Only totals are kept, never who opened what.
 - **Strikes and disruptions:** a notice says what may not run, and takes it off the map and out of the routes.
 - **Private:** your location, your searches and your list of saved stops stay in the browser.
 

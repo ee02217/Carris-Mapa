@@ -20,6 +20,7 @@ import { MetroState } from './metro-state.js';
 import { Notices } from './notices.js';
 import { TimetableStore } from './timetable.js';
 import { tramStore } from './trams.js';
+import { Views } from './views.js';
 import { Visits } from './visits.js';
 import { Weather } from './weather.js';
 
@@ -121,6 +122,8 @@ async function load(file, porto = false) {
 
 const budget = new Budget();
 const visits = new Visits(join(DATA, 'visits.json'));
+const views = new Views(join(DATA, 'views.json'));
+const viewing = new Budget({ most: 100, perSecond: 1 / 60 }); // things opened that count for one address: 100, then one a minute. Many phones may share it
 const notices = new Notices(join(DATA, 'notices.json'));
 const metroState = new MetroState({ recent: () => metroLive.recent() });
 const metroLive = new MetroLive({ ask: (what) => metroState.ask(what) });
@@ -169,6 +172,7 @@ const SLOT = 900; // seconds, as in web/metro.js
 const PLAN = { keep: 600_000, cache: 'public, max-age=600' };
 const ALERTS = { keep: 60_000, cache: 'public, max-age=60' };
 const SKY = { keep: 60_000, cache: 'public, max-age=60' };
+const TOP = { keep: 60_000, cache: 'public, max-age=60' };
 const STOP = { keep: 5000, cache: 'public, max-age=5' };
 const pack = (value) => { const body = Buffer.from(JSON.stringify(value)); return { body, zipped: gzipSync(body, { level: 4 }) }; };
 const shared = new Map(); // what was asked -> { until, body, zipped }
@@ -310,10 +314,20 @@ async function handle(req, res) {
     const page = url.searchParams.get('page') ?? '';
     if (!/^\w{8,40}$/.test(page)) return json(req, res, 400, { error: 'bad request' });
     if (req.method === 'GET') {
-      if (url.searchParams.has('gone')) visits.gone(page);
-      else visits.seen(page, who, url.searchParams.has('first'));
+      const gone = url.searchParams.has('gone');
+      if (!gone) visits.seen(page, who, url.searchParams.has('first'));
+      const at = url.searchParams.get('at') === 'porto' ? 'porto' : 'lisboa';
+      const city = cities[CITIES[at].prefix];
+      if (city && visits.pages.has(page)) views.add(at, city, url.searchParams.getAll('opened'), () => !who || viewing.allows(who));
+      if (gone) visits.gone(page);
     }
     return json(req, res, 200, visits.counts());
+  }
+  const top = /^\/api\/(porto\/)?top$/.exec(path);
+  if (top) {
+    const city = cities[top[1] ?? ''];
+    if (!city) return json(req, res, 404, { error: 'this city is turned off' });
+    return share(req, res, `${top[1] ?? ''}top`, TOP, () => views.top(top[1] ? 'porto' : 'lisboa', city));
   }
   const sky = /^\/api\/(porto\/)?weather$/.exec(path);
   if (sky) {
@@ -366,7 +380,7 @@ async function refresh() {
 }
 refresh();
 setInterval(refresh, 3600 * 1000);
-setInterval(() => visits.save(), 30_000);
+setInterval(() => { visits.save(); views.save(); }, 30_000);
 const collected = Object.values(cities).flatMap((c) => [c.live, c.cm]).filter((source) => source?.state.collector);
 const saveTravel = () => Promise.all(collected.map(({ state }) => state.collector.save()));
 if (COLLECT) {
@@ -376,4 +390,4 @@ if (COLLECT) {
   setInterval(saveTravel, 300_000);
 }
 // Stop at once when Docker or Ctrl+C asks, instead of being killed after ten seconds.
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, async () => { visits.save(); server.close(); await saveTravel(); process.exit(0); });
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, async () => { visits.save(); views.save(); server.close(); await saveTravel(); process.exit(0); });

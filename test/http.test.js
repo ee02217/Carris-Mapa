@@ -187,3 +187,19 @@ test('a notice is switched on and off by a command while the server runs, and by
   await new Promise((r) => setTimeout(r, 2100));
   assert.deepEqual(await told('/api/porto'), []);
 });
+
+test('opened things count only for a page that is open, and the list is shared', async () => {
+  // Porto's trams are the one timetable that needs no network.
+  const here = (query) => fetch(`${base}/api/here${query}`);
+  const open = '&at=porto&opened=line:tram:1&opened=line:tram:nonsense';
+  await here(`?page=stranger1&gone=1${open}`); // never said it was open
+  for (let i = 0; i < 4; i++) await here(`?page=opened_${i}aa${open}`);
+  await here('?page=opened_4aa');
+  await here(`?page=opened_4aa&gone=1${open}`); // closed right after
+  const res = await fetch(`${base}/api/porto/top`);
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=60');
+  const { lines, from } = await res.json();
+  assert.match(from, /^\d{4}-\d\d-\d\d$/);
+  assert.deepEqual(lines.map(([line, , n]) => [line, n]), [['tram:1', 5]]);
+  assert.deepEqual((await (await fetch(`${base}/api/top`)).json()).lines, []);
+});

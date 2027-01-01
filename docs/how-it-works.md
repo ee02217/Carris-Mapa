@@ -91,6 +91,21 @@ where you get on, as when you tap a stop.
 - The total is in `visits.json` in the data folder, saved every 30 seconds and when the server stops, so it survives restarts and updates as long as that folder does. If the file is damaged, no total is shown and the file is left alone.
 - Automatic programs that run the whole page are counted too.
 
+## How opened lines are counted
+
+- The once a minute call, and the one when the page closes, also say which lines and stops were opened, and whether four features were used: "Go here", changing city, switching the weather on, and switching the more realistic map off. Opening a vehicle counts as its line. Nothing else is counted: no searches, destinations, places on the map or single vehicles. The demo does not count.
+- Each counts once a visit. The tab remembers what it has sent, and forgets when it is closed.
+- The server adds one to the total of the day. It does not keep which page or address sent it, nor what was opened together. Only lines and stops of today's timetables count, and one address can add 100, then one a minute.
+- **Most viewed lines**, in the ☰ menu, shows everybody the ten lines opened in most visits over the last 30 days, apart for Lisbon and Porto. A line needs 5 visits to be listed, so that a small number does not point to one person's habits. The answer comes from `/api/top` and `/api/porto/top`.
+- Stops and features are not shown on the site. See them on the computer that runs the app, for the last 30 days or as many as you say. Totals under 5 are left out there too:
+
+  ```sh
+  docker exec ola-bus node scripts/views.js
+  docker exec ola-bus node scripts/views.js 7
+  ```
+
+- The totals are in `views.json` in the data folder, saved like the visits and kept for 400 days.
+
 ## Credits on the map
 
 The map always shows "© OpenMapTiles © OpenStreetMap", because their licences ask for a credit on the map that does not start hidden ([OpenStreetMap](https://osmfoundation.org/wiki/Attribution), [OpenMapTiles](https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md)). All sources, with their links, are in the information panel.

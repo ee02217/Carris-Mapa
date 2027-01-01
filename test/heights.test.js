@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cellsIn, fromGrid, lineOf, measure, onto, toGrid } from '../scripts/building-heights.js';
+import { cellsIn, fromGrid, lineOf, markAlone, measure, onto, toGrid } from '../scripts/building-heights.js';
 
 const grid = { width: 10, height: 10, box: [1000, 2000, 1010, 2010] }; // cells of 1 m
 const square = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n]];
@@ -34,4 +34,10 @@ test('takes the ground under a surface that covers only part of it, and nothing 
   assert.deepEqual([...onto({ width: 2, height: 2, box: [1008, 2000, 1010, 2002] }, values, grid)], [88, 89, 98, 99]);
   assert.deepEqual([...onto({ width: 2, height: 1, box: [1009, 2000, 1011, 2001] }, values, grid)], [99, NaN]);
   assert.equal(onto(grid, values, grid), values);
+});
+test('tells the small buildings that stand alone, and those under a tree', () => {
+  const kiosk = { rings: [square(0, 0, 4, 4)], tall: [] }; const shop = { rings: [square(50, 0, 55, 5)] }; const house = { rings: [square(55, 0, 75, 20)] };
+  markAlone([kiosk, shop, house], [[9, 2]]);
+  assert.deepEqual([kiosk, shop, house].map((b) => [b.alone, b.shaded]), [[true, true], [false, false], [undefined, undefined]]);
+  assert.match(lineOf(kiosk), /,16,,,,0,1,1$/); // too small to measure, but in the list
 });

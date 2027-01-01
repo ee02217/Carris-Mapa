@@ -93,7 +93,8 @@ export function buildingsIn(tile) {
   return { extent, buildings };
 }
 
-const area = (ring) => { let sum = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; return sum; };
+/** Twice the area of a ring, in the units of its points. Negative the other way round. */
+export const area = (ring) => { let sum = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; return sum; };
 
 function ringsOf(shape) {
   const rings = []; let ring = []; let x = 0; let y = 0;

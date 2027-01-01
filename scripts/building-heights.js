@@ -105,17 +105,53 @@ export function measure(buildings, { surface, ground, ...grid }, valid = () => t
   }
 }
 
-/** The line of a building in the result, or null if too little of it was measured. */
+const LITTLE = 60; // square metres
+const NEAR = 7; // metres from a small building to the trunk of a tree that may hang over it
+const toSide = ([px, py], [ax, ay], [bx, by]) => {
+  const [dx, dy] = [bx - ax, by - ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+};
+const toRing = (points, ring) => Math.min(...points.flatMap((p) => ring.map((a, i) => toSide(p, a, ring[(i + 1) % ring.length]))));
+
+/** Marks the small buildings that stand on their own, such as kiosks, with `alone`, and with `shaded` if a tree stands by them. */
+export function markAlone(buildings, trees = []) {
+  const CELL = 20;
+  const cells = new Map();
+  const at = (x, y) => `${x}/${y}`;
+  const over = (ring, by, each) => {
+    const [w, e, s, n] = [0, 1].flatMap((k) => [Math.min(...ring.map((p) => p[k])) - by, Math.max(...ring.map((p) => p[k])) + by]).map((v) => Math.floor(v / CELL));
+    for (let x = w; x <= e; x++) for (let y = s; y <= n; y++) each(at(x, y));
+  };
+  const cell = (key) => { if (!cells.has(key)) cells.set(key, { buildings: [], trees: [] }); return cells.get(key); };
+  for (const b of buildings) over(b.rings[0], 0, (key) => cell(key).buildings.push(b));
+  for (const t of trees) cell(at(...t.map((v) => Math.floor(v / CELL)))).trees.push(t);
+  for (const b of buildings) {
+    const [ring] = b.rings;
+    if (Math.abs(area(ring)) >= (ring.length < 6 ? LITTLE : 80)) continue;
+    const others = new Set(); const near = [];
+    over(ring, NEAR, (key) => { for (const o of cells.get(key)?.buildings ?? []) others.add(o); near.push(...(cells.get(key)?.trees ?? [])); });
+    others.delete(b);
+    b.alone = [...others].every((o) => Math.min(toRing(ring, o.rings[0]), toRing(o.rings[0], ring)) > 1);
+    b.shaded = near.some((t) => toRing([t], ring) < NEAR);
+  }
+}
+
+/** The line of a building in the result, or null if too little of it was measured. Small ones that stand alone always get one. */
 export function lineOf(b) {
-  if ((b.tall?.length ?? 0) < 3) return null;
+  if ((b.tall?.length ?? 0) < 3) {
+    if (!b.alone || !b.tall) return null; // no `tall`: outside the files
+    const [lon, lat] = fromGrid(...[0, 1].map((k) => b.rings[0].reduce((s, p) => s + p[k], 0) / b.rings[0].length));
+    return [lon.toFixed(6), lat.toFixed(6), Math.round(Math.abs(area(b.rings[0]))), '', '', '', b.tall?.length ?? 0, 1, b.shaded ? 1 : 0].join(',');
+  }
   const at = (list, part) => [...list].sort((a, c) => a - c)[Math.min(list.length - 1, Math.floor(list.length * part))];
   const size = b.rings.reduce((s, r, i) => s + (i ? -1 : 1) * Math.abs(area(r)), 0);
   const [lon, lat] = fromGrid(...b.where[Math.floor(b.where.length / 2)]);
-  return [lon.toFixed(6), lat.toFixed(6), Math.round(size), at(b.tall, 0.5).toFixed(1), at(b.tall, 0.9).toFixed(1), at(b.ground, 0.5).toFixed(1), b.tall.length].join(',');
+  return [lon.toFixed(6), lat.toFixed(6), Math.round(size), at(b.tall, 0.5).toFixed(1), at(b.tall, 0.9).toFixed(1), at(b.ground, 0.5).toFixed(1), b.tall.length, b.alone ? 1 : 0, b.shaded ? 1 : 0].join(',');
 }
 
-async function main([folder, target]) {
-  if (!folder || !target) throw new Error('Usage: node scripts/building-heights.js folder-with-tiffs out.csv.gz');
+async function main([folder, target, treeFile]) {
+  if (!folder || !target) throw new Error('Usage: node scripts/building-heights.js folder-with-tiffs out.csv.gz [trees.geojson]');
   const { fromFile } = await import('geotiff');
   const files = (await readdir(folder, { recursive: true })).filter((f) => /\.tiff?$/i.test(f)).sort();
   const found = new Map(); // DGT's number of the square and the kind of cell -> { MDS, MDT }. Sorted, so the newest version of a file wins
@@ -153,9 +189,11 @@ async function main([folder, target]) {
     measure(buildings, { surface, ground: onto(grid(image), below, grid(MDT.image)), ...grid(image) }, (v) => Number.isFinite(v) && v > -100 && v < 2500 && !missing.includes(v));
     console.log(`${i + 1} of ${pairs.length}: ${MDS.file}`);
   }
+  const trees = treeFile ? JSON.parse(await readFile(treeFile, 'utf8')).features.filter((f) => f.properties.OCUPACAO === 'Árvore').map((f) => toGrid(...f.geometry.coordinates)) : [];
+  markAlone(buildings, trees);
   const lines = buildings.map(lineOf).filter(Boolean);
-  await writeFile(target, gzipSync(`lon,lat,area,median,p90,ground,cells\n${lines.join('\n')}\n`));
-  const tall = lines.map((l) => +l.split(',')[3]).sort((a, b) => a - b);
+  await writeFile(target, gzipSync(`lon,lat,area,median,p90,ground,cells,alone,shaded\n${lines.join('\n')}\n`));
+  const tall = lines.map((l) => l.split(',')[3]).filter(Boolean).map(Number).sort((a, b) => a - b);
   console.log(`${lines.length} buildings measured. Heights: ${[0.1, 0.25, 0.5, 0.75, 0.9].map((p) => `${p * 100}%: ${tall[Math.floor(tall.length * p)]} m`).join(', ')}`);
   console.log(`${target}: ${((await readFile(target)).length / 1e6).toFixed(2)} MB`);
 }

@@ -1,9 +1,10 @@
 // Gives the buildings of a map tile their real heights. They were measured beforehand, see docs/heights.md,
 // and come as one point inside each building with its height. So they still fit when the map is updated.
 import { LAMP_ZOOM, unpackLamps } from './lamps.js';
-import { buildingsIn } from './walls.js';
+import { area, buildingsIn } from './walls.js';
 
 export const STEP = 0.5; // metres
+export const LITTLE = 3.5; // metres: the most for a kiosk or a shed
 const CELL = 4; // parts of a tile of LAMP_ZOOM, along each side
 
 export class Heights {
@@ -37,17 +38,36 @@ function inside(rings, x, y) {
   return odd;
 }
 
+/** Whether a building is a kiosk or a bandstand, by its outline: small, and about as round as a hexagon. `metre`: how long one is in its units. */
+export function isKiosk(rings, metre) {
+  const [ring] = rings;
+  if (rings.length > 1 || ring.length < 6) return false;
+  const size = Math.abs(area(ring)) / 2;
+  const around = ring.reduce((sum, [x, y], i) => { const [a, b] = ring[(i + 1) % ring.length]; return sum + Math.hypot(a - x, b - y); }, 0);
+  return size < 80 * metre ** 2 && (4 * Math.PI * size) / around ** 2 > 0.84;
+}
+
 /** A tile with only the buildings, as tall as they really are. Where that is not known, the map's own height stays. */
 export function withHeights(tile, heights, { z, x, y }) {
   const { extent, buildings } = buildingsIn(tile);
   const size = 2 ** (LAMP_ZOOM - z);
+  const n = Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z);
+  const metre = (extent * 2 ** z) / (40_075_017 / Math.cosh(n));
   const groups = new Map(); // buildings of the same height make one feature, as in the map's own tiles
   for (const { rings, bottom, top } of buildings) {
     // What starts above the ground is a part of a building, drawn by hand: leave it.
     const real = bottom > 0 ? null : heights.of(rings.map((ring) => ring.map(([px, py]) => [(x + px / extent) * size, (y + py / extent) * size])));
-    const key = `${real ?? top}/${bottom}`;
-    if (!groups.has(key)) groups.set(key, { top: real ?? top, bottom, rings: [] });
-    groups.get(key).rings.push(...rings);
+    const add = (from, to, shape) => {
+      const key = `${to}/${from}`;
+      if (!groups.has(key)) groups.set(key, { top: to, bottom: from, rings: [] });
+      groups.get(key).rings.push(...shape);
+    };
+    if (real && real <= LITTLE && isKiosk(rings, metre)) { // with a roof that sticks out, and a smaller one on top
+      const [ring] = rings;
+      const middle = [0, 1].map((k) => ring.reduce((sum, p) => sum + p[k], 0) / ring.length);
+      const wide = (by) => [ring.map((p) => p.map((v, k) => Math.round(middle[k] + (v - middle[k]) * by)))];
+      add(0, real - 0.5, rings); add(real - 0.5, real, wide(1.25)); add(real, real + 0.6, wide(0.6));
+    } else add(bottom, real ?? top, rings);
   }
   return encode(extent, [...groups.values()]);
 }

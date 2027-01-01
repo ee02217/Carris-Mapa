@@ -49,7 +49,7 @@ void main() {
   vec2 low = floor(level);
   float lit = 0.16 + 0.38 * chance(vec3(v_seed, 3.0, 9.0)); // some buildings are busier than others
   vec3 light = vec3(0.0);
-  if (v_size.x > 1.6 && v_size.y > 2.0) {
+  if (v_size.x > 1.6 && v_size.y > 2.0 && v_size.y + v_ground > 3.6) { // what is lower is a kiosk, a shelter or a garage
     vec2 part = smoothstep(0.35, 0.65, level - low);
     light = windows(low, pixel, lit);
     float other = max(part.x, part.y);
@@ -115,7 +115,7 @@ export class LightsLayer {
 
   async #fetch(key, tiles) {
     let found;
-    try { found = await this.buildings.ask('walls', { z: ZOOM, x: key.split('/')[0], y: key.split('/')[1] }); } catch { this.failed.set(key, performance.now()); }
+    try { found = await this.buildings.ask('walls', { z: ZOOM, x: Number(key.split('/')[0]), y: Number(key.split('/')[1]) }); } catch { this.failed.set(key, performance.now()); }
     if (tiles !== this.tiles || !tiles.has(key)) return; // taken off the map in the meantime
     if (!found) { tiles.delete(key); return; }
     const { walls, extent, blocks } = found;

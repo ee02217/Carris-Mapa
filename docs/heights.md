@@ -29,6 +29,8 @@ A whole city is a box of west, east, south, north:
 
 `dry=true` only asks the catalogue, without downloading. The function is described in the [GMT.jl guide](https://www.generic-mapping-tools.org/GMTjl_doc/tutorials/dgt_lidar/tut_dgt_lidar.html).
 
+For Lisbon, add the city's trees as a third argument: `node scripts/building-heights.js ~/dgt-work/lisboa lisboa.csv.gz trees.geojson`. They are the data set [Arvoredo](https://dados.cm-lisboa.pt/dataset/arvoredo), all records as GeoJSON. They tell which small buildings stand under a tree, see below.
+
 ## 3. Put them on the map
 
 ```sh
@@ -45,3 +47,5 @@ The 2 m files are enough: in the Baixa 94% of the buildings came out within 1 m 
 rm -r ~/dgt-work ~/dgt.login
 docker image rm ola-bus-dgt
 ```
+
+**Kiosks, shelters and sheds.** A building of less than 60 m² that touches no other is drawn 2.5 to 3.5 m high, as the survey is too coarse for many of them and measures the top of the tree over others. It keeps its measured height if that is more than 4.5 m and nothing points to a tree: none of the city's list within 7 m, and an even top. So towers and chimneys stay tall. Small ones with six or more corners get the roof of a kiosk. What is not higher than 3.5 m has no lit windows.

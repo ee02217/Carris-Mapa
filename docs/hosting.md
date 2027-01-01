@@ -59,6 +59,7 @@ The server asks for their positions every 15 seconds while anybody has Lisbon op
 
 - Each 10 Mbit/s of upload carries roughly 1,500 open Lisbon pages, with nothing to spare, counting on the busiest run.
 - A first visit to Lisbon needs about 730 KB, of which about 490 KB is the program. It was 680 KB before the new features. Each 10 Mbit/s carries roughly 100 first visits a minute. Porto needs about 660 KB.
+- The more realistic map adds about 460 KB to a first visit to Lisbon and 250 KB to Porto, after the first live vehicles. Who has it switched off, or a slow device, downloads none of it. So each 10 Mbit/s carries roughly 60 first visits a minute instead of 100, without Cloudflare's cache.
 - Counting who is here takes one tiny answer a minute from each open page, which Cloudflare cannot give for us. With 2,000 open pages that is about 33 a second, or roughly 0.1 Mbit/s.
 - The first search for a place adds up to 350 KB, and planning a trip up to 60 KB.
 

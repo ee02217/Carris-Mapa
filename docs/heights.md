@@ -35,7 +35,7 @@ A whole city is a box of west, east, south, north:
 node scripts/make-heights.js lisboa lisboa.csv.gz
 ```
 
-This writes `web/heights-lisboa.bin`: one point inside each building, with its height in steps of half a metre. The page matches them to the buildings of the base map, so they still fit when that is updated. A building without a measurement, or lower than 2 m, keeps the height of the base map. Only who switches on the **More realistic map** downloads it.
+This writes `web/heights-lisboa.bin`: one point inside each building, with its height in steps of half a metre. The page matches them to the buildings of the base map, so they still fit when that is updated. A building without a measurement, or lower than 2 m, keeps the height of the base map. It is downloaded after the first live vehicles, unless the **More realistic map** is off.
 
 The 2 m files are enough: in the Baixa 94% of the buildings came out within 1 m of what the 50 cm files give.
 

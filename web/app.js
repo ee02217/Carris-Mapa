@@ -3,6 +3,7 @@ import { headingOf, offsetFrom, pointAt, toLatLon, toMetres } from '../core/shap
 import { halted, noticesFor } from '../core/notices.js';
 import { EstimatedTrack } from '../core/estimate.js';
 import { AGEING, VehicleTrack } from '../core/playback.js';
+import { Pace, startDetail } from '../core/pace.js';
 import { EXAMPLES } from '../core/weather.js';
 import { isDark, isNight, nextTurn } from '../core/sun.js';
 import { about } from './about.js';
@@ -189,16 +190,34 @@ map.on('style.load', () => {
   api.run(async (data) => {
     await update(data);
     // What is live comes first. The metro, trains, ferries and trams by timetable follow, also when the live data fails.
-    if (first) { first = false; for (const net of nets.values()) net.run(); if (stored('cm') !== 'off' || ['line', 'stop'].some((p) => suburban(params.get(p)))) setSuburb(true, false); }
+    if (first) { first = false; for (const net of nets.values()) net.run(); if (wanted.on && !byHand) { detailed = true; paintMap(); } if (stored('cm') !== 'off' || ['line', 'stop'].some((p) => suburban(params.get(p)))) setSuburb(true, false); }
   });
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
 
-// --- A more realistic map, only for who asks for it: real building heights, and city lights when it is dark ---
+// --- A more realistic map: real building heights, and city lights when it is dark ---
 
-let detailed = params.get('lights') === 'on' || stored('detail') === 'on';
-let extras = null; // what it takes: { buildings, lights, lamps }. Code and data are fetched only when they are wanted
+// On for everybody, except where it would be slow or cost data. Who uses the switch decides, and the page no longer does.
+const wanted = ['on', 'off'].includes(params.get('lights')) ? { on: params.get('lights') === 'on', byHand: true }
+  : startDetail(stored('detail'), { saveData: navigator.connection?.saveData, memory: navigator.deviceMemory });
+let byHand = wanted.byHand;
+let detailed = wanted.on && byHand; // else once the live data is there, which comes first
+const pace = new Pace();
+/** Watches how fast the map is drawn, and switches back to the simple one where that is too slow. */
+function watchPace() {
+  if (byHand || !detailed || !extras || document.hidden || !map.areTilesLoaded()) return;
+  const start = document.timeline.currentTime;
+  requestAnimationFrame((next) => {
+    if (byHand || !detailed || document.hidden || !pace.add(next - start)) return;
+    detailed = false;
+    store('detail', `slow:${Date.now()}`);
+    paintMap();
+  });
+}
+map.on('render', watchPace);
+document.addEventListener('visibilitychange', () => pace.reset());
+let extras = null; // what it takes: { buildings, lights, lamps, signals }. Code and data are fetched only when they are wanted
 const buildingLayer = (source) => ({
   id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building', minzoom: 14,
   filter: ['!=', ['get', 'hide_3d'], true],
@@ -209,13 +228,14 @@ const buildingLayer = (source) => ({
 });
 async function loadExtras() {
   const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
-  const [{ Buildings }, { LightsLayer }, lamps] = await Promise.all([
+  const [{ Buildings }, { LightsLayer }, lamps, signals] = await Promise.all([
     import('./buildings.js'), import('./lights-layer.js'),
     city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
+    city.signals && import('./signals.js').then(async ({ Signals }) => { const s = new Signals(city.signals); await s.load(); return s; }).catch((e) => { console.warn(`Traffic lights: ${e.message}`); return null; }),
   ]);
   const buildings = new Buildings(city.heights ?? null);
   buildings.from(await tileAddress());
-  return { buildings, lights: new LightsLayer(strength, buildings), lamps };
+  return { buildings, lights: new LightsLayer(strength, buildings), lamps, signals };
 }
 /** The address of the map's own tiles. The map may still be asking for it. */
 async function tileAddress() {
@@ -249,11 +269,13 @@ async function paintMap() {
     }
   }
   for (const [layer, before] of layers) if (layer) map.addLayer(layer, before);
+  extras?.signals?.show(map, on, dark, 'stops');
   applyLook(map, dark, on, Boolean(extras?.lamps));
   if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
 }
 function setDetail(on) {
   detailed = on;
+  byHand = true;
   store('detail', on ? 'on' : 'off');
   paintMap();
 }

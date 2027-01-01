@@ -18,3 +18,11 @@ test('the lamps of Lisbon are in Lisbon', async () => {
   const lon = ((first[0] + at[0]) / 2 ** LAMP_ZOOM) * 360 - 180;
   assert.ok(lon > -9.24 && lon < -9.08, `${lon}`);
 });
+test('the traffic lights of Lisbon are in Lisbon', async () => {
+  const { first, at } = unpackLamps(new Uint8Array(await readFile(new URL('../web/signals-lisboa.bin', import.meta.url))));
+  assert.ok(at.length / 2 > 500, `${at.length / 2}`);
+  for (let i = 0; i < at.length; i += 2) {
+    const lon = ((first[0] + at[i]) / 2 ** LAMP_ZOOM) * 360 - 180;
+    assert.ok(lon > -9.24 && lon < -9.08, `${lon}`);
+  }
+});

@@ -1,5 +1,7 @@
 // Streams tables out of a GTFS zip. The Carris stop_times table is the bulk of
 // about 160 MB unzipped, so rows are never all held in memory here.
+import { createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 const yauzl = createRequire(import.meta.url)('yauzl');
@@ -71,8 +73,37 @@ function quotedCells(line) {
   }
 }
 
+/** Reads parts of a file, for a zip that ends before its file does. */
+class FileReader extends yauzl.RandomAccessReader {
+  constructor(path) { super(); this.path = path; }
+  _readStreamForRange(start, end) { return createReadStream(this.path, { start, end: end - 1 }); }
+}
+
+/**
+ * Where the zip in a file ends, and the size of the file. yauzl refuses a file with anything after the zip,
+ * as the timetable of Porto's metro had on 1 January 2027: 16 bytes.
+ */
+async function endOfZip(path) {
+  const file = await open(path);
+  try {
+    const { size } = await file.stat();
+    const tail = Buffer.alloc(Math.min(size, 22 + 0xffff)); // the last record of a zip, with the longest comment
+    await file.read(tail, 0, tail.length, size - tail.length);
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) !== 0x06054b50) continue;
+      const at = size - tail.length + i;
+      const end = at + 22 + tail.readUInt16LE(i + 20);
+      const list = tail.readUInt32LE(i + 12) + tail.readUInt32LE(i + 16); // the list of files ends right before this record
+      if (end <= size && list === at) return { end, size };
+    }
+    return { end: size, size }; // no zip, cut off, or a kind we do not know: yauzl says what is wrong
+  } finally { await file.close(); }
+}
+
 export async function openGtfs(path) {
-  const zip = await yauzl.openPromise(path, { lazyEntries: true, autoClose: false });
+  const options = { lazyEntries: true, autoClose: false };
+  const { end, size } = await endOfZip(path);
+  const zip = end === size ? await yauzl.openPromise(path, options) : await yauzl.fromRandomAccessReaderPromise(new FileReader(path), end, options);
   const entries = new Map();
   for await (const e of zip.eachEntry()) entries.set(e.fileName.split('/').pop(), e);
   return {

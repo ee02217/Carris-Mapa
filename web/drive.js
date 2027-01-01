@@ -47,13 +47,26 @@ export class Game {
     this.facing = bus.heading; // the camera's, which follows the bus softly
     this.last = null;
     this.worker = new Worker(new URL('./drive-worker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data: { id, found, error } }) => {
-      if (found) this.streets.add(found);
-      else { this.asked.delete(id); this.retry = performance.now() + 5000; console.warn(`Streets ${id}: ${error}`); }
-      this.waiting.get(id)?.(!error);
-      this.waiting.delete(id);
-    };
+    this.worker.onmessage = ({ data }) => this.came(data);
     this.listeners = new AbortController();
+  }
+
+  /** The streets of a tile, or why there are none. */
+  came({ id, found, error }) {
+    if (this.over) return;
+    if (found) this.streets.add(found);
+    else { this.asked.delete(id); this.retry = performance.now() + 5000; console.warn(`Streets ${id}: ${error}`); }
+    this.waiting.get(id)?.(!error);
+    this.waiting.delete(id);
+  }
+
+  async fetchTile(id, { x, y }) {
+    try {
+      const res = await fetch(this.app.address.replace('{z}', TILE_ZOOM).replace('{x}', x).replace('{y}', y), { signal: this.listeners.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bytes = await res.arrayBuffer();
+      this.worker.postMessage({ id, bytes, x, y }, [bytes]);
+    } catch (e) { this.came({ id, error: e.message }); }
   }
 
   get words() { return TEXT[this.app.lang()]; }
@@ -88,7 +101,7 @@ export class Game {
       if (this.asked.has(id)) continue;
       this.asked.add(id);
       fresh.push(id);
-      this.worker.postMessage({ id, ...tile, url: this.app.address.replace('{z}', TILE_ZOOM).replace('{x}', tile.x).replace('{y}', tile.y) });
+      this.fetchTile(id, tile);
     }
     return fresh;
   }

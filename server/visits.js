@@ -8,6 +8,13 @@ import { dirname } from 'node:path';
 const KEEP = 130; // seconds: two calls of a page, and a little for a slow one
 const WARM_UP = 65; // seconds after a start until every open page has called again
 
+/** Writes a file beside the old one and then swaps them, so a power cut leaves one of the two. */
+export function replaceFile(file, text) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.new`, text, { flush: true });
+  renameSync(`${file}.new`, file);
+}
+
 export class Visits {
   /**
    * @param file where the total is kept
@@ -57,13 +64,10 @@ export class Visits {
     return { here: now - this.started < WARM_UP ? null : this.pages.size, total: this.total, since: this.since };
   }
 
-  /** Writes the total beside the old one and then swaps them, so a power cut leaves one of the two. */
   save() {
     if (!this.unsaved) return;
     try {
-      mkdirSync(dirname(this.file), { recursive: true });
-      writeFileSync(`${this.file}.new`, JSON.stringify({ total: this.total, since: this.since }), { flush: true });
-      renameSync(`${this.file}.new`, this.file);
+      replaceFile(this.file, JSON.stringify({ total: this.total, since: this.since }));
       this.unsaved = false;
     } catch (e) { console.error(`Visits: not saved, trying again later. ${e.message}`); }
   }

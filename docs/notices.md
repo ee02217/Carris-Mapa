@@ -68,7 +68,10 @@ The server then asks for the state of the lines once a minute, for everybody, an
 
 - **A line is not normal:** the page shows the metro's own words, in Portuguese.
 - **Trains disappear** when, in two looks in a row, no platform of a line expects one, also if the metro still calls the line normal, as it might in a strike. The timetable must then have at least 3 trains under way there, so the first and last of the day prove nothing. Planned times of the next hour are left out too, and return when the line does.
-- **The service fails:** what it last said counts for 5 minutes. After that trains follow the timetable, and the map warns that they may not be running. The app cannot tell a strike from a normal day then, so on a strike day also switch on a notice by hand. The server tries less and less often, up to once in 5 minutes.
+- **The service fails:** the server asks the metro's [other address for the state of the lines](https://app.metrolisboa.pt/status/getLinhas.php), which needs no key. What either last said counts for 5 minutes. The other address has no waiting times, so it never takes trains away or places them: a line with trouble shows the metro's words, and the map still warns. If it answers, the warning says so.
+  After 5 minutes of failures trains follow the timetable, and the map warns that they may not be running. The app cannot tell a strike from a normal day then, so on a strike day also switch on a notice by hand. The server tries less and less often, up to once in 5 minutes.
+
+**The other address** is not documented. On 1 January 2027 it answered as `estadoLinha/todos` does, without the short texts, while the service itself had been silent since 30 December. Its words for a stopped line have not been seen either, and whether it says "Ok" in a strike is not known.
 
 **What is assumed:** on 30 December 2026 all lines were normal, so how the service describes a stopped line has not been seen yet. We take anything other than "Ok" and "normal" as trouble,
 and `--` in place of a waiting time as no train, as at three unused platforms that day. If a stopped line keeps old numbers instead, its trains stay on the map beside the metro's message: then switch on a notice by hand.

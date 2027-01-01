@@ -231,7 +231,7 @@ async function answer(req, res, url, { store, state, poller, alerts, timetableOn
     const usable = version === state.version;
     return share(req, res, `${place} live ${state.epoch} ${after}`, LIVE, () => ({
       now: Date.now() / 1000, feed: poller.status, fits: !store.current || state.timetableFits(store.current), every: poller.every, // milliseconds between looks at the feed
-      notices: told(), metroState: city === 'lisboa' && metroState.known(), // false: closed metro lines are not known
+      notices: told(), metroState: city === 'lisboa' && metroState.heard(), // false: closed metro lines are not known
       version, cursor: usable ? `${state.epoch}.${state.seq}` : '', vehicles: usable ? state.snapshot(after) : [],
     }));
   }

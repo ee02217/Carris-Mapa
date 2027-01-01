@@ -6,6 +6,7 @@ import { trainsBetween } from './schedule.js';
 import { atMost } from './protect.js';
 
 const BASE = 'https://api.metrolisboa.pt:8243';
+const BACKUP = 'https://app.metrolisboa.pt/status/getLinhas.php'; // the state of the lines again, without a key and without waiting times
 const EVERY = 60_000; // milliseconds between looks, and only while somebody has the map open
 const REST_LONG = 5 * 60_000; // the longest pause between looks while the service fails: knocking harder does not help it
 const BUSY = 3; // trains the timetable must have under way on a line before it means something that none is announced
@@ -41,8 +42,8 @@ export function noArrivals({ resposta }, line, stops) {
 }
 
 export class MetroState {
-  constructor({ key = process.env.METRO_LISBOA_KEY, secret = process.env.METRO_LISBOA_SECRET, base = BASE, log = console, recent = () => null } = {}) {
-    Object.assign(this, { key: key?.trim(), secret: secret?.trim(), base, log, recent }); // recent: waiting times somebody else has just asked for, or null
+  constructor({ key = process.env.METRO_LISBOA_KEY, secret = process.env.METRO_LISBOA_SECRET, base = BASE, backup = BACKUP, log = console, recent = () => null } = {}) {
+    Object.assign(this, { key: key?.trim(), secret: secret?.trim(), base, backup, log, recent }); // recent: waiting times somebody else has just asked for, or null
     this.failures = 0;
     this.token = null; // { value, until }
     this.asked = -Infinity;
@@ -50,17 +51,21 @@ export class MetroState {
     this.lines = new Map(); // line -> { text: null when the metro calls it normal, from, quiet: looks in a row without any arrival }
     this.error = null;
     this.failing = null; // when it began to fail, in milliseconds
+    this.second = { asked: -Infinity, answered: -Infinity, failures: 0, lines: new Map() }; // what the backup says: line -> { text, from }
   }
 
   get ready() { return Boolean(this.key && this.secret); }
   /** False when nothing recent is known, so the page has to say that it only has the timetable. */
   known(now = Date.now()) { return now - this.answered < VALID; }
 
+  /** True when the state of the lines is known, from the service or else from the backup. */
+  heard(now = Date.now()) { return this.known(now) || now - this.second.answered < VALID; }
+
   /** True when it has failed for a while, although somebody was looking. Then a strike cannot be told from a normal day. */
   silent(now = Date.now()) { return this.failing != null && now - this.failing >= VALID && !this.known(now); }
 
-  async #call(path, options) {
-    const res = await fetch(this.base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+  async #call(path, options, base = this.base) {
+    const res = await fetch(base + path, { ...options, redirect: 'error', signal: AbortSignal.timeout(15_000) });
     if (!res.ok) {
       const { fault } = await atMost(res, 1e5).json().catch(() => ({}));
       const why = fault?.code ? ` (${fault.code} ${String(fault.message ?? '').slice(0, 100)})` : '';
@@ -88,7 +93,9 @@ export class MetroState {
 
   /** Looks again when it is time. Nobody waits for it. */
   watch(timetable) {
-    if (!this.ready || !timetable || Date.now() - this.asked < Math.min(REST_LONG, EVERY * 2 ** this.failures)) return;
+    if (!this.ready || !timetable) return;
+    this.#watchBackup();
+    if (Date.now() - this.asked < Math.min(REST_LONG, EVERY * 2 ** this.failures)) return;
     this.asked = Date.now();
     this.look(timetable).catch((e) => {
       const message = e.cause?.message ?? e.message;
@@ -97,6 +104,29 @@ export class MetroState {
       if (message !== this.error) this.log.error(`Lisbon metro service: ${message}`);
       this.error = message;
     });
+  }
+
+  /** Asks the backup, only while the service itself fails. */
+  #watchBackup() {
+    const { second } = this;
+    if (!this.backup || !this.failures || Date.now() - second.asked < Math.min(REST_LONG, EVERY * 2 ** second.failures)) return;
+    second.asked = Date.now();
+    this.lookBackup().catch((e) => {
+      if (!second.failures) this.log.error(`Lisbon metro backup: ${e.cause?.message ?? e.message}`);
+      second.failures = Math.min(5, second.failures + 1);
+    });
+  }
+
+  /** Takes in what the backup says, and gives the lines with trouble: line -> text. */
+  async lookBackup() {
+    const { second } = this;
+    const trouble = troubled(await this.#call('', { headers: { accept: 'application/json' } }, this.backup));
+    const now = Date.now();
+    const earlier = now - second.answered < VALID ? second.lines : new Map();
+    second.lines = new Map([...trouble].map(([line, text]) => [line, { text, from: earlier.get(line)?.from ?? Math.floor(now / 1000) }]));
+    second.answered = now;
+    second.failures = 0;
+    return trouble;
   }
 
   async look(timetable) {
@@ -118,17 +148,22 @@ export class MetroState {
 
   /** Notices as in core/notices.js, with the words of the metro. Lines that say the same share one. */
   notices(timetable, now = Date.now() / 1000) {
+    if (!timetable) return [];
+    const known = this.known(now * 1000);
     const silent = this.silent(now * 1000);
-    if (!timetable || (!silent && (!this.lines.size || !this.known(now * 1000)))) return [];
+    const second = !known && this.heard(now * 1000); // only the backup has answered
+    const lines = known ? this.lines : second ? this.second.lines : new Map();
+    if (!silent && !lines.size) return [];
     // At night, when no train is planned anyway, there is nothing to tell.
     const planned = new Set(trainsBetween(timetable, now, now + 1800).patterns.map((p) => p.line));
     const until = Math.ceil((now + REST) / 900) * 900; // in quarters of an hour, so that it does not change at each look
-    if (silent) return planned.size ? [{ kind: 'metro', lines: null, from: Math.floor(this.failing / 1000), until, reason: 'silent', warn: true }] : [];
     const out = new Map();
+    // The backup gives no waiting times, and the metro may call a line normal in a strike. So the warning stays, and says what is known.
+    if (silent && planned.size) out.set('silent', { kind: 'metro', lines: null, from: Math.floor(this.failing / 1000), until, reason: 'silent', warn: true, ...(second && { state: lines.size ? 'trouble' : 'normal' }) });
     // In a strike the metro may still call a line normal. That it announces no train says enough, if there should be several.
     const underWay = trainsBetween(timetable, now, now);
     const busy = (line) => underWay.trains.filter(([, k]) => underWay.patterns[k].line === line).length >= BUSY;
-    for (const [line, { text, from, quiet }] of this.lines) {
+    for (const [line, { text, from, quiet = 0 }] of lines) {
       if (!planned.has(line)) continue;
       const warn = quiet < 2; // stopped only when two looks in a row found no arrival
       if (text == null && (warn || !busy(line))) continue;

@@ -217,7 +217,7 @@ function watchPace() {
 }
 map.on('render', watchPace);
 document.addEventListener('visibilitychange', () => pace.reset());
-let extras = null; // what it takes: { buildings, lights, lamps, signals }. Code and data are fetched only when they are wanted
+let extras = null; // what it takes: { buildings, lights, lamps, signals, trees }. Code and data are fetched only when they are wanted
 const buildingLayer = (source) => ({
   id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building', minzoom: 14,
   filter: ['!=', ['get', 'hide_3d'], true],
@@ -228,14 +228,15 @@ const buildingLayer = (source) => ({
 });
 async function loadExtras() {
   const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
-  const [{ Buildings }, { LightsLayer }, lamps, signals] = await Promise.all([
+  const [{ Buildings }, { LightsLayer }, lamps, signals, trees] = await Promise.all([
     import('./buildings.js'), import('./lights-layer.js'),
     city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
     city.signals && import('./signals.js').then(async ({ Signals }) => { const s = new Signals(city.signals); await s.load(); return s; }).catch((e) => { console.warn(`Traffic lights: ${e.message}`); return null; }),
+    city.trees && import('./trees-layer.js').then(async ({ TreesLayer }) => { const l = new TreesLayer(city.trees, () => dark, () => (line || trips.active ? 0.35 : 1)); await l.load(); return l; }).catch((e) => { console.warn(`Trees: ${e.message}`); return null; }),
   ]);
   const buildings = new Buildings(city.heights ?? null);
   buildings.from(await tileAddress());
-  return { buildings, lights: new LightsLayer(strength, buildings), lamps, signals };
+  return { buildings, lights: new LightsLayer(strength, buildings), lamps, signals, trees };
 }
 /** The address of the map's own tiles. The map may still be asking for it. */
 async function tileAddress() {
@@ -255,9 +256,10 @@ async function paintMap() {
   }
   // Something may have changed while it was on its way, so look again at what is wanted.
   const on = detailed && baseMap && Boolean(extras);
-  const above = ['weather-sky', 'train'].find((id) => map.getLayer(id));
-  const layers = on && dark ? [[extras.lamps?.ground, 'paths'], [extras.lights, above], [extras.lamps?.heads, above]] : [];
-  for (const id of ['lamps-ground', 'lights', 'lamps']) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of ['lamps-ground', 'lights', 'lamps', 'trees']) if (map.getLayer(id)) map.removeLayer(id);
+  const order = map.getLayersOrder();
+  const above = order[order.indexOf('buildings-3d') + 1]; // the lines of the metro, or the clouds
+  const layers = !on ? [] : [dark && [extras.lamps?.ground, 'paths'], dark && [extras.lights, above], dark && [extras.lamps?.heads, above], [extras.trees, above]].filter(Boolean);
   if (baseMap) {
     const source = on && extras.buildings.real ? 'real-buildings' : 'openmaptiles';
     if (source === 'real-buildings' && !map.getSource(source)) {

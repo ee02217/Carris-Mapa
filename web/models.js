@@ -449,7 +449,15 @@ const fertagusFront = [...fertagusCar(1, LAMP), ...beam(12.6, 14), ...coupling(-
 const fertagusMid = [...fertagusCar(0), ...coupling(-12.5)];
 const fertagusRear = [...fertagusCar(1, REAR), ...coupling(-12.5)];
 
-export const MODELS = { fertagusFront, fertagusMid, fertagusRear, trainFront, trainMid, trainRear, trainPortoFront, trainPortoMid, trainPortoRear, boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
+// Somebody waiting at a stop, in the game. The coat has the colour given for each.
+const person = [
+  ...ground([[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]], [[-0.45, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.45, 0.45]], -0.8, -0.001),
+  ...mirror((s) => box([s * 0.11 - 0.08, -0.09, 0.04], [s * 0.11 + 0.08, 0.09, 0.85], DARK)),
+  ...box([-0.25, -0.15, 0.8], [0.25, 0.15, 1.45], LINE, [0.04, 0.02, 0.02]), ...mirror((s) => box([s * 0.3 - 0.06, -0.08, 0.8], [s * 0.3 + 0.06, 0.08, 1.4], LINE)),
+  ...box([-0.12, -0.12, 1.47], [0.12, 0.12, 1.75], [0.8, 0.6, 0.46]), ...box([-0.13, -0.14, 1.68], [0.13, 0.13, 1.8], WOOD),
+];
+
+export const MODELS = { person, fertagusFront, fertagusMid, fertagusRear, trainFront, trainMid, trainRear, trainPortoFront, trainPortoMid, trainPortoRear, boat, portoFront, portoMid, portoRear, metroFront, metroMid, metroRear, bus, busPorto, busSuburb, historic, historicPorto, articEnd, articMid, articRear };
 
 const HISTORIC = new Set(['12E', '18E', '24E', '25E', '28E']);
 export const kindOf = (line) => (line.startsWith('metro:') ? 'metro' : line.startsWith('train:') ? 'train' : line.startsWith('fertagus:') ? 'fertagus' : line.startsWith('ferry:') ? 'ferry' : line.startsWith('tram:') ? 'tram' : line.startsWith('cm:') ? 'suburb' : line === '15E' ? 'artic' : HISTORIC.has(line) ? 'historic' : 'bus');

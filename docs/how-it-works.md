@@ -113,6 +113,9 @@ where you get on, as when you tap a stop.
 - **Streets, walls and water** come from the tiles the map already uses, read by `core/streets.js` in a worker. The tiles do not say how wide a street is, so the widths in `HALF_WIDTH` are ours.
 - **Movement** is in `core/drive.js`: a bus 12 m long that steers with its front wheels, with up to 50 km/h on streets and 15 km/h elsewhere. Walls stop it, or turn it when it only touches them. It does not enter the water except on a bridge. Close to the middle of a street walls do not count, because some streets on the map are narrower than a bus or pass through an arch.
 - **Steering help** follows the street when nobody steers, and goes straight on at a crossing. It can be switched off.
+- **The shift** is in `core/shift.js`. It uses the stops still ahead of the real bus, up to ten, in the order of its trip. The doors open when the bus stands still with its front door within 12 m of the stop. Points: 100 within 1.5 m, 70 within 5 m, else 40, then 50 for being in time and 10 for each passenger who gets on. Hitting a wall costs 20. A stop passed by more than 25 m is missed.
+- The time for each stretch follows the arrival estimates of the real bus, but always leaves enough to drive it. Who waits at a stop is made up. The best score stays in the browser.
+- When the stops ahead are not known, such as for a bus off its route, the game is a free drive.
 - **Not simulated:** hills, one-way streets, traffic lights, and touching other vehicles. The live buses still show, and the bus drives through them.
 - While driving, streets are drawn as wide as they are, and the camera may look up to the horizon. Leaving the game puts both back.
 - If the device is too slow with the more realistic map, the game switches to the simple one and back again at the end.

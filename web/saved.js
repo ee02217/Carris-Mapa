@@ -105,12 +105,13 @@ export class Saved {
     const told = new Set(this.stops.flatMap((stop) => this.app.noticesAt(stop)));
     const shown = new Set();
     let misfit = false;
+    let ended = null; // the last day of a timetable that is over
     const rows = this.entries.map(({ saved, stop, loaded }) => {
       if (stop) {
         if (shown.has(stop.id)) return null;
         shown.add(stop.id);
         const { data, at } = this.answers.get(stop.id) ?? {};
-        if (data?.timetableFits === false && Date.now() - at < STALE && data.scheduled.length) misfit = true;
+        if (data?.timetableFits === false && Date.now() - at < STALE && data.scheduled.length) { misfit = true; ended = data.ended ?? ended; }
         return this.#row(stop);
       }
       if (!saved.name || demo) return null; // the demo has only a few stops
@@ -123,7 +124,7 @@ export class Saved {
     return [
       heading(el('h1', { textContent: `★ ${s.saved}` })),
       ...[...told].map((n) => this.app.noticeBox(n, s.noTimesShown)),
-      misfit ? el('p', { class: 'notice', textContent: s.savedMisfit }) : null,
+      misfit ? el('p', { class: 'notice', textContent: ended ? s.timetableEnded(this.app.dayName(ended)) : s.savedMisfit }) : null,
       rows.length ? el('ul', {}, ...rows) : muted(s.savedNone),
       muted(`${demo ? `${s.demoNote} ` : ''}${s.savedNote}`),
     ];

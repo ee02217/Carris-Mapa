@@ -92,7 +92,7 @@ export class Trips {
       if (data?.inForce && net.api.version === data.version) parts.push({ data: withoutHalted(data, net.kind, notices), stopOf: (id) => net.stops.get(id), prefix: net.keyOf('') });
       else left.push([net.kind, data && !data.inForce ? 'expired' : 'missing']);
     }
-    this.net = { hour, notices, version: bus.version, suburb: around ? around.version : false, net: network(parts), expired: !bus.inForce, left };
+    this.net = { hour, notices, version: bus.version, suburb: around ? around.version : false, net: network(parts), expired: !bus.inForce, ended: bus.ended, left };
     return this.net;
   }
   async #search() {
@@ -284,16 +284,18 @@ export class Trips {
     return el('button', { type: 'button', class: 'item bar', onclick: unfold },
       leg ? this.#badge(leg.line) : el('span', { class: 'foot' }),
       el('span', { class: 'text' }, leg ? (on ? s.getOff(last) : leg.stops[0].name) : s.walkTo(this.trip.to.name ?? s.pin.toLowerCase()),
-        el('small', { textContent: `${on || !leg ? '' : `${this.#leave(way)}, `}${s.arrives(clock(way.arrive))}` })),
+        el('small', { textContent: `${on || !leg ? '' : `${this.#leave(way)}, `}${s.arrives(clock(way.arrive))}${this.#ended([way]) ? ` (${s.endedShort})` : ''}` })),
       leg && el('span', { class: 'when', textContent: clock(on ? leg.alight : leg.board) }));
   }
   #again() { return this.app.el('div', { class: 'actions' }, this.app.el('button', { type: 'button', textContent: t().again, onclick: () => { Object.assign(this.trip, { chosen: null, live: null }); this.#search(); } })); }
+  /** True when these ways use buses by a timetable that is over. */
+  #ended(ways) { return Boolean(this.net.ended) && ways.some((w) => w.legs.some((l) => !timetabled(l.line) && !suburban(l.line))); }
   #warnings(ways) {
     const misfit = ways.some((w) => w.legs.some((l) => !timetabled(l.line) && !this.app.fits(l.line)));
     const s = t();
     const notice = (textContent) => this.app.el('p', { class: 'notice', textContent });
     return [
-      this.net.expired ? notice(s.expired) : misfit && notice(s.misfit),
+      this.net.expired ? notice(s.expired) : this.#ended(ways) ? notice(s.timetableEnded(this.app.dayName(this.net.ended))) : misfit && notice(s.misfit),
       ...this.#told(ways).map((n) => this.app.noticeBox(n, this.way ? '' : s.leftOut)),
       this.way && this.app.alertsOnWay(this.way),
       ...this.net.left.map(([kind, why]) => this.app.muted(s[kind + (why === 'expired' ? 'Expired' : 'Missing')])),

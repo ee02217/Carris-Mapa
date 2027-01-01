@@ -39,7 +39,17 @@ So the app does not depend on the trip ID:
 - Arrival estimates use the running times of the nearest timetabled trip on the same path.
 - When most live trips are unknown, the timetabled departures carry a warning that they may not be today's.
 
-The file ends on 1 January 2027. After that, live buses, routes and estimates go on, but no departures are listed until STCP publishes a new one. The app looks once a day.
+The file ends on 1 January 2027. After that, live buses, routes and estimates go on as before, because they do not depend on the date.
+
+## When the timetable ends before there is a new one
+
+Sérgio chose on 1 January 2027 to go on with the old one, with a warning (`keepAfterEnd` in `server/cities.js`, for STCP only):
+
+- Each day takes the departures of the last day like it in the file: the same day of the week, and never a public holiday. National holidays count as Sundays. Porto's own holiday, 24 June, is not known to the app.
+- The file calls the Christmas school holidays normal school days, so the two cannot be told apart.
+- At stops, in saved stops and in "Go here", the page says when the timetable ended and that the times may be out of date.
+- Vehicles are not called on time or late, because that would compare them with a timetable that is over.
+- The app looks for a new file every 6 hours instead of once a day. When it finds one, the old times and the warning go by themselves. `timetableEnds` in `/api/porto/health` tells which file is in use.
 
 ## Accuracy
 

@@ -811,12 +811,12 @@ function openPlace(place, fly = true) {
 const places = new Places(city.places);
 const trips = new Trips({
   map, api, city, el, badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), open, openStop, openVehicle, now, duration, phone,
-  fits: (key) => fitsOf(key), notices: () => notices, noticeBox, alertsOnWay, picked: () => picked, nets, netOf, netBadge, sourceOf, colourOf, suburb, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
+  fits: (key) => fitsOf(key), dayName: (date) => dayName(date), notices: () => notices, noticeBox, alertsOnWay, picked: () => picked, nets, netOf, netBadge, sourceOf, colourOf, suburb, stop: (id) => stops.get(id), stops: () => stops, room: () => ({ top: top(), bottom: $('panel').offsetHeight }), fold: () => fold(true), toTop: () => { $('panel').scrollTop = 0; },
   changed: () => { drawPaths(); showPanel(); showStart(); }, clearLine: () => { if (line) { line = null; showGroups(); filterStops(); } },
   search: () => { $('search').value = ''; $('search').focus(); search(); },
 });
 const saved = new Saved({
-  text: stored(city.saved), keep: (text) => store(city.saved, text), stops: () => stops, sourceOf, demo, el, t, now, nameOf, openStop, noticesAt, noticeBox,
+  text: stored(city.saved), keep: (text) => store(city.saved, text), stops: () => stops, sourceOf, demo, el, t, now, nameOf, dayName: (date) => dayName(date), openStop, noticesAt, noticeBox,
   off: (id) => suburban(id) && !suburb?.on && (() => setSuburb(true)),
   loaded: (id) => Boolean(suburban(id) ? suburb?.api.version && suburb.stops.size : timetabled(id) ? netOf(id)?.api.version : road.stops.size), keyOf: (id, name) => netOf(id)?.keyOf(name) ?? name, clock: (time) => hhmm.format(time * 1000),
   badge: (...a) => badge(...a), muted: (x) => muted(x), heading: (...c) => heading(...c), changed: () => { showSavedButton(); if (picked?.type === 'saved') showPanel(); },
@@ -1178,6 +1178,8 @@ $('detail').onclick = () => setDetail(!detailed);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
+/** A date from the timetable, such as 20270101, in words. */
+const dayName = (date) => new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T12:00:00Z`).toLocaleDateString(htmlLang(), { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long' });
 const hhmm = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 function stopPanel(id) {
   const s = t();
@@ -1194,7 +1196,7 @@ function stopPanel(id) {
   const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown)), alertsBox(stop.lines, STOP, { stop: id, show: 1, name: true })];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
-  const { coming, scheduled, timetableFits } = stopInfo.data;
+  const { coming, scheduled, timetableFits, ended } = stopInfo.data;
   const row = (props, name, dest, detail, when, late = null) => el('li', {}, el(props.onclick ? 'button' : 'div', { class: 'item', ...props },
     badge(name), el('span', { class: 'text' }, dest ?? nameOf(name), detail && el('small', { textContent: detail })), el('span', { class: 'when' }, when, latePill(late))));
   if (timetabled(id)) {
@@ -1226,8 +1228,9 @@ function stopPanel(id) {
     coming.length ? muted(demo ? s.demoNote : s.comingNote) : null,
     ...(scheduled.length ? [
       el('h2', { textContent: s.scheduled }),
+      ended ? el('p', { class: 'notice', textContent: s.timetableEnded(dayName(ended)) }) : null, // before the times, so that nobody misses it
       el('ul', {}, ...scheduled.map((d) => row({}, d.line, d.dest, null, hhmm.format(d.t * 1000)))),
-      timetableFits === false ? el('p', { class: 'notice', textContent: s.wrongTimetable }) : muted(s.scheduledNote),
+      ended ? null : timetableFits === false ? el('p', { class: 'notice', textContent: s.wrongTimetable }) : muted(s.scheduledNote),
     ] : []),
   ];
 }

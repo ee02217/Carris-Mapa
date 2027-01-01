@@ -27,6 +27,27 @@ test('times: past midnight, blank and malformed', () => {
   assert.equal(gtfsSeconds('nope'), null);
 });
 
+test('bytes after the end of a zip do no harm, and a zip cut off is still refused', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'zip-'));
+  try {
+    const file = join(dir, 'g.zip');
+    const whole = zip({ 'agency.txt': 'agency_id,agency_name\n1,Metro\n', 'stops.txt': 'stop_id\nA\nB\n' });
+    const stray = Buffer.from('00000c000c00df0300006ac305000000', 'hex'); // as Porto's metro had them
+    for (const extra of [Buffer.alloc(0), stray, Buffer.concat([Buffer.from('PK\x05\x06'), Buffer.alloc(40)])]) { // the last one looks like another end
+      await writeFile(file, Buffer.concat([whole, extra]));
+      const gtfs = await openGtfs(file);
+      const stops = [];
+      for await (const { stop_id: id } of gtfs.rows('stops.txt')) stops.push(id);
+      assert.deepEqual([gtfs.has('agency.txt'), stops], [true, ['A', 'B']]);
+      gtfs.close();
+    }
+    for (const bad of [whole.subarray(0, -10), whole.subarray(0, 40), Buffer.from('<html>not found</html>'), Buffer.alloc(0)]) {
+      await writeFile(file, bad);
+      await assert.rejects(openGtfs(file));
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('the inspector runs end to end on a synthetic feed', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'inspect-'));
   try {

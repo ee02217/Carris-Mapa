@@ -4,7 +4,7 @@ Checked on 30 December 2026.
 
 | Question | Metropolitano de Lisboa | Metro do Porto |
 |---|---|---|
-| Timetable (GTFS) | [Its own site](https://www.metrolisboa.pt/dados-abertos/), CC BY-SA 4.0, valid to 31 July 2027 | [Its own site](https://www.metrodoporto.pt/pages/337), no licence stated, **valid to 31 December 2026** |
+| Timetable (GTFS) | [Its own site](https://www.metrolisboa.pt/dados-abertos/), CC BY-SA 4.0, valid to 31 July 2027 | [Its own site](https://www.metrodoporto.pt/pages/337), no licence stated, valid to 31 July 2027 |
 | Train positions | None. Estimated from the waiting times, see below | None found |
 | Live waiting times | Yes, through an API that needs a free account. Used for the trains and the state of each line, see below | None found |
 | Times | To the second, with arrival and departure | To the minute, one time per station |
@@ -15,6 +15,7 @@ Checked on 30 December 2026.
 
 - **Trains are drawn by timetable and labelled so, except in Lisbon while the metro announces waiting times.** Those are labelled as estimated. Neither counts as a vehicle with GPS, and the switch between estimated and GPS positions does not apply to them.
 - **The Porto file on the city's open data portal is older** (it ended on 25 October), so we read the operator's site.
+- **The Porto file published for 2027 has 16 stray bytes after the end of the zip.** Seen on 1 January 2027: the reader refused it, and with the old timetable over, no train was shown. Such bytes are ignored now.
 - **When a timetable ends, trains disappear and the page says why.** The server looks for a new file every day. Nothing is made up in between.
 - `www.metrolisboa.pt` refused connections from the cloud machine where this was built. The server then uses the copy of the same file at the [Mobility Database](https://mobilitydatabase.org/feeds/gtfs/tld-716). Whether a home connection in Portugal gets through is not tested.
 - Neither file gets a new version number with each edition, so we use a fingerprint of the file.

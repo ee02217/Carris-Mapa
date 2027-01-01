@@ -217,7 +217,7 @@ function watchPace() {
 }
 map.on('render', watchPace);
 document.addEventListener('visibilitychange', () => pace.reset());
-let extras = null; // what it takes: { buildings, lights, lamps }. Code and data are fetched only when they are wanted
+let extras = null; // what it takes: { buildings, lights, lamps, signals }. Code and data are fetched only when they are wanted
 const buildingLayer = (source) => ({
   id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building', minzoom: 14,
   filter: ['!=', ['get', 'hide_3d'], true],
@@ -228,13 +228,14 @@ const buildingLayer = (source) => ({
 });
 async function loadExtras() {
   const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
-  const [{ Buildings }, { LightsLayer }, lamps] = await Promise.all([
+  const [{ Buildings }, { LightsLayer }, lamps, signals] = await Promise.all([
     import('./buildings.js'), import('./lights-layer.js'),
     city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
+    city.signals && import('./signals.js').then(async ({ Signals }) => { const s = new Signals(city.signals); await s.load(); return s; }).catch((e) => { console.warn(`Traffic lights: ${e.message}`); return null; }),
   ]);
   const buildings = new Buildings(city.heights ?? null);
   buildings.from(await tileAddress());
-  return { buildings, lights: new LightsLayer(strength, buildings), lamps };
+  return { buildings, lights: new LightsLayer(strength, buildings), lamps, signals };
 }
 /** The address of the map's own tiles. The map may still be asking for it. */
 async function tileAddress() {
@@ -268,6 +269,7 @@ async function paintMap() {
     }
   }
   for (const [layer, before] of layers) if (layer) map.addLayer(layer, before);
+  extras?.signals?.show(map, on, dark, 'stops');
   applyLook(map, dark, on, Boolean(extras?.lamps));
   if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
 }

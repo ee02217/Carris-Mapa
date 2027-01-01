@@ -14,7 +14,7 @@ import { Collector } from './learn.js';
 import { LivePoller, LiveState } from './live.js';
 import { planData } from './plan.js';
 import { Budget, DATA_HEADERS, pageHeaders, visitor } from './protect.js';
-import { inForce, trainsBetween, upcoming } from './schedule.js';
+import { inForce, lastDay, trainsBetween, upcoming } from './schedule.js';
 import { MetroLive } from './metro-live.js';
 import { MetroState } from './metro-state.js';
 import { Notices } from './notices.js';
@@ -35,8 +35,8 @@ const wanted = (process.env.CITIES ?? 'lisboa,porto').split(',').map((c) => c.tr
 
 // Each city has its own timetable, poll and demo, all through the same code.
 async function open(city) {
-  const { timetable, live: source, every, always, demo: file, prefix, name, ahead, metro, ferry, tram, train, fertagus, cm } = CITIES[city];
-  const store = new TimetableStore(join(DATA, prefix), timetable, { name });
+  const { timetable, live: source, every, always, demo: file, prefix, name, keepAfterEnd, ahead, metro, ferry, tram, train, fertagus, cm } = CITIES[city];
+  const store = new TimetableStore(join(DATA, prefix), timetable, { name, keepAfterEnd });
   const collecting = (dir, always) => (COLLECT ? { always, collector: new Collector(join(dir, 'travel')) } : {});
   const saved = collecting(join(DATA, prefix), always);
   const state = new LiveState({ only, ahead, collector: saved.collector });
@@ -188,7 +188,7 @@ async function answer(req, res, url, { store, state, poller, alerts, timetableOn
   const trainsNow = liveOf(city, kind);
   if (what === 'health') {
     return json(req, res, 200, {
-      timetable: store.current?.version ?? null, timetableError: store.error ?? null,
+      timetable: store.current?.version ?? null, timetableEnds: (store.current && lastDay(store.current)) || null, timetableError: store.error ?? null,
       live: poller.status, liveError: poller.error, polling: poller.running, vehicles: state.vehicles.size, ...(alerts && { alerts: alerts.known() ? alerts.list.length : null, alertsError: alerts.error }),
       ...(state.collector && { travel: state.collector.known() }), // what was saved of real travel times
       process: { cpu: process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6, memory: Math.round(process.memoryUsage().rss / 2 ** 20) }, // seconds, MB
@@ -278,9 +278,11 @@ async function answer(req, res, url, { store, state, poller, alerts, timetableOn
       trainsNow?.watch(tt);
       const coming = trainsNow ? trainsNow.approaching(tt, id, now) : state.version === tt.version ? state.approaching(tt, id, now) : [];
       const halts = told();
+      const scheduled = upcoming(tt, id, coming, now, { halted: (line, t) => halted(halts, kind === 'demo' ? 'live' : kind, line, t) });
+      const old = scheduled.some((d) => d.old);
       const order = new Intl.Collator('pt', { numeric: true }).compare;
       return {
-        now, timetableFits: state.timetableFits(tt), coming: coming.slice(0, 12), scheduled: upcoming(tt, id, coming, now, { halted: (line, t) => halted(halts, kind === 'demo' ? 'live' : kind, line, t) }),
+        now, timetableFits: !old && state.timetableFits(tt), ...(old && { ended: lastDay(tt) }), coming: coming.slice(0, 12), scheduled,
         lines: [...tt.stops.get(id).lines].map(([line, dests]) => ({ line, dests: [...dests].filter(Boolean) })).sort((a, b) => order(a.line, b.line)),
       };
     });

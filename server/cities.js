@@ -120,6 +120,7 @@ export const CITIES = {
     always: 45_000, // any less often would miss some
     ahead: 2, // so one stop is too few: buses would stand still half the time
     name: readableName,
+    keepAfterEnd: true, // STCP was late with its timetable for 2027. What is shown of the old one says so
     timetable: async (timeout) => {
       const url = newestTimetable(await patiently(async () => (await get(PORTO_DATA, 20_000)).json()));
       return patiently(() => get(url, timeout));

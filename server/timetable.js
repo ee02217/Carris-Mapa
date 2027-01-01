@@ -6,11 +6,12 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { gtfsSeconds, openGtfs } from '../core/gtfs-static.js';
 import { buildShape, packPoints, simplify, stopPositions, unpackPoints } from '../core/shape.js';
-import { runsOn, serviceDays } from './schedule.js';
+import { dayLike, runsOn, serviceDays } from './schedule.js';
 import { alongTracks, fromBerths } from './tracks.js';
 import { endsOf, withSkipped } from './trains.js';
 
 const DAY = 24 * 3600 * 1000;
+const SOONER = 6 * 3600 * 1000; // between looks for a new timetable once the old one is over
 
 /** A string of its own. A cut-out one would keep the whole piece of the file it came from in memory. */
 const copied = (text) => Buffer.from(text).toString();
@@ -42,13 +43,14 @@ class Ints {
  * the tracks of the metros or the berths of the ferries: platforms become one station, and times of departure are kept as well (`leaves`).
  * CP's trains also have `metro.lineOf`, as its file does not say which line a train is on, see server/trains.js.
  * `days` is for a timetable too large to hold: only what runs on so many days, from yesterday on, is read. `tolerance`: metres by which paths may be made simpler.
+ * `keepAfterEnd`: go on with this timetable when it is over and there is no new one, see dayLike in server/schedule.js.
  *   lines     line number -> { name, patterns }
  *   patterns  one per distinct path and list of stops: { line, key, shape, stops, at, dest, runs }
  *   trips     trip_id -> { id, pattern, first, service }; its times are times[first .. first + number of stops]
  *   stops     stop_id -> { name, lat, lon, lines: Map(line -> Set of destinations) }
  *   shapes    shape_id -> { packed, geometry }
  */
-export async function readTimetable(path, { name = (n) => n, metro = null, days = null, tolerance = 1, now = Date.now() / 1000 } = {}) {
+export async function readTimetable(path, { name = (n) => n, metro = null, days = null, tolerance = 1, keepAfterEnd = false, now = Date.now() / 1000 } = {}) {
   const gtfs = await openGtfs(path);
   const pause = pauses();
   try {
@@ -238,7 +240,7 @@ export async function readTimetable(path, { name = (n) => n, metro = null, days 
     }
     if (!trips.size || !shapes.size || !n) throw new Error('Timetable is missing trips, shapes or stop times');
     return {
-      version, lines, routes, services, trips, times, leaves, shapes, byDirection,
+      version, keepAfterEnd, lines, routes, services, trips, times, leaves, shapes, byDirection,
       stops: new Map(allStops.filter((s) => s.lines.size).map((s) => [s.id, s])),
     };
   } finally { gtfs.close(); }
@@ -302,8 +304,10 @@ export class TimetableStore {
   async #refresh() {
     const file = join(this.dir, 'gtfs.zip');
     const age = await stat(file).then((s) => Date.now() - s.mtimeMs, () => Infinity);
-    if (age < DAY && this.current) return;
-    if (age >= DAY) {
+    const today = serviceDays(Date.now() / 1000)[0].date;
+    const due = age >= (this.current && dayLike(this.current, today) !== today ? SOONER : DAY);
+    if (!due && this.current) return;
+    if (due) {
       const part = `${file}.part`;
       try {
         await mkdir(this.dir, { recursive: true });

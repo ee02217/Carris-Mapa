@@ -18,6 +18,61 @@ export function runsOn(service, date) {
   return Boolean(service.days[weekday]);
 }
 
+const shifted = (date, days) => new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6) + days)).toISOString().slice(0, 10).replaceAll('-', '');
+const weekdayOf = (date) => new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6))).getUTCDay();
+
+const SAME_EVERY_YEAR = new Set(['0101', '0425', '0501', '0610', '0815', '1005', '1101', '1201', '1208', '1225']);
+/** A national holiday of Portugal. Those of one city only are not known here. */
+export function isHoliday(date) {
+  if (SAME_EVERY_YEAR.has(date.slice(4))) return true;
+  // Easter Sunday in the Gregorian calendar, by the method of Meeus, Jones and Butcher.
+  const y = +date.slice(0, 4);
+  const a = y % 19;
+  const b = Math.floor(y / 100);
+  const c = y % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  const easter = `${y}${String(Math.floor(n / 31)).padStart(2, '0')}${String((n % 31) + 1).padStart(2, '0')}`;
+  return [-2, 0, 60].some((days) => shifted(easter, days) === date); // Good Friday, Easter and Corpus Christi
+}
+
+const lastDays = new WeakMap(); // services -> the last date with any of them
+/** The last day a timetable covers, as 20270101, or '' when it has no dates. */
+export function lastDay({ services }) {
+  if (!lastDays.has(services)) {
+    let last = '';
+    for (const s of services.values()) {
+      if (s.days.some(Boolean) && s.to > last) last = s.to;
+      for (const [date, runs] of s.exceptions) if (runs && date > last) last = date;
+    }
+    lastDays.set(services, last);
+  }
+  return lastDays.get(services);
+}
+
+const LOOK_BACK = 60; // days before the end of a timetable in which to find a day like the one asked for
+/**
+ * The day whose service counts on `date`: that day itself or, past the end of a timetable with `keepAfterEnd`,
+ * the last one like it that the timetable covers: the same day of the week, with holidays as Sundays. Null when it
+ * has none. What comes from another day may be out of date, and must never be shown without saying so.
+ */
+export function dayLike(timetable, date) {
+  const last = lastDay(timetable);
+  if (!timetable.keepAfterEnd || !last || date <= last) return date;
+  const wanted = isHoliday(date) ? 0 : weekdayOf(date);
+  const usable = Array.from({ length: LOOK_BACK }, (_, i) => shifted(last, -i))
+    .filter((d) => !isHoliday(d) && [...timetable.services.values()].some((s) => runsOn(s, d)));
+  const working = (d) => weekdayOf(d) % 6 > 0;
+  return usable.find((d) => weekdayOf(d) === wanted) ?? (wanted % 6 > 0 ? usable.find(working) : null) ?? null;
+}
+
+/** The services of a day, and `old`: whether they are borrowed from an earlier one because the timetable has ended. */
+export function servicesOn(timetable, date) {
+  const like = dayLike(timetable, date);
+  return { old: like !== date, ids: new Set(like ? [...timetable.services].filter(([, s]) => runsOn(s, like)).map(([id]) => id) : []) };
+}
+
 /** Today and yesterday as service days: when each started, and its date. */
 export function serviceDays(now) {
   // GTFS counts from twelve hours before noon, which differs from midnight on the
@@ -30,12 +85,12 @@ export function serviceDays(now) {
   });
 }
 
-/** Timetabled departures from a stop within the next `within` seconds, soonest first. */
+/** Timetabled departures from a stop within the next `within` seconds, soonest first. Those with `old` are from a timetable that has ended. */
 export function departures(timetable, stopId, now, within = 3600) {
   const stop = timetable.stops.get(stopId);
   if (!stop) return [];
   const days = serviceDays(now);
-  const running = days.map(({ date }) => new Set([...timetable.services].filter(([, s]) => runsOn(s, date)).map(([id]) => id)));
+  const running = days.map(({ date }) => servicesOn(timetable, date));
   const out = [];
   for (const line of stop.lines.keys()) {
     for (const pattern of timetable.lines.get(line).patterns) {
@@ -45,8 +100,8 @@ export function departures(timetable, stopId, now, within = 3600) {
           if (timetable.times[run.first + n - 1] - timetable.times[run.first] < 60 && n > 3) continue; // no real times
           for (let d = 0; d < 2; d++) {
             const t = days[d].start + timetable.times[run.first + i];
-            if (t < now || t > now + within || !running[d].has(run.service)) continue;
-            out.push({ trip: run.id, line, dest: pattern.dest, next: pattern.stops[i + 1], t });
+            if (t < now || t > now + within || !running[d].ids.has(run.service)) continue;
+            out.push({ trip: run.id, line, dest: pattern.dest, next: pattern.stops[i + 1], t, ...(running[d].old && { old: true }) });
           }
         }
       }
@@ -68,7 +123,7 @@ export function upcoming(timetable, stopId, coming, now, { limit = 8, halted = (
   return departures(timetable, stopId, now)
     .filter((d) => !live.has(d.trip) && d.t > Math.max(covered.get(`${d.line}|${d.dest}`) ?? 0, covered.get(`${d.line}|to ${d.next}`) ?? 0) + 60 && !halted(d.line, d.t))
     .slice(0, limit)
-    .map(({ line, dest, t }) => ({ line, dest, t }));
+    .map(({ line, dest, t, old }) => ({ line, dest, t, ...(old && { old }) }));
 }
 
 /**
@@ -100,9 +155,9 @@ export function trainsBetween(timetable, from, to) {
   return { patterns, trains };
 }
 
-/** False once no service in the timetable runs any more: the operator has not published the next one. */
+/** False once no service in the timetable runs any more, and none stands in: the operator has not published the next one. */
 export function inForce(timetable, now) {
   const [{ date }] = serviceDays(now);
   for (const s of timetable.services.values()) if (s.to >= date || [...s.exceptions].some(([d, runs]) => runs && d >= date)) return true;
-  return false;
+  return Boolean(timetable.keepAfterEnd && dayLike(timetable, date));
 }

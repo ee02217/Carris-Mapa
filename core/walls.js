@@ -48,17 +48,16 @@ function valueOf(bytes) {
   let out = null;
   read(bytes, (field, v, wire) => {
     const view = typeof v === 'number' ? null : new DataView(v.buffer, v.byteOffset, v.byteLength);
-    out = field === 6 ? (v % 2 ? -(v + 1) / 2 : v / 2) : field === 7 ? v === 1 : view == null ? v : wire === 5 ? view.getFloat32(0, true) : wire === 1 ? view.getFloat64(0, true) : null;
+    out = field === 1 ? text.decode(v) : field === 6 ? (v % 2 ? -(v + 1) / 2 : v / 2) : field === 7 ? v === 1 : view == null ? v : wire === 5 ? view.getFloat32(0, true) : wire === 1 ? view.getFloat64(0, true) : null;
   });
   return out;
 }
 
 /**
- * The buildings of a tile: { extent, buildings: [{ rings, bottom, top }] }, heights in metres, as the map has them.
- * Each ring is a list of x, y in tile units, without the first point again at the end.
+ * Calls each(feature) for what a tile has in the layer with this name: { type, shape, value(key) }, and
+ * returns the size of the tile in its own units. Type 2 is a line and 3 an area.
  */
-export function buildingsIn(tile) {
-  const buildings = [];
+export function featuresIn(tile, wanted, each) {
   let extent = 4096;
   read(tile, (field, layer) => {
     if (field !== 3) return;
@@ -70,24 +69,35 @@ export function buildingsIn(tile) {
       else if (f === 4) values.push(v);
       else if (f === 5) size = v;
     });
-    if (name !== 'building') return;
+    if (name !== wanted) return;
     extent = size;
     for (const feature of features) {
       let tags = []; let shape = []; let type = 0;
       read(feature, (f, v) => { if (f === 2) tags = numbers(v); else if (f === 3) type = v; else if (f === 4) shape = numbers(v); });
-      if (type !== 3) continue;
-      const own = {};
-      for (let i = 0; i + 1 < tags.length; i += 2) own[keys[tags[i]]] = values[tags[i + 1]];
-      if (own.hide_3d && valueOf(own.hide_3d) === true) continue;
-      const number = (key, otherwise) => { const v = own[key] && valueOf(own[key]); return typeof v === 'number' ? v : otherwise; };
-      const top = number('render_height', 6);
-      const bottom = number('render_min_height', 0);
-      let building = null;
-      for (const ring of ringsOf(shape)) {
-        if (ring.length < 3) continue;
-        if (area(ring) > 0 || !building) buildings.push((building = { rings: [], bottom, top })); // those the other way round are courtyards
-        building.rings.push(ring);
-      }
+      const own = new Map(); // not an object, as the names come from outside
+      for (let i = 0; i + 1 < tags.length; i += 2) own.set(keys[tags[i]], values[tags[i + 1]]);
+      each({ type, shape, value: (key) => (own.has(key) ? valueOf(own.get(key)) : undefined) });
+    }
+  });
+  return extent;
+}
+
+/**
+ * The buildings of a tile: { extent, buildings: [{ rings, bottom, top }] }, heights in metres, as the map has them.
+ * Each ring is a list of x, y in tile units, without the first point again at the end.
+ */
+export function buildingsIn(tile) {
+  const buildings = [];
+  const extent = featuresIn(tile, 'building', ({ type, shape, value }) => {
+    if (type !== 3 || value('hide_3d') === true) return;
+    const number = (key, otherwise) => { const v = value(key); return typeof v === 'number' ? v : otherwise; };
+    const top = number('render_height', 6);
+    const bottom = number('render_min_height', 0);
+    let building = null;
+    for (const ring of partsOf(shape)) {
+      if (ring.length < 3) continue;
+      if (area(ring) > 0 || !building) buildings.push((building = { rings: [], bottom, top })); // those the other way round are courtyards
+      building.rings.push(ring);
     }
   });
   return { extent, buildings };
@@ -96,17 +106,20 @@ export function buildingsIn(tile) {
 /** Twice the area of a ring, in the units of its points. Negative the other way round. */
 export const area = (ring) => { let sum = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; return sum; };
 
-function ringsOf(shape) {
-  const rings = []; let ring = []; let x = 0; let y = 0;
+/** The rings of an area, or the pieces of a line, as lists of points. */
+export function partsOf(shape) {
+  const parts = []; let part = []; let x = 0; let y = 0;
+  const end = () => { if (part.length) parts.push(part); part = []; };
   for (let i = 0; i < shape.length;) {
     const command = shape[i] & 7;
     const count = shape[i++] >>> 3;
-    if (command === 7) { rings.push(ring); ring = []; continue; }
+    if (command === 7) { end(); continue; }
     if (command !== 1 && command !== 2) break; // not in the format
-    if (command === 1) ring = [];
-    for (let k = 0; k < count && i + 1 < shape.length; k++) { x += signed(shape[i++]); y += signed(shape[i++]); ring.push([x, y]); }
+    if (command === 1) end();
+    for (let k = 0; k < count && i + 1 < shape.length; k++) { x += signed(shape[i++]); y += signed(shape[i++]); part.push([x, y]); }
   }
-  return rings;
+  end();
+  return parts;
 }
 
 /**

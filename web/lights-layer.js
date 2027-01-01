@@ -60,7 +60,7 @@ void main() {
 }`;
 
 /** How far away the nearest corner of a box is, in the matrix's own measure, or null if the box is off the screen. */
-function nearest(m, xs, ys, top) {
+export function nearest(m, xs, ys, top) {
   const out = [0, 0, 0, 0];
   let near = Infinity; let corners = 0;
   for (const x of xs) for (const y of ys) for (const z of [0, top]) {

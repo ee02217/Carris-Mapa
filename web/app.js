@@ -205,23 +205,34 @@ const vehicleLayer = new VehicleLayer(frame, () => dark);
 // --- City lights: lit windows and streets on the dark map, only for who asks for them ---
 
 let cityLights = params.get('lights') === 'on' || stored('lights') === 'on';
+let lampsLayer = null; // the real street lamps, where the city publishes them
 let lightsLayer = null; // its code and the walls of the buildings are fetched only when they are shown
 async function paintMap() {
   $('lights').setAttribute('aria-pressed', String(cityLights));
   if (!started) return;
   const shown = () => cityLights && dark && baseMap;
-  applyLook(map, dark, cityLights && baseMap);
+  applyLook(map, dark, cityLights && baseMap, Boolean(city.lamps));
   if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
   if (shown() && !lightsLayer) {
     try {
       const { LightsLayer } = await import('./lights-layer.js');
-      // Dimmer while a line, a vehicle or a trip is looked at, so that its route stands out.
-      lightsLayer ??= new LightsLayer(() => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1));
+      const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
+      if (city.lamps && !lampsLayer) {
+        const { LampsLayer } = await import('./lamps-layer.js');
+        const lamps = new LampsLayer(city.lamps, strength);
+        try { await lamps.load(); lampsLayer ??= lamps; } catch (e) { console.warn(`Street lamps: ${e.message}`); }
+      }
+      lightsLayer ??= new LightsLayer(strength);
     } catch (e) { console.warn(`City lights: ${e.message}`); return; }
   }
   // Something may have changed while the code was on its way.
-  if (shown() && !map.getLayer('lights')) map.addLayer(lightsLayer, map.getLayer('weather-sky') ? 'weather-sky' : 'train');
-  if (!shown() && map.getLayer('lights')) map.removeLayer('lights');
+  const above = map.getLayer('weather-sky') ? 'weather-sky' : 'train';
+  const layers = [[lampsLayer?.ground, 'paths'], [lightsLayer, above], [lampsLayer?.heads, above]];
+  for (const [layer, before] of layers) {
+    if (!layer) continue;
+    if (shown() && !map.getLayer(layer.id)) map.addLayer(layer, before);
+    if (!shown() && map.getLayer(layer.id)) map.removeLayer(layer.id);
+  }
 }
 function setLights(on) {
   cityLights = on;

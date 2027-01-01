@@ -28,7 +28,7 @@ const LIT = {
 };
 
 /** Recolours the map. Layers a future version of the style no longer has are skipped. */
-export function applyLook(map, dark, lights = false) {
+export function applyLook(map, dark, lights = false, lamps = false) {
   const c = !dark ? DAY : lights ? LIT : NIGHT;
   const paint = (id, name, value) => { if (map.getLayer(id)) map.setPaintProperty(id, name, value); };
   for (const l of map.getStyle().layers) {
@@ -58,7 +58,7 @@ export function applyLook(map, dark, lights = false) {
   ]);
   paint('buildings-3d', 'fill-extrusion-opacity', c.opacity);
   paint('paths', 'line-color', ['case', ['has', 'colour'], ['to-color', ['get', 'colour']], ['get', 'tram'], c.path15[0], c.path15[1]]);
-  glow(map, dark && lights);
+  glow(map, dark && lights, lamps);
   const chosen = ['==', ['get', 'id'], ['global-state', 'stop']];
   for (const id of ['stops', 'line-stops', 'stations']) {
     paint(id, 'circle-color', ['case', chosen, '#1f6fe0', c.stop[0]]);
@@ -72,8 +72,9 @@ export function applyLook(map, dark, lights = false) {
   map.setSky({ ...c.sky, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.55, 'atmosphere-blend': 0 });
 }
 
-/** The light of the street lamps: a wide glow under the roads, and a brighter one on them. Both under the routes, names and stops. */
-function glow(map, on) {
+/** The light of the streets: a wide glow under the roads, and a brighter one on them. Both under the routes, names and stops.
+ * `lamps`: whether the real street lamps are drawn too. Then no lamps are made up, and the light on the roads is dimmer. */
+function glow(map, on, lamps) {
   const ids = ['street-glow', 'street-light', 'street-lamps'];
   if (!on) { for (const id of ids) if (map.getLayer(id)) map.removeLayer(id); return; }
   const first = map.getStyle().layers.find((l) => l['source-layer'] === 'transportation' && l.type === 'line')?.id;
@@ -82,7 +83,7 @@ function glow(map, on) {
   const bridge = ['all', big, ['==', ['get', 'brunnel'], 'bridge']];
   const layer = (id, before, minzoom, paint, layout) => map.addLayer({
     id, type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom, paint, layout: { 'line-cap': 'round', 'line-join': 'round', ...layout },
-    filter: ['all', ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']],
+    filter: ['all', ['step', ['zoom'], big, 13, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'], true, false]], ['!=', ['get', 'brunnel'], 'tunnel']],
   }, before);
   const zoomed = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
   layer('street-glow', first, 10, {
@@ -93,10 +94,11 @@ function glow(map, on) {
   });
   layer('street-light', 'paths', 11, {
     'line-color': ['case', bridge, '#d5dcff', big, '#ffcf6b', '#e9a552'],
-    'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, ['case', big, 0.5, 0.1], 14, ['case', big, 0.95, 0.4]],
+    'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, ['case', big, 0.5, 0.1], 14, lamps ? ['case', big, 0.5, 0.2] : ['case', big, 0.95, 0.4]],
     'line-width': zoomed(11, 1.5, 14, ['case', big, 4.5, 2.2], 18, ['case', big, 30, 18]),
     'line-blur': zoomed(11, 1, 14, ['case', big, 3.5, 1.8], 18, ['case', big, 28, 17]),
   });
+  if (lamps) return;
   layer('street-lamps', 'paths', 14.5, {
     'line-color': ['case', bridge, '#ffffff', '#fff0c4'], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.2, 0.85],
     'line-width': zoomed(14.5, 1.4, 18, 4), 'line-blur': 0.6, 'line-dasharray': [0, 12],

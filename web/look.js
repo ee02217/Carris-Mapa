@@ -1,3 +1,5 @@
+import { signImage } from './stop-signs.js';
+
 // Our own colours over the OpenFreeMap "positron" style, for day and for night.
 const DAY = {
   background: '#f4f1ea', park: '#d6e6c6', landcover_wood: '#c9dfb9', landuse_residential: '#efebe3',
@@ -5,7 +7,7 @@ const DAY = {
   casing: '#d8d0c2', road: '#ffffff', minor: '#ffffff', path: '#e9e2d6', rail: '#d3ccc0', dash: '#f7f4ee', pier: '#f4f1ea', runway: '#ffffff', border: '#b5ada0',
   text: '#4c4a45', halo: '#fffdf8', waterText: '#3f7996',
   low: '#efe6d8', mid: '#e5dccd', high: '#d3d2cf', light: '#fff6e6', strength: 0.32, opacity: 0.88,
-  path15: ['#c98a00', '#2f6f95'], stop: ['#fff', '#1d2329'], label: ['#1d2329', '#fff'],
+  path15: ['#c98a00', '#2f6f95'], label: ['#1d2329', '#fff'],
   sky: { 'sky-color': '#8fc3e6', 'horizon-color': '#e9f1f3', 'fog-color': '#efece5' },
 };
 const NIGHT = {
@@ -14,7 +16,7 @@ const NIGHT = {
   casing: '#1a2431', road: '#3a4a5e', minor: '#2a3747', path: '#212c3a', rail: '#2e3b4b', dash: '#17202b', pier: '#121a24', runway: '#2a3747', border: '#3a4655',
   text: '#a9b6c4', halo: '#0f1720', waterText: '#6fa9cc',
   low: '#26364a', mid: '#2f425a', high: '#40566f', light: '#dbe6ff', strength: 0.4, opacity: 0.88,
-  path15: ['#f5b800', '#6fb1d6'], stop: ['#dfe8f0', '#0f1720'], label: ['#eef1f3', '#0f1720'],
+  path15: ['#f5b800', '#6fb1d6'], label: ['#eef1f3', '#0f1720'],
   sky: { 'sky-color': '#0b1626', 'horizon-color': '#24384f', 'fog-color': '#16212e' },
 };
 
@@ -59,11 +61,9 @@ export function applyLook(map, dark, lights = false, lamps = false) {
   paint('buildings-3d', 'fill-extrusion-opacity', c.opacity);
   paint('paths', 'line-color', ['case', ['has', 'colour'], ['to-color', ['get', 'colour']], ['get', 'tram'], c.path15[0], c.path15[1]]);
   glow(map, dark && lights, lamps);
-  const chosen = ['==', ['get', 'id'], ['global-state', 'stop']];
-  for (const id of ['stops', 'line-stops', 'stations']) {
-    paint(id, 'circle-color', ['case', chosen, '#1f6fe0', c.stop[0]]);
-    paint(id, 'circle-stroke-color', ['case', chosen, '#fff', ['==', ['get', 'of'], 'cm'], dark ? '#ff7a7e' : '#c61d23', c.stop[1]]);
-  }
+  for (const id of ['stops', 'line-stops', 'stations']) if (map.getLayer(id)) map.setLayoutProperty(id, 'icon-image', signImage(dark));
+  paint('line-dots', 'circle-color', dark ? '#dfe8f0' : '#fff');
+  paint('line-dots', 'circle-stroke-color', dark ? '#0f1720' : '#1d2329');
   for (const id of ['stop-names', 'station-names']) {
     paint(id, 'text-color', c.label[0]);
     paint(id, 'text-halo-color', c.label[1]);

@@ -11,6 +11,7 @@ import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
 import { applyLook } from './look.js';
+import { addSigns, signOf, signPicture } from './stop-signs.js';
 import { Metro, bare, inkOn, isMetro, stopsLeft, filterOf, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
 import { Places } from './places.js';
@@ -160,17 +161,24 @@ map.on('style.load', () => {
     }, 'metro');
   }
   trips.addLayers(labels);
-  const circle = {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14.5, 3.5, 17, 7],
-    'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 2.5],
-  };
+  addSigns(map, city.places);
   map.setGlobalStateProperty('stop', '');
-  map.addLayer({ id: 'stops', type: 'circle', source: 'stops', minzoom: 14.5, paint: circle });
-  map.addLayer({ id: 'line-stops', type: 'circle', source: 'stops', minzoom: 11.5, paint: circle, layout: { visibility: 'none' } });
+  const chosen = (id, source, radius) => map.addLayer({ id, type: 'circle', source, filter: ['==', ['get', 'id'], ['global-state', 'stop']], paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, radius / 2, 17, radius], 'circle-color': '#1f6fe0', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
+  } });
+  chosen('chosen-stop', 'stops', 10);
+  // Signs never hide each other, and a name gives way to another name only.
+  const always = { 'icon-allow-overlap': true, 'icon-ignore-placement': true };
+  const onPole = { ...always, 'icon-anchor': 'bottom', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11.5, 0.28, 14.5, 0.42, 16, 0.72, 18, 1.1] };
+  map.addLayer({ id: 'stops', type: 'symbol', source: 'stops', minzoom: 14.5, layout: onPole });
+  // Seen from far, the stops of a line are dots: signs would hide its path.
+  map.addLayer({ id: 'line-dots', type: 'circle', source: 'stops', minzoom: 11.5, maxzoom: 14, layout: { visibility: 'none' }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.2, 14, 3.4], 'circle-stroke-width': 1.2 } });
+  map.addLayer({ id: 'line-stops', type: 'symbol', source: 'stops', minzoom: 14, layout: { ...onPole, visibility: 'none' } });
   const small = ['==', ['get', 'kind'], 'tram']; // tram stops are many, and close together
-  map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 11, paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', small, 1, 2.5], 14, ['case', small, 3, 5], 17, ['case', small, 7, 9]],
-    'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', small, 0.6, 1.2], 17, ['case', small, 2.5, 3.5]],
+  chosen('chosen-station', 'stations', 20);
+  map.addLayer({ id: 'stations', type: 'symbol', source: 'stations', minzoom: 11, layout: {
+    ...always, 'icon-anchor': ['case', small, 'bottom', 'center'],
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 11, ['case', small, 0.15, 0.36], 14, ['case', small, 0.38, 0.7], 17, ['case', small, 0.9, 1.1]],
   } });
   const font = layers.find((l) => l.layout?.['text-font'])?.layout['text-font'];
   if (font) {
@@ -357,12 +365,13 @@ async function update(data) {
   showStatus();
 }
 
+const signAt = (stop) => signPicture(city.places, signOf(stop, isTram));
 function drawStops() {
   map.getSource('stops')?.setData({
     type: 'FeatureCollection',
     features: [road.stops, suburb?.stops ?? []].flatMap((all) => [...all.values()]).map((s) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-      properties: { id: s.id, name: s.name, tram: s.lines.some(isTram), bus: !s.lines.every(isTram), of: suburban(s.id) ? 'cm' : '' },
+      properties: { id: s.id, name: s.name, tram: s.lines.some(isTram), bus: !s.lines.every(isTram), sign: signOf(s, isTram) },
     })),
   });
 }
@@ -435,7 +444,7 @@ function netChanged(net, fresh) {
     });
     map.getSource('stations').setData({
       type: 'FeatureCollection',
-      features: [...nets.values()].flatMap((n) => [...n.stops.values()]).map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { kind: filterOf(s.id), id: s.id, name: s.name } })),
+      features: [...nets.values()].flatMap((n) => [...n.stops.values()]).map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { kind: filterOf(s.id), id: s.id, name: s.name, sign: signOf(s, isTram) } })),
     });
     if (netOf(line) === net) openLine(lines.has(line) ? line : null, false);
     filterStops();
@@ -667,8 +676,8 @@ function filterStops() {
   const filter = own ? ['in', ['get', 'id'], ['literal', own]] : group === 'all' ? null : ['==', ['get', group], true];
   map.setLayoutProperty('stops', 'visibility', own || onlyNet ? 'none' : 'visible');
   if (map.getLayer('stop-names')) map.setLayoutProperty('stop-names', 'visibility', !own && onlyNet ? 'none' : 'visible');
-  map.setLayoutProperty('line-stops', 'visibility', own ? 'visible' : 'none');
-  for (const id of ['stops', 'line-stops', 'stop-names']) if (map.getLayer(id)) map.setFilter(id, filter);
+  for (const id of ['line-stops', 'line-dots']) map.setLayoutProperty(id, 'visibility', own ? 'visible' : 'none');
+  for (const id of ['stops', 'line-stops', 'line-dots', 'stop-names']) if (map.getLayer(id)) map.setFilter(id, filter);
 }
 
 // --- Camera ---
@@ -797,9 +806,10 @@ map.on('click', (e) => {
     if (d < 30 && (!best || d < best.d)) best = { d, id };
   }
   const near = [[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]];
-  for (const f of map.queryRenderedFeatures(near, { layers: ['stops', 'line-stops', 'stations'] })) {
+  for (const f of map.queryRenderedFeatures(near, { layers: ['stops', 'line-stops', 'line-dots', 'stations'] })) {
     const p = map.project(f.geometry.coordinates);
-    const d = Math.hypot(p.x - e.point.x, p.y - e.point.y) + 6; // on a tie the vehicle wins: it moves away
+    const raised = f.layer.id !== 'line-dots' && ['bus', 'tram', 'both', 'suburb'].includes(f.properties.sign) ? 14 : 0; // a sign on a pole is above its place
+    const d = Math.hypot(p.x - e.point.x, Math.max(0, Math.abs(p.y - raised / 2 - e.point.y) - raised / 2)) + 6; // on a tie the vehicle wins: it moves away
     if (!best || d < best.d) best = { d, stop: f.properties.id };
   }
   if (best?.stop) openStop(best.stop, false);
@@ -910,7 +920,7 @@ function search() {
     ...(foundPlaces.length ? [title(t().places)] : []),
     ...foundPlaces.map((p) => row(el('span', { class: 'spot' }), p.name, [t().kinds[p.kind], p.area].filter(Boolean).join(', '), () => (trips.choosing ? trips.startFrom(p) : openPlace(p)))),
     ...(foundPlaces.length && foundStops.length ? [title(t().stopsFound)] : []),
-    ...foundStops.map((s) => row(saved.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : el('span', { class: 'pin' }), s.name, linesAt(s), () => (trips.choosing ? trips.startFrom(s) : openStop(s.id)))),
+    ...foundStops.map((s) => row(saved.has(s.id) ? el('span', { class: 'star', textContent: '★' }) : signAt(s), s.name, linesAt(s), () => (trips.choosing ? trips.startFrom(s) : openStop(s.id)))),
   );
   if (!list.children.length) list.append(el('li', { class: 'none', textContent: t().noResults }));
 }
@@ -931,7 +941,7 @@ function nearButton() {
       $('results').replaceChildren(...found.map(({ stop, d }) => el('li', {}, el('button', { type: 'button', class: 'item', onclick: () => {
         $('results').hidden = true;
         openStop(stop.id);
-      } }, el('span', { class: 'pin' }), el('span', { class: 'text' }, stop.name, el('small', { textContent: linesAt(stop) })), el('span', { class: 'when', textContent: `${Math.round(d / 10) * 10} m` })))));
+      } }, signAt(stop), el('span', { class: 'text' }, stop.name, el('small', { textContent: linesAt(stop) })), el('span', { class: 'when', textContent: `${Math.round(d / 10) * 10} m` })))));
     }, () => { text.textContent = s.noLocation; }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
   } }, el('span', { class: 'star', textContent: '◎' }), text);
   return el('li', {}, button);
@@ -1234,7 +1244,7 @@ function stopPanel(id) {
     saved.toggle(stop);
     showPanel();
   } });
-  const top = [heading(el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown)), alertsBox(stop.lines, STOP, { stop: id, show: 1, name: true })];
+  const top = [heading(signAt(stop), el('h1', { textContent: stop.name }), star), chips, el('div', { class: 'actions' }, goHere(stop)), ...noticesAt(stop).map((n) => noticeBox(n, s.noTimesShown)), alertsBox(stop.lines, STOP, { stop: id, show: 1, name: true })];
   if (!stopInfo) return top;
   if (stopInfo.failed) return [...top, muted(s.failed)];
   const { coming, scheduled, timetableFits, ended } = stopInfo.data;

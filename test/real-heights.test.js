@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Heights, withHeights } from '../core/heights.js';
-import { LAMP_ZOOM, packLamps } from '../core/lamps.js';
+import { LAMP_ZOOM, packLamps, unpackLamps } from '../core/lamps.js';
 import { buildingsIn } from '../core/walls.js';
 
 // Two houses and a tower that starts above the ground, in a tile made by withHeights itself from a first one by hand.
@@ -28,4 +29,17 @@ test('a point in a courtyard belongs to no building', () => {
   const square = (d) => [[10.5 - d, 10.5 - d], [10.5 + d, 10.5 - d], [10.5 + d, 10.5 + d], [10.5 - d, 10.5 + d]];
   assert.equal(heights.of([square(0.3)]), 15);
   assert.equal(heights.of([square(0.3), square(0.1)]), null);
+});
+test('the heights of both cities are in them, and could be of buildings', async () => {
+  for (const [city, west, south, east, north, least] of [['lisboa', -9.26, 38.67, -9.07, 38.82, 80_000], ['porto', -8.72, 41.11, -8.53, 41.21, 50_000]]) {
+    const { first, at, values } = unpackLamps(new Uint8Array(await readFile(new URL(`../web/heights-${city}.bin`, import.meta.url))), 3);
+    assert.ok(values.length > least, `${city}: ${values.length}`);
+    const size = 2 ** LAMP_ZOOM;
+    const column = (lon) => ((lon + 180) / 360) * size;
+    const row = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * size;
+    for (let i = 0; i < values.length; i += 97) {
+      const [x, y] = [first[0] + at[i * 2], first[1] + at[i * 2 + 1]];
+      assert.ok(x > column(west) && x < column(east) && y > row(north) && y < row(south) && values[i] >= 4, `${city} ${i}`);
+    }
+  }
 });

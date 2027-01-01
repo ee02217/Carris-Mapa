@@ -90,7 +90,7 @@ export function about(lang, city = 'lisbon', visits = null) {
         ...(own.ferry ?? []).map(([name, address, copy]) => [name, address, copy === null ? s.ferryCopy : s.ferry]),
         ...(own.tram ?? []).map(([name, address]) => [name, address, s.tram]),
         ['IPMA', 'https://www.ipma.pt', s.weather],
-        ...(own.lamps ? [['DGT', 'https://cdd.dgterritorio.gov.pt', s.heights]] : []), // Porto follows with its heights
+        ['DGT', 'https://cdd.dgterritorio.gov.pt', s.heights],
         ...(own.lamps ? [['Lisboa Aberta', 'https://dados.cm-lisboa.pt', s.lamps]] : []),
         ['OpenStreetMap', 'https://www.openstreetmap.org/copyright', s.tracks],
         ['OpenFreeMap', 'https://openfreemap.org', s.tiles],

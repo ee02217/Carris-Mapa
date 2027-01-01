@@ -12,7 +12,7 @@ const CITIES = {
     path: '/porto', api: '/api/porto', name: 'Porto', operator: 'STCP', about: 'porto', saved: 'stops-porto', places: 'porto',
     centre: [-8.614, 41.1465], centrePhone: [-8.6115, 41.1485], bearing: 10,
     bounds: [[-9.25, 40.4], [-7.85, 41.75]], // from Aveiro to Braga and Marco de Canaveses, by train
-    trams: false, tramsByTimetable: true, rough: ['tram:18'], // the live data does not have them
+    heights: 'porto', trams: false, tramsByTimetable: true, rough: ['tram:18'], // the live data does not have them
     margins: [[45, 12], [30, 9], [20, 7], [15, 5], [10, 4], [5, 3]],
     metro: 'metroPorto', train: 'trainPorto', side: { A: -2, B: -1, Bx: -1, C: 0, E: 1, F: 2, Leixões: -1, Braga: 1, Guimarães: 2, Marco: 3 }, // these share a track through the centre, so draw them side by side
     bus: 'busPorto', dot: 'dotPorto', // blue, like the buses

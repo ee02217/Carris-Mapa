@@ -77,6 +77,18 @@ export function buildingsOf(bytes, tx, ty) {
   return out;
 }
 
+/** The values of a raster at the cells of another one. By the sea the surface covers only part of the square. NaN outside. */
+export function onto(grid, values, from) {
+  if (grid.width === from.width && grid.height === from.height && grid.box.every((v, i) => Math.abs(v - from.box[i]) < 0.01)) return values;
+  const side = (g) => [(g.box[2] - g.box[0]) / g.width, (g.box[3] - g.box[1]) / g.height];
+  const [[w, h], [fw, fh]] = [side(grid), side(from)];
+  return Float32Array.from({ length: grid.width * grid.height }, (_, i) => {
+    const col = Math.floor((grid.box[0] + ((i % grid.width) + 0.5) * w - from.box[0]) / fw);
+    const row = Math.floor((from.box[3] - (grid.box[3] - (Math.floor(i / grid.width) + 0.5) * h)) / fh);
+    return col >= 0 && col < from.width && row >= 0 && row < from.height ? values[row * from.width + col] : NaN;
+  });
+}
+
 /** Adds to each building what a pair of rasters says about it. Both cover the same box with the same cells. */
 export function measure(buildings, { surface, ground, ...grid }, valid = () => true) {
   const [west, south, east, north] = grid.box;
@@ -106,18 +118,17 @@ async function main([folder, target]) {
   if (!folder || !target) throw new Error('Usage: node scripts/building-heights.js folder-with-tiffs out.csv.gz');
   const { fromFile } = await import('geotiff');
   const files = (await readdir(folder, { recursive: true })).filter((f) => /\.tiff?$/i.test(f)).sort();
-  const found = new Map(); // place and cell size -> { MDS, MDT }. Sorted, so the newest version of a file wins
+  const found = new Map(); // DGT's number of the square and the kind of cell -> { MDS, MDT }. Sorted, so the newest version of a file wins
   for (const file of files) {
-    const kind = /MDS|MDT/i.exec(file)?.[0].toUpperCase();
+    const [, kind, cell, square] = /(MDS|MDT)-(\w+)-(\d+)-/i.exec(file) ?? [];
     if (!kind) continue;
-    const image = await (await fromFile(join(folder, file))).getImage();
-    const key = [...image.getBoundingBox().map(Math.round), image.getWidth()].join();
+    const key = `${cell}/${square}`.toLowerCase();
     if (!found.has(key)) found.set(key, {});
-    found.get(key)[kind] = { file, image };
+    found.get(key)[kind.toUpperCase()] = { file, image: await (await fromFile(join(folder, file))).getImage() };
   }
   const pairs = [...found.values()].filter((p) => p.MDS && p.MDT);
   console.log(`${files.length} files, ${pairs.length} complete pairs, ${found.size - pairs.length} without their other half`);
-  if (!pairs.length) throw new Error('No MDS file has an MDT file of the same place and cell size');
+  if (!pairs.length) throw new Error('No MDS file has an MDT file of the same square and cell size');
 
   const wanted = new Set();
   for (const { MDS: { image } } of pairs) {
@@ -136,9 +147,10 @@ async function main([folder, target]) {
   console.log(`${buildings.length} buildings on ${wanted.size} map tiles`);
   for (const [i, { MDS, MDT }] of pairs.entries()) {
     const image = MDS.image;
-    const [surface] = await image.readRasters(); const [ground] = await MDT.image.readRasters();
+    const grid = (of) => ({ width: of.getWidth(), height: of.getHeight(), box: of.getBoundingBox() });
+    const [surface] = await image.readRasters(); const [below] = await MDT.image.readRasters();
     const missing = [image.getGDALNoData(), MDT.image.getGDALNoData()];
-    measure(buildings, { surface, ground, width: image.getWidth(), height: image.getHeight(), box: image.getBoundingBox() }, (v) => Number.isFinite(v) && v > -100 && v < 2500 && !missing.includes(v));
+    measure(buildings, { surface, ground: onto(grid(image), below, grid(MDT.image)), ...grid(image) }, (v) => Number.isFinite(v) && v > -100 && v < 2500 && !missing.includes(v));
     console.log(`${i + 1} of ${pairs.length}: ${MDS.file}`);
   }
   const lines = buildings.map(lineOf).filter(Boolean);

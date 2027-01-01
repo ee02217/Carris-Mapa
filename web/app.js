@@ -214,7 +214,16 @@ async function loadExtras() {
     city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
   ]);
   const buildings = new Buildings(city.heights ?? null);
+  buildings.from(await tileAddress());
   return { buildings, lights: new LightsLayer(strength, buildings), lamps };
+}
+/** The address of the map's own tiles. The map may still be asking for it. */
+async function tileAddress() {
+  for (;;) {
+    const address = map.getSource('openmaptiles').tiles?.[0];
+    if (address) return address;
+    await new Promise((resolve) => { map.once('sourcedata', resolve); });
+  }
 }
 let loading = null;
 async function paintMap() {
@@ -234,7 +243,6 @@ async function paintMap() {
     if (source === 'real-buildings' && !map.getSource(source)) {
       map.addSource(source, { type: 'vector', tiles: ['buildings://{z}/{x}/{y}'], minzoom: 14, maxzoom: 14 });
     }
-    if (on) extras.buildings.from(map.getSource('openmaptiles').tiles[0]);
     if (map.getLayer('buildings-3d').source !== source) {
       map.removeLayer('buildings-3d');
       map.addLayer(buildingLayer(source), above);

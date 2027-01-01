@@ -29,7 +29,17 @@ A whole city is a box of west, east, south, north:
 
 `dry=true` only asks the catalogue, without downloading. The function is described in the [GMT.jl guide](https://www.generic-mapping-tools.org/GMTjl_doc/tutorials/dgt_lidar/tut_dgt_lidar.html).
 
-## 3. Clean up
+## 3. Put them on the map
+
+```sh
+node scripts/make-heights.js lisboa lisboa.csv.gz
+```
+
+This writes `web/heights-lisboa.bin`: one point inside each building, with its height in steps of half a metre. The page matches them to the buildings of the base map, so they still fit when that is updated. A building without a measurement, or lower than 2 m, keeps the height of the base map. Only who switches on the **More realistic map** downloads it.
+
+The 2 m files are enough: in the Baixa 94% of the buildings came out within 1 m of what the 50 cm files give.
+
+## 4. Clean up
 
 ```sh
 rm -r ~/dgt-work ~/dgt.login

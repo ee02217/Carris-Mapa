@@ -131,14 +131,7 @@ map.on('style.load', () => {
     paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6], 'line-opacity': 0.75 },
   }, labels);
   if (baseMap) {
-    map.addLayer({
-      id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
-      filter: ['!=', ['get', 'hide_3d'], true],
-      paint: {
-        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
-        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-      },
-    }, labels);
+    map.addLayer(buildingLayer('openmaptiles'), labels);
   }
   // Above the buildings, because most of it is under the ground.
   map.addLayer({
@@ -202,41 +195,58 @@ map.on('style.load', () => {
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
 
-// --- City lights: lit windows and streets on the dark map, only for who asks for them ---
+// --- A more realistic map, only for who asks for it: real building heights, and city lights when it is dark ---
 
-let cityLights = params.get('lights') === 'on' || stored('lights') === 'on';
-let lampsLayer = null; // the real street lamps, where the city publishes them
-let lightsLayer = null; // its code and the walls of the buildings are fetched only when they are shown
-async function paintMap() {
-  $('lights').setAttribute('aria-pressed', String(cityLights));
-  if (!started) return;
-  const shown = () => cityLights && dark && baseMap;
-  applyLook(map, dark, cityLights && baseMap, Boolean(city.lamps));
-  if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
-  if (shown() && !lightsLayer) {
-    try {
-      const { LightsLayer } = await import('./lights-layer.js');
-      const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
-      if (city.lamps && !lampsLayer) {
-        const { LampsLayer } = await import('./lamps-layer.js');
-        const lamps = new LampsLayer(city.lamps, strength);
-        try { await lamps.load(); lampsLayer ??= lamps; } catch (e) { console.warn(`Street lamps: ${e.message}`); }
-      }
-      lightsLayer ??= new LightsLayer(strength);
-    } catch (e) { console.warn(`City lights: ${e.message}`); return; }
-  }
-  // Something may have changed while the code was on its way.
-  const above = map.getLayer('weather-sky') ? 'weather-sky' : 'train';
-  const layers = [[lampsLayer?.ground, 'paths'], [lightsLayer, above], [lampsLayer?.heads, above]];
-  for (const [layer, before] of layers) {
-    if (!layer) continue;
-    if (shown() && !map.getLayer(layer.id)) map.addLayer(layer, before);
-    if (!shown() && map.getLayer(layer.id)) map.removeLayer(layer.id);
-  }
+let detailed = params.get('lights') === 'on' || stored('detail') === 'on';
+let extras = null; // what it takes: { buildings, lights, lamps }. Code and data are fetched only when they are wanted
+const buildingLayer = (source) => ({
+  id: 'buildings-3d', type: 'fill-extrusion', source, 'source-layer': 'building', minzoom: 14,
+  filter: ['!=', ['get', 'hide_3d'], true],
+  paint: {
+    'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['coalesce', ['get', 'render_height'], 6]],
+    'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+  },
+});
+async function loadExtras() {
+  const strength = () => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1); // dimmer while a route is looked at, so that it stands out
+  const [{ Buildings }, { LightsLayer }, lamps] = await Promise.all([
+    import('./buildings.js'), import('./lights-layer.js'),
+    city.lamps && import('./lamps-layer.js').then(async ({ LampsLayer }) => { const l = new LampsLayer(city.lamps, strength); await l.load(); return l; }).catch((e) => { console.warn(`Street lamps: ${e.message}`); return null; }),
+  ]);
+  const buildings = new Buildings(city.heights ?? null);
+  return { buildings, lights: new LightsLayer(strength, buildings), lamps };
 }
-function setLights(on) {
-  cityLights = on;
-  store('lights', on ? 'on' : 'off');
+let loading = null;
+async function paintMap() {
+  $('detail').setAttribute('aria-pressed', String(detailed));
+  if (!started) return;
+  if (detailed && baseMap && !extras) {
+    applyLook(map, dark);
+    try { extras = await (loading ??= loadExtras()); } catch (e) { loading = null; console.warn(`Detailed map: ${e.message}`); return; }
+  }
+  // Something may have changed while it was on its way, so look again at what is wanted.
+  const on = detailed && baseMap && Boolean(extras);
+  const above = ['weather-sky', 'train'].find((id) => map.getLayer(id));
+  const layers = on && dark ? [[extras.lamps?.ground, 'paths'], [extras.lights, above], [extras.lamps?.heads, above]] : [];
+  for (const id of ['lamps-ground', 'lights', 'lamps']) if (map.getLayer(id)) map.removeLayer(id);
+  if (baseMap) {
+    const source = on && extras.buildings.real ? 'real-buildings' : 'openmaptiles';
+    if (source === 'real-buildings' && !map.getSource(source)) {
+      map.addSource(source, { type: 'vector', tiles: ['buildings://{z}/{x}/{y}'], minzoom: 14, maxzoom: 14 });
+    }
+    if (on) extras.buildings.from(map.getSource('openmaptiles').tiles[0]);
+    if (map.getLayer('buildings-3d').source !== source) {
+      map.removeLayer('buildings-3d');
+      map.addLayer(buildingLayer(source), above);
+    }
+  }
+  for (const [layer, before] of layers) if (layer) map.addLayer(layer, before);
+  applyLook(map, dark, on, Boolean(extras?.lamps));
+  if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
+}
+function setDetail(on) {
+  detailed = on;
+  store('detail', on ? 'on' : 'off');
   paintMap();
 }
 
@@ -1132,7 +1142,7 @@ document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
 $('suburb').onclick = () => setSuburb(!suburb.on);
 $('clouds').onclick = () => setWeather(!sky);
-$('lights').onclick = () => setLights(!cityLights);
+$('detail').onclick = () => setDetail(!detailed);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
@@ -1251,7 +1261,7 @@ function showLang() {
   say('suburb', 'Carris Metropolitana');
   $('suburb').title = s.cmTitle;
   say('clouds', weatherWords(language()).switch);
-  say('lights', s.lights);
+  say('detail', s.detail);
   say('theme', s.dark);
   $('theme').setAttribute('aria-pressed', String(dark));
   say('lang', s.otherLabel);

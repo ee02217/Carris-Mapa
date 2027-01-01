@@ -73,9 +73,13 @@ export function nearest(m, xs, ys, top) {
 }
 
 export class LightsLayer {
-  /** @param strength a function: how bright, from 0 to 1 */
-  constructor(strength) {
+  /**
+   * @param strength a function: how bright, from 0 to 1
+   * @param buildings where the walls come from, see buildings.js
+   */
+  constructor(strength, buildings) {
     this.strength = strength;
+    this.buildings = buildings;
     this.id = 'lights';
     this.type = 'custom';
     this.renderingMode = '3d';
@@ -92,15 +96,13 @@ export class LightsLayer {
     this.corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    this.worker = new Worker(new URL('./lights-worker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }) => this.#arrived(data);
     this.looked = -Infinity;
     this.wanted = [];
   }
 
   onRemove(map, gl) {
-    this.worker.terminate();
     for (const key of [...this.tiles.keys()]) this.#drop(key);
+    this.tiles = new Map();
     gl.deleteBuffer(this.corners);
     gl.deleteProgram(this.program);
   }
@@ -111,9 +113,12 @@ export class LightsLayer {
     this.tiles.delete(key);
   }
 
-  #arrived({ key, walls, extent, blocks, error }) {
-    if (!this.tiles.has(key)) return;
-    if (error) { this.failed.set(key, performance.now()); this.tiles.delete(key); return; }
+  async #fetch(key, tiles) {
+    let found;
+    try { found = await this.buildings.ask('walls', { z: ZOOM, x: key.split('/')[0], y: key.split('/')[1] }); } catch { this.failed.set(key, performance.now()); }
+    if (tiles !== this.tiles || !tiles.has(key)) return; // taken off the map in the meantime
+    if (!found) { tiles.delete(key); return; }
+    const { walls, extent, blocks } = found;
     const { gl } = this;
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -133,14 +138,12 @@ export class LightsLayer {
   #look() {
     if (performance.now() - this.looked < 200) return;
     this.looked = performance.now();
-    const url = this.map.getSource('openmaptiles')?.tiles?.[0];
-    if (!url) return;
     this.wanted = this.map.coveringTiles({ tileSize: 512, minzoom: ZOOM, maxzoom: ZOOM }).map((t) => t.canonical).filter((t) => t.z === ZOOM);
     for (const { x, y } of this.wanted) {
       const key = `${x}/${y}`;
       if (this.tiles.has(key) || performance.now() - (this.failed.get(key) ?? -Infinity) < 30_000) continue;
       this.tiles.set(key, null);
-      this.worker.postMessage({ key, url: url.replace('{z}', ZOOM).replace('{x}', x).replace('{y}', y) });
+      this.#fetch(key, this.tiles);
     }
     const shown = new Set(this.wanted.map(({ x, y }) => `${x}/${y}`));
     for (const key of this.tiles.keys()) { if (this.tiles.size <= KEEP) break; if (!shown.has(key)) this.#drop(key); }

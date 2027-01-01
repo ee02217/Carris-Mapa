@@ -1,4 +1,4 @@
-// Takes the walls of the buildings out of a vector tile, for the lit windows at night.
+// Takes the buildings out of a vector tile, and their walls for the lit windows at night.
 //
 // Only what is needed is read: the layer "building", its outlines and two heights. Format:
 // https://github.com/mapbox/vector-tile-spec/tree/master/2.1
@@ -54,14 +54,11 @@ function valueOf(bytes) {
 }
 
 /**
- * The walls in blocks of an eighth of a tile (about 240 m in Portugal), so that blocks off the screen can be skipped.
- * In a block the longest walls come first, so that from far away the short ones, too small to see, can be left out:
- * `atLeast[n]` is how many are n * 4 tile units long or more (about 2 m each).
- * @returns {{ walls: Int16Array, extent: number, blocks: { from: number, atLeast: number[], box: number[] }[] }}
- *   box: west, north, east, south in tile units, and the top in decimetres
+ * The buildings of a tile: { extent, buildings: [{ rings, bottom, top }] }, heights in metres, as the map has them.
+ * Each ring is a list of x, y in tile units, without the first point again at the end.
  */
-export function wallsOf(tile) {
-  const walls = [];
+export function buildingsIn(tile) {
+  const buildings = [];
   let extent = 4096;
   read(tile, (field, layer) => {
     if (field !== 3) return;
@@ -83,12 +80,54 @@ export function wallsOf(tile) {
       for (let i = 0; i + 1 < tags.length; i += 2) own[keys[tags[i]]] = values[tags[i + 1]];
       if (own.hide_3d && valueOf(own.hide_3d) === true) continue;
       const number = (key, otherwise) => { const v = own[key] && valueOf(own[key]); return typeof v === 'number' ? v : otherwise; };
-      const top = Math.round(number('render_height', 6) * 10);
-      const bottom = Math.round(number('render_min_height', 0) * 10);
-      if (top <= bottom) continue;
-      outlines(shape, extent, (x0, y0, x1, y1, seed) => walls.push([x0, y0, x1, y1, bottom, top, seed]));
+      const top = number('render_height', 6);
+      const bottom = number('render_min_height', 0);
+      let building = null;
+      for (const ring of ringsOf(shape)) {
+        if (ring.length < 3) continue;
+        if (area(ring) > 0 || !building) buildings.push((building = { rings: [], bottom, top })); // those the other way round are courtyards
+        building.rings.push(ring);
+      }
     }
   });
+  return { extent, buildings };
+}
+
+const area = (ring) => { let sum = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; return sum; };
+
+function ringsOf(shape) {
+  const rings = []; let ring = []; let x = 0; let y = 0;
+  for (let i = 0; i < shape.length;) {
+    const command = shape[i] & 7;
+    const count = shape[i++] >>> 3;
+    if (command === 7) { rings.push(ring); ring = []; continue; }
+    if (command !== 1 && command !== 2) break; // not in the format
+    if (command === 1) ring = [];
+    for (let k = 0; k < count && i + 1 < shape.length; k++) { x += signed(shape[i++]); y += signed(shape[i++]); ring.push([x, y]); }
+  }
+  return rings;
+}
+
+/**
+ * The walls in blocks of an eighth of a tile (about 240 m in Portugal), so that blocks off the screen can be skipped.
+ * In a block the longest walls come first, so that from far away the short ones, too small to see, can be left out:
+ * `atLeast[n]` is how many are n * 4 tile units long or more (about 2 m each).
+ * @returns {{ walls: Int16Array, extent: number, blocks: { from: number, atLeast: number[], box: number[] }[] }}
+ *   box: west, north, east, south in tile units, and the top in decimetres
+ */
+export function wallsOf(tile) {
+  const walls = [];
+  const { extent, buildings } = buildingsIn(tile);
+  for (const { rings, bottom, top } of buildings) {
+    if (top <= bottom) continue;
+    for (const ring of rings) {
+      const seed = Math.abs((ring[0][0] * 7919 + ring[0][1] * 104729) % 32749);
+      for (let i = 0; i < ring.length; i++) {
+        const wall = cut(ring[i], ring[(i + 1) % ring.length], extent);
+        if (wall) walls.push([...wall, Math.round(bottom * 10), Math.round(top * 10), seed]);
+      }
+    }
+  }
   const length = ([x0, y0, x1, y1]) => Math.hypot(x1 - x0, y1 - y0);
   const part = (a, b) => Math.min(BLOCKS - 1, Math.floor((((a + b) / 2) * BLOCKS) / extent));
   const groups = new Map();
@@ -112,32 +151,15 @@ export function wallsOf(tile) {
   return { walls: Int16Array.from([...groups.values()].flat(2)), extent, blocks };
 }
 
-/** The sides of each ring, cut at the edge of the tile: the neighbour has the rest. */
-function outlines(shape, extent, add) {
-  let x = 0; let y = 0; let startX = 0; let startY = 0; let seed = 0;
-  const side = (x0, y0, x1, y1) => {
-    if (x0 === x1 && y0 === y1) return;
-    let from = 0; let to = 1;
-    for (const [a, d] of [[x0, x1 - x0], [y0, y1 - y0]]) {
-      if (d === 0) { if (a < 0 || a >= extent) return; continue; }
-      const [near, far] = d > 0 ? [-a / d, (extent - a) / d] : [(extent - a) / d, -a / d];
-      from = Math.max(from, near); to = Math.min(to, far);
-    }
-    if (from >= to) return;
-    const at = (t) => [Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t)];
-    const [a, b] = [at(from), at(to)];
-    if (a[0] !== b[0] || a[1] !== b[1]) add(...a, ...b, seed);
-  };
-  for (let i = 0; i < shape.length;) {
-    const command = shape[i] & 7;
-    const count = shape[i++] >>> 3;
-    if (command === 7) { side(x, y, startX, startY); continue; }
-    for (let k = 0; k < count && i + 1 < shape.length; k++) {
-      const [px, py] = [x, y];
-      x += signed(shape[i++]); y += signed(shape[i++]);
-      if (command === 1) { startX = x; startY = y; seed = Math.abs((x * 7919 + y * 104729) % 32749); } else side(px, py, x, y);
-    }
-    if (command === 7) continue;
-    if (command !== 1 && command !== 2) return; // not in the format
+/** A side of a building, cut at the edge of the tile, as the neighbour has the rest. Null if nothing is left. */
+function cut([x0, y0], [x1, y1], extent) {
+  let from = 0; let to = 1;
+  for (const [a, d] of [[x0, x1 - x0], [y0, y1 - y0]]) {
+    if (d === 0) { if (a < 0 || a >= extent) return null; continue; }
+    const [near, far] = d > 0 ? [-a / d, (extent - a) / d] : [(extent - a) / d, -a / d];
+    from = Math.max(from, near); to = Math.min(to, far);
   }
+  if (from >= to) return null;
+  const wall = [from, to].flatMap((t) => [Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t)]);
+  return wall[0] !== wall[2] || wall[1] !== wall[3] ? wall : null;
 }

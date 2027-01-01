@@ -118,7 +118,7 @@ const TEXT = {
     saved: 'Paragens guardadas', byClock: 'horário', savedNote: '~ é uma estimativa a partir do GPS. "Horário" é a hora prevista, não em direto. A lista fica só neste navegador.',
     savedMisfit: 'As horas do horário podem não ser as de hoje.',
     savedNone: 'Toque numa paragem e depois na estrela para a guardar aqui.', savedQuiet: 'Sem partidas na próxima hora.', savedGone: 'Esta paragem não está no horário atual.',
-    keep: 'Guardar paragem', unkeep: 'Retirar das guardadas', dark: 'Mapa escuro', lights: 'Luzes da cidade à noite',
+    keep: 'Guardar paragem', unkeep: 'Retirar das guardadas', dark: 'Mapa escuro', detail: 'Mapa mais real',
     ago: (s) => `GPS há ${s}`, failed: 'Não foi possível carregar. A tentar de novo.', stop: 'Paragem',
   },
   en: {
@@ -239,7 +239,7 @@ const TEXT = {
     saved: 'Saved stops', byClock: 'timetable', savedNote: '~ is an estimate from GPS. "Timetable" is the planned time, not live. The list stays in this browser only.',
     savedMisfit: 'The timetable times may not be the ones for today.',
     savedNone: 'Tap a stop and then its star to save it here.', savedQuiet: 'No departures in the next hour.', savedGone: 'This stop is not in the current timetable.',
-    keep: 'Save stop', unkeep: 'Remove from saved', dark: 'Dark map', lights: 'City lights at night',
+    keep: 'Save stop', unkeep: 'Remove from saved', dark: 'Dark map', detail: 'More realistic map',
     ago: (s) => `GPS ${s} ago`, failed: 'Could not load. Trying again.', stop: 'Stop',
   },
 };

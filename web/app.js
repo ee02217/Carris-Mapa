@@ -9,7 +9,6 @@ import { about } from './about.js';
 import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
-import { LightsLayer } from './lights-layer.js';
 import { applyLook } from './look.js';
 import { Metro, bare, inkOn, isMetro, stopsLeft, filterOf, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
@@ -203,16 +202,31 @@ map.on('style.load', () => {
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
 
-// --- City lights, a preview: only with ?lights=on, and only on the dark map ---
+// --- City lights: lit windows and streets on the dark map, only for who asks for them ---
 
-const cityLights = params.get('lights') === 'on';
-// Dimmer while a line, a vehicle or a trip is looked at, so that its route stands out.
-const lightsLayer = new LightsLayer(() => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1));
-function paintMap() {
-  applyLook(map, dark, cityLights);
-  const wanted = cityLights && dark && baseMap;
-  if (wanted && !map.getLayer('lights')) map.addLayer(lightsLayer, map.getLayer('weather-sky') ? 'weather-sky' : 'train');
-  if (!wanted && map.getLayer('lights')) map.removeLayer('lights');
+let cityLights = params.get('lights') === 'on' || stored('lights') === 'on';
+let lightsLayer = null; // its code and the walls of the buildings are fetched only when they are shown
+async function paintMap() {
+  $('lights').setAttribute('aria-pressed', String(cityLights));
+  if (!started) return;
+  const shown = () => cityLights && dark && baseMap;
+  applyLook(map, dark, cityLights && baseMap);
+  if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
+  if (shown() && !lightsLayer) {
+    try {
+      const { LightsLayer } = await import('./lights-layer.js');
+      // Dimmer while a line, a vehicle or a trip is looked at, so that its route stands out.
+      lightsLayer ??= new LightsLayer(() => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1));
+    } catch (e) { console.warn(`City lights: ${e.message}`); return; }
+  }
+  // Something may have changed while the code was on its way.
+  if (shown() && !map.getLayer('lights')) map.addLayer(lightsLayer, map.getLayer('weather-sky') ? 'weather-sky' : 'train');
+  if (!shown() && map.getLayer('lights')) map.removeLayer('lights');
+}
+function setLights(on) {
+  cityLights = on;
+  store('lights', on ? 'on' : 'off');
+  paintMap();
 }
 
 // --- Weather ---
@@ -1107,6 +1121,7 @@ document.addEventListener('focusin', (e) => { if (!$('menu').contains(e.target) 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { showMenu(false); $('more').focus(); } });
 $('suburb').onclick = () => setSuburb(!suburb.on);
 $('clouds').onclick = () => setWeather(!sky);
+$('lights').onclick = () => setLights(!cityLights);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
@@ -1225,6 +1240,7 @@ function showLang() {
   say('suburb', 'Carris Metropolitana');
   $('suburb').title = s.cmTitle;
   say('clouds', weatherWords(language()).switch);
+  say('lights', s.lights);
   say('theme', s.dark);
   $('theme').setAttribute('aria-pressed', String(dark));
   say('lang', s.otherLabel);

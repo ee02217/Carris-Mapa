@@ -150,8 +150,8 @@ export function lineOf(b) {
   return [lon.toFixed(6), lat.toFixed(6), Math.round(size), at(b.tall, 0.5).toFixed(1), at(b.tall, 0.9).toFixed(1), at(b.ground, 0.5).toFixed(1), b.tall.length, b.alone ? 1 : 0, b.shaded ? 1 : 0].join(',');
 }
 
-async function main([folder, target, treeFile]) {
-  if (!folder || !target) throw new Error('Usage: node scripts/building-heights.js folder-with-tiffs out.csv.gz [trees.geojson]');
+/** The surface and the ground of each square: [{ MDS, MDT }], from the GeoTIFF files in a folder. */
+export async function pairsIn(folder) {
   const { fromFile } = await import('geotiff');
   const files = (await readdir(folder, { recursive: true })).filter((f) => /\.tiff?$/i.test(f)).sort();
   const found = new Map(); // DGT's number of the square and the kind of cell -> { MDS, MDT }. Sorted, so the newest version of a file wins
@@ -165,6 +165,20 @@ async function main([folder, target, treeFile]) {
   const pairs = [...found.values()].filter((p) => p.MDS && p.MDT);
   console.log(`${files.length} files, ${pairs.length} complete pairs, ${found.size - pairs.length} without their other half`);
   if (!pairs.length) throw new Error('No MDS file has an MDT file of the same square and cell size');
+  return pairs;
+}
+
+/** A pair as rasters with the same cells: { surface, ground, width, height, box, valid }. */
+export async function rastersOf({ MDS, MDT }) {
+  const grid = (of) => ({ width: of.getWidth(), height: of.getHeight(), box: of.getBoundingBox() });
+  const [surface] = await MDS.image.readRasters(); const [below] = await MDT.image.readRasters();
+  const missing = [MDS.image.getGDALNoData(), MDT.image.getGDALNoData()];
+  return { surface, ground: onto(grid(MDS.image), below, grid(MDT.image)), ...grid(MDS.image), valid: (v) => Number.isFinite(v) && v > -100 && v < 2500 && !missing.includes(v) };
+}
+
+async function main([folder, target, treeFile]) {
+  if (!folder || !target) throw new Error('Usage: node scripts/building-heights.js folder-with-tiffs out.csv.gz [trees.geojson]');
+  const pairs = await pairsIn(folder);
 
   const wanted = new Set();
   for (const { MDS: { image } } of pairs) {
@@ -181,13 +195,10 @@ async function main([folder, target, treeFile]) {
     for (const b of buildingsOf(new Uint8Array(await res.arrayBuffer()), x, y)) buildings.push(b);
   }
   console.log(`${buildings.length} buildings on ${wanted.size} map tiles`);
-  for (const [i, { MDS, MDT }] of pairs.entries()) {
-    const image = MDS.image;
-    const grid = (of) => ({ width: of.getWidth(), height: of.getHeight(), box: of.getBoundingBox() });
-    const [surface] = await image.readRasters(); const [below] = await MDT.image.readRasters();
-    const missing = [image.getGDALNoData(), MDT.image.getGDALNoData()];
-    measure(buildings, { surface, ground: onto(grid(image), below, grid(MDT.image)), ...grid(image) }, (v) => Number.isFinite(v) && v > -100 && v < 2500 && !missing.includes(v));
-    console.log(`${i + 1} of ${pairs.length}: ${MDS.file}`);
+  for (const [i, pair] of pairs.entries()) {
+    const { valid, ...rasters } = await rastersOf(pair);
+    measure(buildings, rasters, valid);
+    console.log(`${i + 1} of ${pairs.length}: ${pair.MDS.file}`);
   }
   const trees = treeFile ? JSON.parse(await readFile(treeFile, 'utf8')).features.filter((f) => f.properties.OCUPACAO === 'Árvore').map((f) => toGrid(...f.geometry.coordinates)) : [];
   markAlone(buildings, trees);

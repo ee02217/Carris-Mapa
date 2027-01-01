@@ -18,11 +18,21 @@ const NIGHT = {
   sky: { 'sky-color': '#0b1626', 'horizon-color': '#24384f', 'fog-color': '#16212e' },
 };
 
+// For the night with city lights: darker walls, so that the windows stand out, and streets lit by lamps.
+const LIT = {
+  ...NIGHT, background: '#2a2540', landuse_residential: '#2c2742', park: '#1f3038', landcover_wood: '#20333a', building: '#3a3450',
+  water: '#1b1f66', waterway: '#1b1f66', pier: '#3a3450', waterText: '#9fa8ee',
+  casing: '#3a3040', road: '#8a6236', minor: '#5a4640', path: '#3a3450',
+  low: '#50495f', mid: '#4e4964', high: '#4b486b', halo: '#17142a', text: '#dcd6e8', light: '#fff0e4', strength: 0.62, sun: [1.4, 215, 12],
+  sky: { 'sky-color': '#37338f', 'horizon-color': '#7c66b4', 'fog-color': '#3b3566' },
+};
+
 /** Recolours the map. Layers a future version of the style no longer has are skipped. */
-export function applyLook(map, dark) {
-  const c = dark ? NIGHT : DAY;
+export function applyLook(map, dark, lights = false) {
+  const c = !dark ? DAY : lights ? LIT : NIGHT;
   const paint = (id, name, value) => { if (map.getLayer(id)) map.setPaintProperty(id, name, value); };
   for (const l of map.getStyle().layers) {
+    if (/^street-/.test(l.id)) continue;
     if (l.source !== 'openmaptiles' && l.type !== 'background') continue;
     const { id, type } = l;
     if (type === 'background') paint(id, 'background-color', c.background);
@@ -48,6 +58,7 @@ export function applyLook(map, dark) {
   ]);
   paint('buildings-3d', 'fill-extrusion-opacity', c.opacity);
   paint('paths', 'line-color', ['case', ['has', 'colour'], ['to-color', ['get', 'colour']], ['get', 'tram'], c.path15[0], c.path15[1]]);
+  glow(map, dark && lights);
   const chosen = ['==', ['get', 'id'], ['global-state', 'stop']];
   for (const id of ['stops', 'line-stops', 'stations']) {
     paint(id, 'circle-color', ['case', chosen, '#1f6fe0', c.stop[0]]);
@@ -57,6 +68,37 @@ export function applyLook(map, dark) {
     paint(id, 'text-color', c.label[0]);
     paint(id, 'text-halo-color', c.label[1]);
   }
-  map.setLight({ anchor: 'map', position: [1.4, 215, 38], color: c.light, intensity: c.strength });
+  map.setLight({ anchor: 'map', position: c.sun ?? [1.4, 215, 38], color: c.light, intensity: c.strength });
   map.setSky({ ...c.sky, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.55, 'atmosphere-blend': 0 });
+}
+
+/** The light of the street lamps: a wide glow under the roads, and a brighter one on them. Both under the routes, names and stops. */
+function glow(map, on) {
+  const ids = ['street-glow', 'street-light', 'street-lamps'];
+  if (!on) { for (const id of ids) if (map.getLayer(id)) map.removeLayer(id); return; }
+  const first = map.getStyle().layers.find((l) => l['source-layer'] === 'transportation' && l.type === 'line')?.id;
+  if (!first || map.getLayer('street-glow')) return;
+  const big = ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false];
+  const bridge = ['all', big, ['==', ['get', 'brunnel'], 'bridge']];
+  const layer = (id, before, minzoom, paint, layout) => map.addLayer({
+    id, type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom, paint, layout: { 'line-cap': 'round', 'line-join': 'round', ...layout },
+    filter: ['all', ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']],
+  }, before);
+  const zoomed = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
+  layer('street-glow', first, 10, {
+    'line-color': '#ffa53a',
+    'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, ['case', big, 0.2, 0], 13, ['case', big, 0.4, 0.16]],
+    'line-width': zoomed(10, 4, 14, ['case', big, 18, 10], 18, ['case', big, 80, 56]),
+    'line-blur': zoomed(10, 4, 14, ['case', big, 16, 9], 18, ['case', big, 70, 50]),
+  });
+  layer('street-light', 'paths', 11, {
+    'line-color': ['case', bridge, '#d5dcff', big, '#ffcf6b', '#e9a552'],
+    'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, ['case', big, 0.5, 0.1], 14, ['case', big, 0.95, 0.4]],
+    'line-width': zoomed(11, 1.5, 14, ['case', big, 4.5, 2.2], 18, ['case', big, 30, 18]),
+    'line-blur': zoomed(11, 1, 14, ['case', big, 3.5, 1.8], 18, ['case', big, 28, 17]),
+  });
+  layer('street-lamps', 'paths', 14.5, {
+    'line-color': ['case', bridge, '#ffffff', '#fff0c4'], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.2, 0.85],
+    'line-width': zoomed(14.5, 1.4, 18, 4), 'line-blur': 0.6, 'line-dasharray': [0, 12],
+  });
 }

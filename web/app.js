@@ -9,6 +9,7 @@ import { about } from './about.js';
 import { AlertList, BUS, LINE, STOP, alertsOf } from './alerts.js';
 import { city, otherCity } from './city.js';
 import { duration, htmlLang, language, switchLang, t } from './i18n.js';
+import { LightsLayer } from './lights-layer.js';
 import { applyLook } from './look.js';
 import { Metro, bare, inkOn, isMetro, stopsLeft, filterOf, timetabled, tintOf } from './metro.js';
 import { PARTS, kindOf } from './models.js';
@@ -191,7 +192,7 @@ map.on('style.load', () => {
   }
   map.addLayer(vehicleLayer);
   showWeather();
-  applyLook(map, dark);
+  paintMap();
   let first = true;
   api.run(async (data) => {
     await update(data);
@@ -201,6 +202,18 @@ map.on('style.load', () => {
   requestAnimationFrame(tick);
 });
 const vehicleLayer = new VehicleLayer(frame, () => dark);
+
+// --- City lights, a preview: only with ?lights=on, and only on the dark map ---
+
+const cityLights = params.get('lights') === 'on';
+// Dimmer while a line, a vehicle or a trip is looked at, so that its route stands out.
+const lightsLayer = new LightsLayer(() => (camera === 'ride' ? 0.5 : line || trips.active || picked?.type === 'vehicle' ? 0.6 : 1));
+function paintMap() {
+  applyLook(map, dark, cityLights);
+  const wanted = cityLights && dark && baseMap;
+  if (wanted && !map.getLayer('lights')) map.addLayer(lightsLayer, map.getLayer('weather-sky') ? 'weather-sky' : 'train');
+  if (!wanted && map.getLayer('lights')) map.removeLayer('lights');
+}
 
 // --- Weather ---
 
@@ -1242,7 +1255,7 @@ function showLook() {
   if (wanted === dark) return;
   dark = wanted;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  if (started) { applyLook(map, dark); trips.drawn = null; drawPaths(); }
+  if (started) { paintMap(); trips.drawn = null; drawPaths(); }
   showLang();
 }
 $('view').onclick = () => {

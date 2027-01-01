@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Heights, withHeights } from '../core/heights.js';
+import { Heights, isKiosk, withHeights } from '../core/heights.js';
 import { LAMP_ZOOM, packLamps, unpackLamps } from '../core/lamps.js';
 import { buildingsIn } from '../core/walls.js';
 
@@ -42,4 +42,18 @@ test('the heights of both cities are in them, and could be of buildings', async 
       assert.ok(x > column(west) && x < column(east) && y > row(north) && y < row(south) && values[i] >= 4, `${city} ${i}`);
     }
   }
+});
+
+const ring = (corners, radius) => Array.from({ length: corners }, (_, i) => [1000 + radius * Math.cos((i / corners) * 2 * Math.PI), 1000 + radius * Math.sin((i / corners) * 2 * Math.PI)]);
+test('a small round building is a kiosk, a house or a round tower is not', () => {
+  const metre = 2;
+  assert.equal(isKiosk([ring(8, 3 * metre)], metre), true);
+  assert.equal(isKiosk([ring(6, 2.5 * metre)], metre), true);
+  assert.equal(isKiosk([ring(4, 3 * metre)], metre), false);
+  assert.equal(isKiosk([ring(12, 15 * metre)], metre), false);
+  assert.equal(isKiosk([ring(8, 3 * metre), ring(4, metre)], metre), false); // a courtyard
+});
+test('the small buildings of Lisbon are low', async () => {
+  const heights = new Heights(new Uint8Array(await readFile(new URL('../web/heights-lisboa.bin', import.meta.url))));
+  assert.ok([...heights.cells.values()].flat().filter(([, , h]) => h <= 3.5).length > 5000);
 });

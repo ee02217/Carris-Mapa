@@ -23,7 +23,8 @@ export class Buildings {
   /** @param address of the map's own tiles, with {z}, {x} and {y} */
   from(address) { this.address = address; }
 
-  ask(want, { z, x, y }) {
+  ask(want, tile) {
+    const [z, x, y] = [tile.z, tile.x, tile.y].map(Number); // as text, x + 0.5 would be another place altogether
     const url = this.address.replace('{z}', z).replace('{x}', x).replace('{y}', y);
     return new Promise((resolve, reject) => {
       const id = ++this.last;

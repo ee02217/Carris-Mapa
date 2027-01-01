@@ -116,6 +116,12 @@ export class Shift {
     return this.doors > 0 ? Math.min(this.stop.waiting, Math.floor((this.doors - 0.75) / 0.35)) : this.stop.waiting;
   }
 
+  /** Whether a place is on the route ahead. */
+  near(x, y) {
+    for (let s = this.s; s < this.s + 160; s += 5) { const p = pointAt(this.shape, s); if (Math.hypot(p.x - x, p.y - y) < 6) return true; }
+    return false;
+  }
+
   /** The place the driver should aim for: a little ahead on the route. */
   aim(speed) { return pointAt(this.shape, this.s + 25 + Math.abs(speed) * 2); }
 

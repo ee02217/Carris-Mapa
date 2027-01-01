@@ -11,7 +11,7 @@ const TEXT = {
     tag: 'Jogo', note: 'Este autocarro é conduzido por si e não está em direto.', loading: 'A preparar as ruas…', failed: 'Não foi possível carregar as ruas. Tente outra vez.', noStreet: 'Não há ruas perto deste autocarro.',
     views: { behind: 'Atrás', driver: 'Condutor', above: 'De cima', around: 'À volta' }, view: 'Vista', exit: 'Sair do jogo', speed: 'km/h',
     gas: 'Acelerar', brake: 'Travar e, parado, fazer marcha-atrás', wheel: 'Volante: arraste para os lados', back: 'Voltar à rua', help: 'Ajuda na direção',
-    keys: '← → virar · ↑ acelerar · ↓ travar e recuar · V vista · R voltar à rua · Esc sair', touch: 'Arraste o volante para virar. Sem virar, o autocarro segue a rua.',
+    keys: '← → virar na próxima rua · ↑ acelerar · ↓ travar e recuar · V vista · R voltar à rua · Esc sair', touch: 'Incline o volante antes da esquina: o autocarro abranda e vira na próxima rua desse lado.',
     drag: 'Arraste o mapa para olhar à volta.', task: 'Pare dentro da caixa verde para entrarem passageiros.', free: 'Não sabemos as próximas paragens deste autocarro, por isso a condução é livre.',
     last: 'Última paragem', metres: (n) => `${n} m`, late: 'atrasado', off: 'Fora do percurso', aboard: 'passageiros a bordo', points: 'pontos', time: 'tempo até à paragem',
     place: { 100: 'Paragem perfeita!', 70: 'Boa paragem', 40: 'Um pouco longe' }, got: (into, out) => [into && `${into} a entrar`, out && `${out} a sair`].filter(Boolean).join(', '), inTime: 'a horas',
@@ -22,7 +22,7 @@ const TEXT = {
     tag: 'Game', note: 'You are driving this bus. It is not live.', loading: 'Getting the streets ready…', failed: 'The streets could not be loaded. Please try again.', noStreet: 'There are no streets near this bus.',
     views: { behind: 'Behind', driver: 'Driver', above: 'Above', around: 'Around' }, view: 'View', exit: 'Leave the game', speed: 'km/h',
     gas: 'Accelerate', brake: 'Brake and, once stopped, reverse', wheel: 'Steering wheel: drag sideways', back: 'Back to the street', help: 'Steering help',
-    keys: '← → steer · ↑ accelerate · ↓ brake and reverse · V view · R back to the street · Esc leave', touch: 'Drag the wheel to steer. Let go, and the bus follows the street.',
+    keys: '← → take the next street · ↑ accelerate · ↓ brake and reverse · V view · R back to the street · Esc leave', touch: 'Nudge the wheel before a corner: the bus slows down and takes the next street on that side.',
     drag: 'Drag the map to look around.', task: 'Stop inside the green box to pick up passengers.', free: 'The next stops of this bus are not known, so drive wherever you like.',
     last: 'Last stop', metres: (n) => `${n} m`, late: 'late', off: 'Off the route', aboard: 'passengers on board', points: 'points', time: 'time to the stop',
     place: { 100: 'Perfect stop!', 70: 'Good stop', 40: 'A bit far' }, got: (into, out) => [into && `${into} getting on`, out && `${out} getting off`].filter(Boolean).join(', '), inTime: 'on time',
@@ -36,7 +36,7 @@ const HANDLERS = ['dragPan', 'scrollZoom', 'boxZoom', 'dragRotate', 'keyboard', 
 // Close to the ground the map's own streets are far too thin, so while driving they have a width in metres.
 const METRES = [
   [/^highway_minor$/, 6.4], [/^highway_major_casing$/, 11.4], [/^highway_major_inner$/, 10.2], [/motorway.*casing$/, 13.4], [/motorway.*inner$/, 12],
-  [/^highway_path$/, 2.6], [/^railway(_service|_transit)?$/, 1.6], [/^railway.*dashline$/, 1.3], [/^paths$/, 1.4], [/^street-glow$/, 22, 20], [/^street-light$/, 9, 8], [/^street-lamps$/, 0.8],
+  [/^highway_path$/, 2.6], [/^railway(_service|_transit)?$/, 1.6], [/^railway.*dashline$/, 1.3], [/^paths$/, 1.4], [/^turn$/, 1.6], [/^street-glow$/, 22, 20], [/^street-light$/, 9, 8], [/^street-lamps$/, 0.8],
 ];
 const ASPHALT = '#b4b7bc';
 const COATS = [[0.75, 0.2, 0.2], [0.15, 0.4, 0.7], [0.9, 0.7, 0.2], [0.25, 0.55, 0.35], [0.55, 0.3, 0.65], [0.9, 0.9, 0.88]];
@@ -130,6 +130,10 @@ export class Game {
       map.addSource('bay', { type: 'geojson', data: BAY });
       map.addLayer({ id: 'bay', type: 'fill', source: 'bay', paint: { 'fill-color': '#1fb866', 'fill-opacity': 0.55 } }, 'paths');
       map.addLayer({ id: 'bay-edge', type: 'line', source: 'bay', paint: { 'line-color': '#fff', 'line-width': 3 } }, 'paths');
+      map.addSource('turn', { type: 'geojson', data: BAY });
+      map.addLayer({ id: 'turn', type: 'line', source: 'turn', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffc400', 'line-opacity': 0.9 } }, 'paths');
+      map.addLayer({ id: 'turn-tip', type: 'fill', source: 'turn', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#ffc400', 'fill-opacity': 0.9 } }, 'paths');
+      this.turnOf = null;
     }
     const perMetre = 512 / (40_075_017 * Math.cos((toLatLon(this.drive.x, this.drive.y)[0] * Math.PI) / 180)); // pixels at zoom 0
     const scaled = (metres) => ['interpolate', ['exponential', 2], ['zoom'], 10, metres * perMetre * 2 ** 10, 24, metres * perMetre * 2 ** 24];
@@ -267,6 +271,7 @@ export class Game {
     return {
       gas: Math.max(this.touch.gas, down('gas') ? 1 : 0), brake: Math.max(this.touch.brake, down('brake') ? 1 : 0),
       steer: this.touch.steer || (down('right') ? 1 : 0) - (down('left') ? 1 : 0), help: this.help,
+      prefer: this.shift?.stop ? (x, y) => this.shift.near(x, y) : undefined,
     };
   }
 
@@ -278,6 +283,7 @@ export class Game {
     if (this.state === 'on') {
       if (this.shift?.doors > 0) drive.speed = 0; else drive.step(dt, this.input(), this.streets);
       if (this.shift) this.work(dt);
+      this.showTurn();
       if (!(time < this.next) && !(time < this.retry)) { this.next = time + 500; this.load(SEEN); }
     }
     const ease = (rate) => (this.app.still() ? 1 : 1 - Math.exp(-dt * rate));
@@ -324,6 +330,24 @@ export class Game {
       return toLatLon(this.bay.x + Math.cos(h) * right + Math.sin(h) * ahead, this.bay.y - Math.sin(h) * right + Math.cos(h) * ahead).reverse();
     });
     this.map.getSource('bay')?.setData(stop ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [corners] } } : BAY);
+  }
+
+  /** An arrow on the street for the turn that was chosen, until the bus is round the corner. */
+  showTurn() {
+    const plan = this.drive.plan?.round ? null : this.drive.plan;
+    if (this.turnOf === plan) return;
+    this.turnOf = plan;
+    const features = [];
+    if (plan) {
+      const way = plan.way.slice(Math.max(0, plan.corner - 7), plan.corner + 5);
+      const end = way.at(-1);
+      const h = (end.heading * Math.PI) / 180;
+      const at = (right, ahead) => toLatLon(end.x + Math.cos(h) * right + Math.sin(h) * ahead, end.y - Math.sin(h) * right + Math.cos(h) * ahead).reverse();
+      const shape = (type, coordinates) => features.push({ type: 'Feature', properties: {}, geometry: { type, coordinates } });
+      if (way.length > 1) shape('LineString', way.map((p) => toLatLon(p.x, p.y).reverse()));
+      shape('Polygon', [[at(-2.4, 0), at(0, 4.5), at(2.4, 0), at(-2.4, 0)]]);
+    }
+    this.map.getSource('turn')?.setData({ type: 'FeatureCollection', features });
   }
 
   showTask() {
@@ -423,8 +447,8 @@ export class Game {
     for (const done of this.waiting.values()) done(false); // it left while the streets were loading
     this.root.remove();
     clearTimeout(this.telling);
-    for (const id of ['bay', 'bay-edge']) if (map.getLayer(id)) map.removeLayer(id);
-    if (map.getSource('bay')) map.removeSource('bay');
+    for (const id of ['bay', 'bay-edge', 'turn', 'turn-tip']) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of ['bay', 'turn']) if (map.getSource(id)) map.removeSource(id);
     document.body.classList.remove('driving');
     for (const [key, value] of this.saved) { const [id, property] = key.split(' '); if (map.getLayer(id)) map.setPaintProperty(id, property, value); }
     const [lat, lng] = toLatLon(this.drive.x, this.drive.y);

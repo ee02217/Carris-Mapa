@@ -112,3 +112,36 @@ test('reads the streets of a tile in the right place, and leaves out footpaths',
   assert.ok(Math.abs(streets[2] - streets[0] - size) < size * 0.01);
   assert.equal(streetsOf(Uint8Array.from(road('path')), at).streets.length, 0);
 });
+test('with help, one short push of the wheel takes the next street at any speed, once', () => {
+  for (const [steer, goal] of [[0.5, 90], [-1, 270]]) {
+    const streets = world({ streets: [...CROSS, [-500, 160, 500, 160, 4]] });
+    const bus = new Drive({ x: 0, y: 50, heading: 0 });
+    bus.speed = 13;
+    run(bus, 0.3, { gas: 1, steer }, streets);
+    assert.ok(bus.plan);
+    run(bus, 15, { gas: 1 }, streets);
+    assert.ok(Math.abs(bus.y - 100) < 1 && Math.abs(turnTo(goal, bus.heading)) < 5);
+  }
+  const held = new Drive({ x: 0, y: 50, heading: 0 });
+  run(held, 25, { gas: 1, steer: 1 }, world({ streets: [...CROSS, [60, -500, 60, 500, 4]] }));
+  assert.ok(Math.abs(held.y - 100) < 1 && held.x > 70);
+});
+test('a push the other way cancels the turn, and without help the wheel is all by hand', () => {
+  const streets = world({ streets: CROSS });
+  const bus = new Drive({ x: 0, y: 40, heading: 0 });
+  bus.speed = 10;
+  run(bus, 0.2, { gas: 1, steer: 1 }, streets);
+  run(bus, 0.2, { gas: 1, steer: -1 }, streets);
+  assert.equal(bus.plan, null);
+  run(bus, 10, { gas: 1 }, streets);
+  assert.ok(bus.y > 120 && Math.abs(bus.x) < 1);
+  const alone = new Drive({ x: 0, y: 50, heading: 0 });
+  run(alone, 1, { gas: 1, steer: 1, help: false }, streets);
+  assert.equal(alone.plan, null);
+});
+test('of two turns, the one on the route is taken', () => {
+  const streets = world({ streets: [...CROSS, [-500, 140, 500, 140, 4]] });
+  const bus = new Drive({ x: 0, y: 70, heading: 0 });
+  run(bus, 20, { gas: 1, steer: 1, prefer: (x, y) => Math.abs(y - 140) < 5 }, streets);
+  assert.ok(Math.abs(bus.y - 140) < 1);
+});

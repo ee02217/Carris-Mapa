@@ -106,6 +106,19 @@ where you get on, as when you tap a stop.
 
 - The totals are in `views.json` in the data folder, saved like the visits and kept for 400 days.
 
+## The game: driving a bus
+
+**Drive** on the card of a bus, or **Drive a bus** in the ☰ menu, starts `web/drive.js`. It is only downloaded then. Nothing about the drive is sent to the server.
+
+- **Streets, walls and water** come from the tiles the map already uses, read by `core/streets.js` in a worker. The tiles do not say how wide a street is, so the widths in `HALF_WIDTH` are ours.
+- **Movement** is in `core/drive.js`: a bus 12 m long that steers with its front wheels, with up to 50 km/h on streets and 15 km/h elsewhere. Walls stop it, or turn it when it only touches them. It does not enter the water except on a bridge. Close to the middle of a street walls do not count, because some streets on the map are narrower than a bus or pass through an arch.
+- **Steering help** follows the street when nobody steers, and goes straight on at a crossing. It can be switched off.
+- **Not simulated:** hills, one-way streets, traffic lights, and touching other vehicles. The live buses still show, and the bus drives through them.
+- While driving, streets are drawn as wide as they are, and the camera may look up to the horizon. Leaving the game puts both back.
+- If the device is too slow with the more realistic map, the game switches to the simple one and back again at the end.
+
+Trams and trains are left out because they run on rails.
+
 ## Credits on the map
 
 The map always shows "© OpenMapTiles © OpenStreetMap", because their licences ask for a credit on the map that does not start hidden ([OpenStreetMap](https://osmfoundation.org/wiki/Attribution), [OpenMapTiles](https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md)). All sources, with their links, are in the information panel.

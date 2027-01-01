@@ -66,12 +66,13 @@ let feed = null; // null until the first answer, then 'ok', 'down' or 'frozen'
 let lastUpdate = 0;
 let group = 'all';
 let line = null;
-let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'weather' | 'saved' | 'top', id }
+let picked = null; // { type: 'vehicle' | 'stop' | 'line' | 'place' | 'trip' | 'about' | 'weather' | 'saved' | 'top' | 'game', id }
 let fits = true; // false: vehicles do not run by the published timetable
 let live = true; // true: estimated now. false: only real positions, DELAY seconds behind
 let notices = []; // of strikes and disruptions, see core/notices.js
 let metroState = false; // true while the metro tells us which of its lines have trouble
 let camera = null; // null, 'follow' or 'ride'
+let game = null; // the bus being driven, see web/drive.js
 
 const phone = () => innerWidth < 760;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -211,7 +212,8 @@ function watchPace() {
   requestAnimationFrame((next) => {
     if (byHand || !detailed || document.hidden || !pace.add(next - start)) return;
     detailed = false;
-    store('detail', `slow:${Date.now()}`);
+    if (game) plainer = true; // the game asks more of a device, so this says nothing about the map without it
+    else store('detail', `slow:${Date.now()}`);
     paintMap();
   });
 }
@@ -274,7 +276,58 @@ async function paintMap() {
   extras?.signals?.show(map, on, dark, 'stops');
   applyLook(map, dark, on, Boolean(extras?.lamps));
   if (camera === 'ride' && baseMap) map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', 0.5);
+  game?.widen();
 }
+// --- The game: driving a bus ---
+
+const DRIVEN = ['bus', 'suburb']; // trams and trains are on rails
+let plainer = false; // whether the map became the simple one only for the game
+let starting = false;
+async function startGame(id) {
+  const v = vehicles.get(id);
+  if (game || starting || !baseMap || !v?.drawn) return;
+  starting = true;
+  const key = v.line;
+  const bus = { id, line: key, label: label(key), shape: v.drawn.info.shape, x: v.drawn.x, y: v.drawn.y, heading: v.heading ?? 0, model: kindOf(key) === 'suburb' ? 'busSuburb' : city.bus, colour: colourOf(key) ?? '#1d2329', ink: inkOn(colourOf(key) ?? '#1d2329') };
+  try {
+    const [{ Game }, address] = await Promise.all([import('./drive.js'), tileAddress()]);
+    if (trips.active) trips.end();
+    if (line) await openLine(null);
+    open(null);
+    game = new Game({ map, el, lang: language, address, dark: () => dark, still: () => skyLayers.still.matches, ended: endGame }, bus);
+    pace.reset();
+    drawPaths();
+    await game.start();
+  } catch (e) { console.warn(`Game: ${e.message}`); game?.end(); } finally { starting = false; }
+}
+function endGame() {
+  game = null;
+  pace.reset();
+  drawPaths();
+  if (plainer) { plainer = false; detailed = true; }
+  paintMap(); // gives the streets their own colours back
+}
+/** The buses nearest to the middle of the map, chosen once, so that the list does not change under a finger. */
+function openGame() {
+  const middle = map.getCenter();
+  const [x, y] = toMetres(middle.lat, middle.lng);
+  const ids = [...vehicles].filter(([, v]) => v.drawn && v.heading != null && DRIVEN.includes(kindOf(v.line)))
+    .map(([id, v]) => [id, Math.hypot(v.drawn.x - x, v.drawn.y - y)]).sort((a, b) => a[1] - b[1]).slice(0, 5).map(([id]) => id);
+  open({ type: 'game', ids });
+  $('panel').scrollTop = 0;
+}
+function gamePanel() {
+  const s = t();
+  const buses = picked.ids.map((id) => [id, vehicles.get(id)]).filter(([, v]) => v?.drawn);
+  return [
+    heading(el('h1', { textContent: s.driveTitle })),
+    el('p', { textContent: buses.length ? s.driveHow : s.driveNone }),
+    el('ul', {}, ...buses.map(([id, v]) => el('li', {}, el('button', { type: 'button', class: 'item', value: id, onclick: () => startGame(id) },
+      badge(v.line), el('span', { class: 'text', textContent: v.drawn.info.dest ? s.towards(v.drawn.info.dest) : nameOf(v.line) }))))),
+    muted(s.driveNote),
+  ];
+}
+
 function setDetail(on) {
   if (!on) count('plain');
   detailed = on;
@@ -314,6 +367,7 @@ function setWeather(on) {
 const plainMap = () => {
   if (started) return;
   baseMap = false;
+  $('drive').hidden = true; // there are no streets
   map.setStyle({ version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] });
   showStatus();
 };
@@ -530,7 +584,7 @@ function tick(time) {
   requestAnimationFrame(tick);
   // Vehicles cross few pixels a second. Redrawing the map 60 times a second for
   // that would only drain the battery. Touching the map still runs at full speed.
-  const every = camera ? 30 : skyLayers.raining ? 40 : map.getZoom() < detailFrom() ? 250 : 45;
+  const every = game ? 0 : camera ? 30 : skyLayers.raining ? 40 : map.getZoom() < detailFrom() ? 250 : 45;
   if (time - lastPaint < every) return;
   lastPaint = time;
   // Phones may take the graphics away from a page in the background. The map
@@ -539,7 +593,7 @@ function tick(time) {
     if (map.isStyleLoaded()) { map.addLayer(vehicleLayer); showWeather(); }
     return;
   }
-  if (camera) moveCamera(); else map.triggerRepaint();
+  if (game) game.tick(time); else if (camera) moveCamera(); else map.triggerRepaint();
 }
 
 function frame(zoom, metresPerPixel) {
@@ -569,6 +623,7 @@ function frame(zoom, metresPerPixel) {
       v.previous = p;
     }
     v.drawn = p;
+    if (game?.covers(id, p.x, p.y)) continue;
     const kind = kindOf(p.info.line);
     const colour = colourOf(p.info.line);
     const under = kind === 'metro'; // the ground
@@ -601,6 +656,7 @@ function frame(zoom, metresPerPixel) {
       x, y, z: detail ? height * scale : 0, text: label(p.info.line), style, width: label(p.info.line).length > 5 ? 76 : 50, lift: 17, opacity, mark: late?.kind === 'late' ? `+${late.minutes}` : null,
     });
   }
+  if (game) { const own = game.drawn(); models.push(...own.models); signs.unshift(...own.signs); }
   return { models, signs };
 }
 
@@ -635,9 +691,9 @@ function drawPaths() {
   const ids = new Set();
   if (line && !trips.active) for (const id of routeOf(line).shapes) ids.add(id);
   const v = picked?.type === 'vehicle' && vehicles.get(picked.id);
-  const own = v?.drawn?.info.shape;
+  const own = game ? game.bus.shape : v?.drawn?.info.shape;
   if (own) ids.add(own);
-  const of = line ?? v?.drawn?.info.line ?? '';
+  const of = line ?? (game ? game.bus.line : v?.drawn?.info.line) ?? '';
   const { shapes } = sourceOf(of);
   if (timetabled(of)) ids.clear(); // its lines have a layer of their own
   map.getSource('paths')?.setData({
@@ -785,6 +841,7 @@ function openFromAddress() {
 }
 
 map.on('click', (e) => {
+  if (game) return;
   $('results').hidden = true;
   if (trips.choosing) { trips.startFrom({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
   let best = null;
@@ -1011,7 +1068,7 @@ function fold(on) {
 let panelKey = '';
 function showPanel() {
   const panel = $('panel');
-  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, weather: () => weather.panel(), place: placePanel, trip: () => trips.panel(), saved: () => saved.panel(), top: topPanel }[picked.type](picked.id);
+  let body = picked && { vehicle: vehiclePanel, stop: stopPanel, line: linePanel, about: aboutPanel, weather: () => weather.panel(), place: placePanel, trip: () => trips.panel(), saved: () => saved.panel(), top: topPanel, game: gamePanel }[picked.type](picked.id);
   panel.classList.toggle('tall', picked?.type === 'trip');
   panel.hidden = !body;
   if (body && phone()) {
@@ -1113,7 +1170,7 @@ function vehiclePanel(id) {
   return [
     heading(badge(p.info.line, 'button', { type: 'button', onclick: () => openLine(p.info.line) }), el('h1', { textContent: p.info.dest ? s.towards(p.info.dest) : lines.get(p.info.line) ?? '' })),
     late && el('p', {}, latePill(late), el('span', { class: 'muted', textContent: ` ${demo ? s.lateDemo : s.lateNote}` })),
-    el('div', { class: 'actions' }, button('follow'), button('ride')),
+    el('div', { class: 'actions' }, button('follow'), button('ride'), baseMap && DRIVEN.includes(kindOf(p.info.line)) && el('button', { type: 'button', textContent: s.drive, onclick: () => startGame(id) })),
     alertsBox([p.info.line], BUS, { show: 1 }),
     ...nextStops(p, lost),
     stop && el('p', { textContent: s.lastStop(stop.name) }),
@@ -1216,6 +1273,7 @@ $('clouds').onclick = () => setWeather(!sky);
 $('detail').onclick = () => setDetail(!detailed);
 $('weather').onclick = () => { open(picked?.type === 'weather' ? null : { type: 'weather' }); $('panel').scrollTop = 0; };
 $('top').onclick = () => { showMenu(false); open(picked?.type === 'top' ? null : { type: 'top' }); $('panel').scrollTop = 0; if (picked) loadTop(); };
+$('drive').onclick = () => { showMenu(false); if (picked?.type === 'game') open(null); else openGame(); };
 $('city').addEventListener('click', () => count('city'));
 $('about').onclick = () => { showMenu(false); open(picked?.type === 'about' ? null : { type: 'about' }); $('panel').scrollTop = 0; };
 
@@ -1345,6 +1403,8 @@ function showLang() {
   $('view').title = live ? s.toGps : s.toNow;
   $('view').setAttribute('aria-label', `${live ? s.viewNow : s.viewGps(DELAY / 60)}. ${$('view').title}`);
   say('top', s.top);
+  say('drive', s.driveTitle);
+  game?.say();
   say('about', about(language(), city.about).button);
   showStart();
   $('demo-banner').hidden = !demo;
@@ -1381,4 +1441,4 @@ $('lang').onclick = () => { switchLang(); showLang(); };
 showLang();
 weather.run();
 setInterval(() => { showLook(); showWeather(); addTrains(); showStatus(); if (picked) showPanel(); }, 1000);
-window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace, skyLayers }; // for browser checks
+window.carris = { map, vehicles, get stops() { return stops; }, now, frame, openStop, openLine, openVehicle, setCamera, trips, places, openPlace, skyLayers, startGame, get game() { return game; } }; // for browser checks

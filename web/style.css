@@ -168,3 +168,43 @@ footer > * { pointer-events: auto; background: var(--paper); border-radius: 8px;
 
 :root[data-theme="dark"] .maplibregl-ctrl-group { background: #1b1f24; color: #eef1f3; }
 :root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
+
+/* The game: driving a bus. Everything else makes room, except the credits that the map data licences ask for. */
+.driving header, .driving #panel, .driving .maplibregl-ctrl-bottom-right, .driving footer > :not(#credit) { display: none; }
+.driving footer { z-index: 6; bottom: env(safe-area-inset-bottom); padding: 0 4px 2px; }
+.driving #credit { padding: 0 6px; line-height: 16px; opacity: .85; }
+.driving #credit a { display: inline; }
+.driving #map canvas { touch-action: none; cursor: grab; }
+#game { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#game button, #game .wheel { pointer-events: auto; touch-action: none; }
+#game .head { position: absolute; top: env(safe-area-inset-top); left: 0; width: min(100%, 440px); padding: 10px; }
+#game .title { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; background: var(--paper); border-radius: 8px; border-left: 6px solid #7a3cc2; }
+#game .title > div { flex: 1; min-width: 0; line-height: 1.25; }
+#game .title strong { display: block; }
+#game .note { font-size: 13px; color: var(--muted); }
+#game .exit { flex: none; width: 44px; height: 44px; border: 0; background: none; font-size: 26px; }
+#game .views { display: flex; gap: 6px; margin-top: 8px; }
+#game .views button { flex: 1; min-height: 44px; padding: 0 4px; font-size: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+#game .views button[aria-pressed="true"] { background: var(--picked); border-color: var(--picked); color: #fff; }
+#game .message, #game .hint { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px; background: var(--paper); border-radius: 8px; text-align: center; }
+#game .message { top: 40%; font-weight: 600; }
+#game .hint { bottom: 236px; font-size: 13px; }
+#game .controls { position: absolute; left: 0; right: 0; bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; max-width: 760px; margin: 0 auto; padding: 0 14px; }
+#game .wheel { flex: none; width: 136px; height: 136px; border-radius: 50%; cursor: grab; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .5)); }
+#game .wheel svg { display: block; width: 100%; height: 100%; }
+#game .middle { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#game .speed { min-width: 62px; padding: 4px 8px; background: #14181c; color: #fff; border-radius: 8px; text-align: center; line-height: 1.1; }
+#game .speed b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+#game .speed small { font-size: 11px; }
+#game .back { display: grid; place-items: center; width: 48px; height: 44px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+#game .pedals { display: flex; align-items: flex-end; gap: 10px; }
+#game .pedal { display: grid; place-items: center; width: 60px; height: 84px; padding: 0; color: #fff; border: 2px solid #14181c; border-radius: 10px; background: #4a545d; }
+#game .pedal.gas { height: 116px; background: #1e7a48; }
+#game .pedal.down { transform: translateY(4px); filter: brightness(.75); }
+#game .help { position: absolute; right: 14px; bottom: calc(172px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; font-size: 13px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+#game .dash { display: none; }
+/* From the seat of the driver: the dashboard, and the frame of the windscreen in the colour of the bus. */
+#game[data-view="driver"] .dash { display: block; position: absolute; inset: 0; border: solid #14181c; border-width: 0 max(10px, 2.5vw) 0; box-shadow: inset 4px 0 0 var(--bus), inset -4px 0 0 var(--bus); }
+#game[data-view="driver"] .dash::after { content: ''; position: absolute; left: -5vw; right: -5vw; bottom: 0; height: 168px; background: linear-gradient(#39424a, #1b2025 40%); border-top: 5px solid #14181c; border-radius: 50% 50% 0 0 / 26px 26px 0 0; }
+@media (min-width: 760px) { #game .help { right: 16px; top: 12px; bottom: auto; } #game .hint { bottom: 200px; } }
+@media (max-height: 480px) { #game .wheel { width: 110px; height: 110px; } #game .pedal.gas { height: 92px; } #game .pedal { height: 70px; } #game[data-view="driver"] .dash::after { height: 110px; } #game .hint { bottom: 150px; } #game .help { top: 12px; bottom: auto; right: 16px; } #game .title .note { display: none; } }
